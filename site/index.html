@@ -22,6 +22,7 @@
     <button type="button" data-view="all" aria-current="true">Internships</button>
     <button type="button" data-view="saved">Saved<span class="n" id="n-saved"></span></button>
     <button type="button" data-view="applied">Applied<span class="n" id="n-applied"></span></button>
+    <button type="button" id="b-alerts" hidden>Alerts</button>
   </nav>
 </header>
 
@@ -56,6 +57,8 @@
     <p>Facts such as class year, pay and deadlines are read from each posting's text by a program, so check the posting before you rely on them. Data: employers' public job boards and the <a href="https://github.com/kalil0321/ats-scrapers">Stapply open job dataset</a>.</p>
   </footer>
 </main>
+
+<dialog class="dlg" id="alerts" aria-label="Email alerts"></dialog>
 
 <a class="totop" href="#top" data-on="0" aria-label="Back to the top">
   <img class="cube" src="img/mark-light.svg" alt="" width="20" height="20">

@@ -1,7 +1,9 @@
 // Search, filters and live updates for intern.kalebkim.dev. No framework, no build step.
 //
 // The listings arrive as columns (one array per fact), are filtered here in the browser, and
-// drawn fifty rows at a time. /api/live is asked every 30 seconds for postings found since.
+// drawn fifty rows at a time. /api/live is asked every 10 seconds for postings found since.
+
+import { ROLES, rolesOf } from "./roles.js";
 
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -11,7 +13,7 @@ const num = (n) => n.toLocaleString("en-US");
 
 // ---------------------------------------------------------------- state
 
-const FRESH = { q: "", posted: 0, lv: [], lvOnly: false, cat: [], pay: 0, paid: false, dl: "", term: [], st: [], wp: [], cc: "US", sk: [], mj: [], el: [], gpa: 0, ty: [], co: [], sort: "new" };
+const FRESH = { q: "", posted: 0, role: [], lv: [], lvOnly: false, cat: [], pay: 0, paid: false, dl: "", term: [], st: [], wp: [], cc: "US", sk: [], mj: [], el: [], gpa: 0, ty: [], co: [], sort: "new" };
 let f = structuredClone(FRESH);
 let view = "all";
 let meta, rows = [], hits = [], shown = 0, openId = null;
@@ -54,6 +56,7 @@ const ALIAS = { swe: "software engineer", sde: "software", ee: "electrical", hw:
 
 function finish(r) {
   r.at = when(r.post, r.seen);
+  r.role = rolesOf(r.t);
   const places = r.st.map((i) => `${meta.stateCodes[i]} ${meta.states[meta.stateCodes[i]]}`).join(" ");
   r.hay = [` ${r.t} `, ` ${r.co} `, ` ${r.loc} ${places} ${["", "on-site onsite", "hybrid", "remote"][r.wp]} `, ` ${meta.cats[r.cat]} ${r.sk.map((i) => meta.skills[i]).join(" ")} ${r.mj.map((i) => meta.majors[i]).join(" ")} ${r.term.join(" ")} `]
     .map((s) => s.toLowerCase().replace(/[^\p{L}\p{N}+#.]+/gu, " "));
@@ -176,6 +179,7 @@ function tests() {
     posted: (r) => !f.posted || t - r.at <= f.posted,
     lv: (r) => !mask || !!(r.lv & mask) || (!f.lvOnly && ((wantsUg && r.ug) || (!r.lv && !r.ug))),
     cat: (r) => any(f.cat, (c) => r.cat === c),
+    role: (r) => any(f.role, (x) => r.role.includes(x)),
     pay: (r) => (!f.pay || (r.hr && r.hr[1] >= f.pay)) && (!f.paid || !!r.hr),
     dl: (r) => !f.dl || (f.dl === "has" ? !!r.dl : f.dl === "rolling" ? !!has(r, "rolling") : r.dl && dayMs(r.dl) >= t && dayMs(r.dl) - t < DL[f.dl][1] * DAY),
     term: (r) => any(f.term, (x) => r.term.includes(x)),
@@ -190,7 +194,7 @@ function tests() {
   };
 }
 
-const FACETS = { cat: (r) => [r.cat], lv: (r) => meta.levels.map((_, i) => i).filter((i) => r.lv >> i & 1), term: (r) => r.term, st: (r) => r.st, wp: (r) => [r.wp], sk: (r) => r.sk, mj: (r) => r.mj, ty: (r) => Object.keys(TYPES).filter((k) => TYPES[k][1](r)), co: (r) => [r.co] };
+const FACETS = { role: (r) => r.role, cat: (r) => [r.cat], lv: (r) => meta.levels.map((_, i) => i).filter((i) => r.lv >> i & 1), term: (r) => r.term, st: (r) => r.st, wp: (r) => [r.wp], sk: (r) => r.sk, mj: (r) => r.mj, ty: (r) => Object.keys(TYPES).filter((k) => TYPES[k][1](r)), co: (r) => [r.co] };
 let counts = {};
 
 function run() {
@@ -221,7 +225,7 @@ const C = { hw: "#f5a15b", low: "#74b6f5", algo: "#b9a0f7", sec: "#5fd1c1", good
 const CAT_COLOR = [["hw", /Hardware|Robotics|Mechanical|Aerospace|Other engineering/], ["low", /Software|IT &/], ["algo", /AI,|Quant|Science/], ["bad", /Security|Legal/], ["good", /Finance|Consulting|Real estate|Agriculture|Energy/], ["mid", /Civil|Supply|Product/], ["pink", /Marketing|Media|Design|Sales|People|Hospitality/], ["sec", /Health|Education|Policy/]];
 const LV_COLOR = ["mid", "good", "sec", "low", "algo", "pink", "bad", "hw", "plain", "good"];
 const COLOR = {
-  posted: () => C.bad, lv: (i) => C[LV_COLOR[i]], cat: (i) => C[CAT_COLOR.find(([, re]) => re.test(meta.cats[i]))?.[0] || "none"], pay: () => C.good, dl: () => C.mid,
+  posted: () => C.bad, role: (k) => C[ROLES[k][2]], lv: (i) => C[LV_COLOR[i]], cat: (i) => C[CAT_COLOR.find(([, re]) => re.test(meta.cats[i]))?.[0] || "none"], pay: () => C.good, dl: () => C.mid,
   term: (t) => ({ Summer: C.mid, Fall: C.hw, Winter: C.low, Spring: C.good })[t.split(" ")[0]] || C.none, wp: (v) => ({ 3: C.sec, 2: C.algo, 1: C.none })[v], st: () => C.plain, cc: () => C.plain,
   sk: () => C.low, mj: () => C.algo, el: () => C.bad, ty: (v) => v === "unpaid" ? C.bad : C.pink, co: () => C.plain, sort: () => C.plain,
 };
@@ -247,6 +251,7 @@ const flip = (k, name) => `<label class="opt" style="--c:${C.plain}"><input type
 const SORTS = [["new", "Newest"], ["match", "Best match"], ["deadline", "Closing soonest"], ["pay", "Highest pay"], ["company", "Company A to Z"]];
 const MENUS = [
   ["posted", "Posted", "Posted in the last", ["posted"], () => options("posted", POSTED, { limit: 20, one: true })],
+  ["role", "Role", "Role", ["role"], () => options("role", Object.entries(ROLES).map(([k, [n]]) => [k, n]), { limit: 11, find: "Find a role" })],
   ["lv", "Year", "Your year right now", ["lv", "lvOnly"], () => options("lv", meta.levels.map((n, i) => [i, n]), { limit: 20 }) + flip("lvOnly", "Hide jobs that don't name a year")],
   ["cat", "Field", "Field", ["cat"], () => options("cat", sorted("cat", meta.cats), { limit: 10, find: "Find a field" })],
   ["pay", "Pay", "Pay", ["pay", "paid"], () => `<div class="field"><label for="pay">At least $</label><input id="pay" type="number" min="0" max="200" step="1" inputmode="numeric" data-num="pay" value="${f.pay || ""}" placeholder="0"><span>an hour</span></div>` + flip("paid", "Only jobs that state their pay")],
@@ -312,6 +317,7 @@ function drawFilters() {
 function chipList() {
   const c = [], drop = (k, v) => ({ k, v });
   if (f.posted) c.push([`Last ${POSTED.find((p) => p[0] === f.posted)?.[1]}`, drop("posted")]);
+  f.role.forEach((k) => c.push([ROLES[k][0], drop("role", k)]));
   f.lv.forEach((i) => c.push([meta.levels[i], drop("lv", i)]));
   if (f.lvOnly) c.push(["Names a year", drop("lvOnly")]);
   f.cat.forEach((i) => c.push([meta.cats[i], drop("cat", i)]));
@@ -350,7 +356,7 @@ function fromHash() {
   for (const k in FRESH) {
     if (!p.has(k)) continue;
     const d = FRESH[k], all = p.getAll(k);
-    if (Array.isArray(d)) f[k] = all.map((x) => NAMES[k] ? NAMES[k]().indexOf(x) : k === "wp" ? +x : x).filter((x) => x !== -1 && (k !== "el" || RULES[x]) && (k !== "ty" || TYPES[x]) && (k !== "wp" || PLACE[x]));
+    if (Array.isArray(d)) f[k] = all.map((x) => NAMES[k] ? NAMES[k]().indexOf(x) : k === "wp" ? +x : x).filter((x) => x !== -1 && (k !== "el" || RULES[x]) && (k !== "role" || ROLES[x]) && (k !== "ty" || TYPES[x]) && (k !== "wp" || PLACE[x]));
     else if (typeof d === "boolean") f[k] = true;
     else if (typeof d === "number") f[k] = Math.max(0, Number(all[0]) || 0);
     else f[k] = all[0];
@@ -421,7 +427,7 @@ function show() {
   $("#more").innerHTML = all.length ? "" : `<div class="empty">${empty}${view === "all" ? `<br><button type="button" class="btn" data-clear>Clear all filters</button>` : ""}</div>`;
   $("#n-saved").textContent = Object.keys(mine.saved).length || "";
   $("#n-applied").textContent = Object.keys(mine.applied).length || "";
-  document.querySelectorAll(".nav button").forEach((b) => b.setAttribute("aria-current", b.dataset.view === view));
+  document.querySelectorAll(".nav [data-view]").forEach((b) => b.setAttribute("aria-current", b.dataset.view === view));
   toHash();
 }
 function listOf(k) {
@@ -431,10 +437,12 @@ function listOf(k) {
 
 // ---------------------------------------------------------------- one posting, unfolded
 
-const keep = ({ hay, s, fresh, file, from, to, ...r }) => r;
+const keep = ({ hay, s, fresh, file, from, to, role, ...r }) => r;
 function toggle(kind, r) {
-  if (mine[kind][r.id]) delete mine[kind][r.id]; else mine[kind][r.id] = { on: Date.now(), r: keep(r) };
+  const had = mine[kind][r.id];
+  if (had) delete mine[kind][r.id]; else mine[kind][r.id] = { on: Date.now(), r: keep(r) };
   store.write(kind, mine[kind]);
+  if (me.user) send("POST", "/api/mark", had ? { drop: { [kind]: [r.id] } } : { add: { [kind]: { [r.id]: mine[kind][r.id] } } }).catch(() => localStorage.removeItem("synced"));  // merged on the next visit
 }
 
 async function fill(li, r) {
@@ -487,6 +495,73 @@ async function checkOpen(li, r) {
   else say("", r.ok ? `Last confirmed open ${ago(r.ok)}` : "");
 }
 
+// ---------------------------------------------------------------- account and email alerts
+
+let me = { on: false, mail: false, user: null };
+const send = (method, url, body = {}) => getJSON(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
+async function account() {
+  const back = location.hash.match(/^#signin=(\w+)$/)?.[1];
+  if (back) history.replaceState(null, "", location.pathname);
+  try { me = await getJSON("/api/me"); } catch { return; }  // the list works the same without it
+  $("#b-alerts").hidden = !me.on;
+  if (me.user) {
+    let { lists } = me.user;
+    // The first visit on a browser adds what was saved there before signing in. After that the account decides.
+    if (localStorage.getItem("synced") !== me.user.email) {
+      try { ({ lists } = await send("POST", "/api/mark", { add: mine })); localStorage.setItem("synced", me.user.email); } catch { lists = mine; }
+    }
+    for (const k in mine) { mine[k] = lists[k]; store.write(k, mine[k]); }
+  }
+  if (back && me.on) { drawAlerts(back === "failed" ? "Google sign-in didn't finish. Try again." : ""); $("#alerts").showModal(); }
+}
+
+function drawAlerts(message = "") {
+  const u = me.user;
+  $("#alerts").innerHTML = `<div class="dlg-h"><h2>Email alerts</h2><button type="button" class="link" data-do="close">Close</button></div>
+${u ? `<form id="alert-form">
+<p>Pick the roles you want. When a watched company posts one, you get an email with the link, company, place, pay and who can apply.</p>
+<div class="roles">${Object.entries(ROLES).map(([k, [n, , c]]) => `<label class="opt" style="--c:${C[c]}"><input type="checkbox" name="role" value="${k}"${u.roles.includes(k) ? " checked" : ""}><i class="mark"></i><span class="opt-t">${n}</span></label>`).join("")}</div>
+<label class="words" for="words">Also email me when the title or company has any of these words <input id="words" name="words" autocomplete="off" value="${esc(u.words.join(", "))}" placeholder="Nvidia, compiler, Rust"></label>
+<label class="opt" style="--c:${C.plain}"><input type="checkbox" name="us"${u.us ? " checked" : ""}><span class="opt-t">Skip jobs outside the US</span></label>
+<label class="opt" style="--c:${C.good}"><input type="checkbox" name="alerts"${u.alerts ? " checked" : ""}><span class="opt-t">Email me at ${esc(u.email)}</span></label>
+${me.mail ? "" : `<p class="hint">Email sending isn't switched on for this site yet. Your choices are kept for when it is.</p>`}
+<div class="acts"><button class="btn go">Save</button><button type="button" class="btn" data-do="see">Show these roles now</button><span class="check" role="status">${esc(message)}</span></div>
+</form>
+<p class="dlg-f">Signed in as ${esc(u.email)}. <button type="button" class="link" data-do="out">Sign out</button> <button type="button" class="link" data-do="forget">Delete my account</button></p>`
+    : `<p>Sign in to pick favorite roles, such as embedded, full stack or hardware, and get an email when one is posted. Your saved and applied lists will follow you to other devices.</p>
+<div class="acts"><a class="btn go" href="/auth/google">Continue with Google</a><span class="check no" role="status">${esc(message)}</span></div>`}`;
+}
+const picked = () => [...document.querySelectorAll('#alert-form [name="role"]:checked')].map((x) => x.value);
+
+$("#b-alerts").addEventListener("click", () => { drawAlerts(); $("#alerts").showModal(); });
+$("#alerts").addEventListener("change", (e) => {
+  // Picking a first role means wanting its emails; the box stays theirs to untick.
+  if ((e.target.name === "role" || e.target.name === "words") && me.user && !me.user.roles.length && !me.user.words.length) $('#alert-form [name="alerts"]').checked = true;
+});
+$("#alerts").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const form = e.target, say = $(".check", form), words = form.words.value.split(",").map((w) => w.trim()).filter(Boolean), roles = picked();
+  if (form.alerts.checked && !roles.length && !words.length) { say.className = "check no"; say.textContent = "Pick at least one role or word."; return; }
+  try {
+    me.user = (await send("PUT", "/api/me", { roles, words, us: form.us.checked, alerts: form.alerts.checked })).user;
+    say.className = "check yes"; say.textContent = me.user.alerts ? "Saved. Emails are on." : "Saved. Emails are off.";
+  } catch { say.className = "check no"; say.textContent = "That didn't save. Try again."; }
+});
+$("#alerts").addEventListener("click", async (e) => {
+  const act = e.target.closest("[data-do]")?.dataset.do;
+  if (act === "close" || e.target === $("#alerts")) $("#alerts").close();
+  if (act === "see") { f = { ...structuredClone(FRESH), role: picked() }; $("#q").value = ""; view = "all"; $("#alerts").close(); change(); }
+  if (act === "out" || act === "forget") {
+    if (act === "forget" && !confirm("Delete your account, favorites and alerts?")) return;
+    try { await (act === "out" ? send("POST", "/auth/signout") : send("DELETE", "/api/me")); } catch { $("#alerts .check").textContent = "That didn't work. Try again."; return; }
+    // The lists belong to the account, so they leave this browser with it.
+    for (const k in mine) { mine[k] = {}; localStorage.removeItem(k); }
+    localStorage.removeItem("synced");
+    me.user = null; drawAlerts(); show();
+  }
+});
+
 // ---------------------------------------------------------------- live
 
 const rules = [];
@@ -495,10 +570,10 @@ function fromLive(j) {
   const bare = j.t.replace(/\b(?:intern(?:ship)?s?|co-?ops?|summer|fall|spring|winter|20\d\d|student|program)\b/gi, " ");
   const at = rules.findIndex((re) => re.test(bare)), loc = j.loc || "";
   const st = meta.stateCodes.map((c, i) => [c, i]).filter(([c]) => new RegExp(`(?:^|[\\s,;|/(-])${c}(?=$|[\\s,;|/).-])`).test(loc) || loc.includes(meta.states[c])).map(([, i]) => i);
-  const season = j.t.match(/\b(summer|fall|spring|winter)\b.{0,12}?\b(20\d\d)\b/i) || j.t.match(/\b(20\d\d)\b.{0,12}?\b(summer|fall|spring|winter)\b/i)?.toSpliced?.(0, 3, "", RegExp.$2, RegExp.$1);
+  const season = j.t.match(/\b(?<s>summer|fall|spring|winter)\b.{0,12}?\b(?<y>20\d\d)\b/i)?.groups || j.t.match(/\b(?<y>20\d\d)\b.{0,12}?\b(?<s>summer|fall|spring|winter)\b/i)?.groups;
   const cc = st.length || /\bUnited States\b|\bUSA?\b/.test(loc) || !loc ? "US" : "";
   return finish({ id: idOf(j.k), t: j.t, co: j.co, loc, st, cc: cc || "US", wp: /remote/i.test(loc) ? 3 : /hybrid/i.test(loc) ? 2 : 0, hr: 0, post: j.post, seen: Math.floor(j.at / 1000), ok: Math.floor(j.at / 1000), dl: 0, lv: 0, ug: 0, cat: at < 0 ? meta.cats.length - 1 : at,
-    term: season ? [`${season[1][0].toUpperCase()}${season[1].slice(1).toLowerCase()} ${season[2]}`] : [], wk: 0, gpa: 0, fl: 0, sk: [], mj: [], src: "live", url: j.url, n: 1, fresh: true });
+    term: season ? [`${season.s[0].toUpperCase()}${season.s.slice(1).toLowerCase()} ${season.y}`] : [], wk: 0, gpa: 0, fl: 0, sk: [], mj: [], src: "live", url: j.url, n: 1, fresh: true });
 }
 
 async function poll(first) {
@@ -574,7 +649,7 @@ for (const box of [$("#filters"), $("#sort")]) {
   box.addEventListener("change", (e) => {
     const d = e.target.dataset, raw = e.target.value;
     if (d.k) {
-      const v = ["el", "ty", "term", "co", "dl", "cc", "sort"].includes(d.k) ? raw : +raw;
+      const v = ["role", "el", "ty", "term", "co", "dl", "cc", "sort"].includes(d.k) ? raw : +raw;
       if (Array.isArray(f[d.k])) f[d.k] = e.target.checked ? [...f[d.k], v] : f[d.k].filter((x) => x !== v); else f[d.k] = v;
       if (d.k === "cc" && v !== "US" && v !== "all") f.st = [];
       if (d.k === "sort") $("#m-sort").hidePopover();
@@ -594,7 +669,7 @@ for (const box of [$("#filters"), $("#sort")]) {
 $("#chips").addEventListener("click", (e) => { const c = e.target.closest(".chip"); if (c) { drop(c.dataset.drop, c.dataset.v); change(); } });
 $("#more").addEventListener("click", (e) => { if (e.target.closest("[data-clear]")) clearAll(); });
 $("#fresh").addEventListener("click", () => { rows.push(...waiting); waiting = []; $("#fresh").hidden = true; document.title = "Internships - Kaleb Kim"; f.sort = "new"; change(); });
-document.querySelectorAll(".nav button").forEach((b) => b.addEventListener("click", () => { view = b.dataset.view; openId = null; show(); scrollTo({ top: 0 }); }));
+document.querySelectorAll(".nav [data-view]").forEach((b) => b.addEventListener("click", () => { view = b.dataset.view; openId = null; show(); scrollTo({ top: 0 }); }));
 
 $("#list").addEventListener("click", (e) => {
   const li = e.target.closest(".job"), act = e.target.closest("[data-act]")?.dataset.act;
@@ -629,7 +704,9 @@ addEventListener("hashchange", () => { fromHash(); $("#q").value = f.q; change()
 // ---------------------------------------------------------------- start
 
 try {
+  const signedIn = account();
   meta = await getJSON("/data/meta.json");
+  await signedIn;
   fromHash();
   $("#q").value = f.q;
   makeMenus();
@@ -643,7 +720,7 @@ try {
   $("#count").textContent = "";
   $("#more").innerHTML = `<div class="empty">The list didn't load. Check your connection and reload the page.</div>`;
 }
-setInterval(() => { if (!document.hidden && meta) poll(); }, 30_000);
+setInterval(() => { if (!document.hidden && meta) poll(); }, 10_000);
 setInterval(() => { if (!document.hidden && meta) refreshData(); }, 4 * 60_000);
 setInterval(clock, 10_000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden && meta && Date.now() - live.asked > 60_000) { poll(); refreshData(); } });

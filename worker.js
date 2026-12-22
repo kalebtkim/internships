@@ -1,4 +1,4 @@
-// Serves the site behind a password, and watches employers' job boards every 30 seconds.
+// Serves the site behind a password, and watches employers' job boards every 10 seconds.
 //
 // The password is a Cloudflare secret named SITE_PASSWORD. It is never in this repo.
 // Changing it signs everyone out.
@@ -6,8 +6,11 @@
 //   /data/*      the listings, from this repo's "data" release
 //   /api/live    postings found since the listings were last built
 //   /api/check   is this one posting still open?
+//   /auth/*, /api/me, /api/mark   optional Google accounts and email alerts, in accounts.js
 
 import { DurableObject } from "cloudflare:workers";
+import { accounts, unsubscribe } from "./accounts.js";
+export { Accounts } from "./accounts.js";
 
 const DATA = "https://github.com/kalebtkim/internships/releases/download/data/";
 const AGENT = { "User-Agent": "internship-index/1.0 (+https://github.com/kalebtkim/internships)" };
@@ -98,7 +101,10 @@ export default {
     const token = await sign(env.SITE_PASSWORD, "session");
     const url = new URL(request.url);
     if (url.pathname === "/login") return login(request, env, url, token);
+    if (url.pathname === "/unsubscribe") return unsubscribe(request, env, url);
     if (!same(readCookie(request), token)) return url.pathname.startsWith("/api/") || url.pathname.startsWith("/data/") ? json({ error: "signed out" }, 401) : loginPage("", 401);
+    const account = await accounts(request, env, url);
+    if (account) return account;
 
     if (url.pathname.startsWith("/data/")) return data(url.pathname.slice(6), request, env, ctx);
     if (url.pathname === "/api/live") return env.WATCHER.getByName("main").fetch("https://watcher/live");
@@ -193,9 +199,10 @@ async function isOpen(target) {
 
 // ------------------------------------------------------------ the watcher
 
-const EVERY = 30_000;
+const EVERY = 10_000;
 const PER_TICK = 44;    // the free plan allows 50 requests each time it wakes
-const HOT = 60;         // asked every minute; everything else takes turns with what is left
+const HOT = 60;         // the first boards on the list, asked every 30 seconds
+const HOT_TICK = 20;    // everything else takes turns with what is left, about every 7 minutes
 const KEEP = 36 * 3600_000;
 const INTERN = /\b(interns?|internships?|co-?ops?|externs?|externships?|summer (?:analyst|associate)|student (?:engineer|researcher|trainee))\b/i;
 const NOT_INTERN = /\bintern(?:ship)?s?\s*(?:&|and|\/)?\s*(?:program|recruit\w*|early careers?|talent)?\s*(?:manager|coordinator|director|recruiter|supervisor|specialist|advisor|lead)\b|\b(?:manager|director|coordinator|head|recruiter)\b\s*(?:of|for|,)\s*(?:\w+\s){0,2}(?:interns|internships|intern(?:ship)? program\w*)\b/i;
@@ -240,6 +247,7 @@ export class Watcher extends DurableObject {
     this.restAt = 0;
     this.asked = 0;
     this.failed = new Map();  // board -> do not ask again before
+    this.news = [];           // found this round, for the email alerts
   }
 
   async fetch(request) {
@@ -262,8 +270,8 @@ export class Watcher extends DurableObject {
     const hot = this.boards.slice(0, HOT), rest = this.boards.slice(HOT);
     const turn = [];
     const take = (list, from, n) => { for (let i = 0; i < Math.min(n, list.length); i++) turn.push(list[(from + i) % list.length]); return list.length ? (from + n) % list.length : 0; };
-    this.hotAt = take(hot, this.hotAt, HOT / 2);
-    this.restAt = take(rest, this.restAt, PER_TICK - HOT / 2);
+    this.hotAt = take(hot, this.hotAt, HOT_TICK);
+    this.restAt = take(rest, this.restAt, PER_TICK - HOT_TICK);
     const queue = turn.filter((b) => !(this.failed.get(b[1]) > now));
     await Promise.all(Array.from({ length: 6 }, async () => {
       while (queue.length) {
@@ -273,6 +281,10 @@ export class Watcher extends DurableObject {
       }
     }));
     this.asked = Date.now();
+    if (this.news.length) {
+      try { await this.env.ACCOUNTS.getByName("main").found(this.news); this.news = []; }
+      catch (e) { console.error("alerts", e); }  // kept, and handed over next round
+    }
     this.sql.exec("DELETE FROM found WHERE at < ?", now - KEEP);
     this.sql.exec("DELETE FROM closed WHERE at < ?", now - KEEP);
   }
@@ -298,7 +310,10 @@ export class Watcher extends DurableObject {
         if (known.has(j.k)) continue;
         const row = { t: j.t, co: board[2], loc: j.loc || "", url: j.url, post: Math.floor((j.post || now) / 1000) };
         // An old posting that comes back is not news
-        if (j.post ? now - j.post < 3 * 86400_000 : j.today) this.sql.exec("INSERT OR IGNORE INTO found VALUES (?, ?, ?)", j.k, now, JSON.stringify(row));
+        if (j.post ? now - j.post < 3 * 86400_000 : j.today) {
+          this.sql.exec("INSERT OR IGNORE INTO found VALUES (?, ?, ?)", j.k, now, JSON.stringify(row));
+          this.news.push({ k: j.k, ...row });
+        }
         this.sql.exec("DELETE FROM closed WHERE k = ?", j.k);
       }
       if (got.whole) {

@@ -94,7 +94,7 @@ main { position: relative; z-index: 1; }
 /* Same dropdowns and colors as comps.kalebkim.dev. --c is set per option in app.js. */
 .mark { flex: none; display: inline-block; width: 9px; height: 9px; background: var(--c); }
 .heads { position: sticky; top: calc(var(--bar-h) - 1px); z-index: 20; margin: 14px calc(50% - 50vw) 0; padding: 9px calc(50vw - 50%); background-color: var(--page); border-bottom: 1px solid var(--rule); }
-.filters { display: grid; grid-template-columns: repeat(12, minmax(0, auto)); gap: 8px; }
+.filters { display: grid; grid-template-columns: repeat(13, minmax(0, auto)); gap: 6px; }
 .pick { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 40px; padding: 0 12px; font-size: 13.5px; white-space: nowrap; background: var(--raised); border: 1px solid #3a3a43; transition: border-color 150ms ease; }
 .pick:hover { border-color: #5a5a66; }
 .pick.on, .pick:has(+ .menu:popover-open) { border-color: var(--ink-soft); background: #33333c; }
@@ -121,6 +121,20 @@ main { position: relative; z-index: 1; }
 .field input { width: 78px; }
 .mini { width: calc(100% - 8px); margin: 2px 4px 6px; }
 .menu > .link { margin: 4px 10px 8px; font-size: 13.5px; min-height: 32px; }
+
+/* ====== alerts ====== */
+.dlg { width: min(720px, 94vw); max-height: 88svh; margin: auto; padding: 20px 24px; overflow-y: auto; color: var(--ink); background: var(--raised); border: 1px solid #45454f; }
+.dlg::backdrop { background: rgba(0, 0, 0, 0.6); }
+.dlg-h { display: flex; justify-content: space-between; align-items: center; }
+.dlg h2 { margin: 0; font-size: 24px; font-weight: 200; }
+.dlg p { margin: 8px 0 14px; font-size: 14.5px; line-height: 1.55; color: var(--ink-soft); }
+.dlg .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 14px; }
+.dlg .check { font-size: 14px; }
+.roles { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); margin: 0 -10px 12px; }
+.words { display: block; margin-bottom: 8px; font-size: 14px; }
+.words input { width: 100%; height: 42px; margin-top: 6px; padding: 0 12px; background: var(--page); border: 1px solid #45454f; font-size: 14px; }
+.dlg > .dlg-f { margin: 18px 0 0; padding-top: 12px; border-top: 1px solid var(--rule); font-size: 13px; }
+.dlg-f .link { margin-left: 10px; }
 
 /* ====== results ====== */
 .status { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 18px; min-height: 44px; }
@@ -197,7 +211,7 @@ mark { background: none; color: inherit; text-decoration: underline; text-decora
 .totop:hover { color: var(--accent); border-color: rgba(196, 56, 53, 0.55); }
 .totop-label { font-size: 12.5px; letter-spacing: 0.02em; white-space: nowrap; }
 
-@media (max-width: 1240px) { .filters { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+@media (max-width: 1440px) { .filters { grid-template-columns: repeat(7, minmax(0, 1fr)); } }
 @media (max-width: 880px) {
   .heads { padding: 8px 0; }
   .filters { display: flex; overflow-x: auto; padding: 1px 5vw; scrollbar-width: none; }

@@ -19,11 +19,18 @@
     "run_worker_first": true
   },
 
-  // Asks employers' job boards for new postings every 30 seconds.
+  // Asks employers' job boards for new postings every 10 seconds.
   "durable_objects": {
-    "bindings": [{ "name": "WATCHER", "class_name": "Watcher" }]
+    "bindings": [
+      { "name": "WATCHER", "class_name": "Watcher" },
+      // Google accounts, favorites and email alerts
+      { "name": "ACCOUNTS", "class_name": "Accounts" }
+    ]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Watcher"] }],
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["Watcher"] },
+    { "tag": "v2", "new_sqlite_classes": ["Accounts"] }
+  ],
   "triggers": { "crons": ["*/10 * * * *"] },
 
   "ratelimits": [
