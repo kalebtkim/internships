@@ -5,7 +5,7 @@
 //   RESEND_KEY                 sends the email. Without it nothing is queued.
 
 import { DurableObject } from "cloudflare:workers";
-import { alertText, fits } from "./site/alerts.js";
+import { addNames, matcher, roleText } from "./site/alerts.js";
 import { countryOf } from "./site/places.js";
 import { ROLES } from "./site/roles.js";
 
@@ -18,6 +18,7 @@ const GAP = 15 * 60_000;     // after one email, a person's next finds are saved
 const RETRY = 30 * 60_000;
 const PER_EMAIL = 20;
 const MOST = 40;             // alerts one person can have
+const MOST_COS = 200;        // companies in one alert
 
 const json = (value, status = 200, headers = {}) => new Response(JSON.stringify(value), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...headers } });
 const go = (to, cookies = []) => { const h = new Headers({ Location: to, "Cache-Control": "no-store" }); for (const c of cookies) h.append("Set-Cookie", c); return new Response(null, { status: 303, headers: h }); };
@@ -82,7 +83,7 @@ export async function accounts(request, env, url) {
   if (path === "/api/me" && request.method === "DELETE") { await db.forget(user.sub); return json({ ok: true }, 200, { "Set-Cookie": cookie("in_user", "", 0) }); }
 
   let body;
-  try { const text = await request.text(); if (text.length > 20_000) return json({ error: "too big" }, 413); body = JSON.parse(text); } catch { return json({ error: "bad request" }, 400); }
+  try { const text = await request.text(); if (text.length > 200_000) return json({ error: "too big" }, 413); body = JSON.parse(text); } catch { return json({ error: "bad request" }, 400); }
   if (path === "/api/me" && request.method === "PUT") return json({ user: await db.choose(user.sub, body) });
   return json({ error: "not found" }, 404);
 }
@@ -101,10 +102,13 @@ async function whoIs(code, redirect, env) {
 
 // ------------------------------------------------------------ what matches
 
-// Why this person wants this job, or "" if they do not.
-export function wants(user, job) {
-  const alert = user.alerts.find((a) => fits(a, job));
-  return alert && !(user.us && (job.cc || countryOf(job)) !== "US") ? alertText(alert) : "";
+// Given a person, tells why they want a job, or "" if they do not.
+export function wants(user) {
+  const alerts = user.alerts.map((a) => [a, matcher(a)]);
+  return (job) => {
+    const alert = alerts.find(([, fits]) => fits(job))?.[0];
+    return alert && !(user.us && (job.cc || countryOf(job)) !== "US") ? `${roleText(alert.role)}${alert.cos.length ? ` at ${job.co}` : ""}` : "";
+  };
 }
 
 // ------------------------------------------------------------ the email
@@ -183,10 +187,14 @@ export class Accounts extends DurableObject {
   }
 
   choose(sub, b) {
+    // One entry per role for its companies, and one for the role anywhere
     const alerts = new Map();
     for (const a of Array.isArray(b.alerts) ? b.alerts : []) {
-      const role = Object.hasOwn(ROLES, a?.role) ? a.role : "", co = String(a?.co ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
-      if ((role || /[\p{L}\p{N}]/u.test(co)) && alerts.size < MOST) alerts.set(`${role}|${co.toLowerCase()}`, { role, co });
+      const role = Object.hasOwn(ROLES, a?.role) ? a.role : "", key = `${role}|${!!a?.cos?.length}`;
+      const names = (Array.isArray(a?.cos) ? a.cos : []).map((c) => String(c).replace(/\s+/g, " ").trim().slice(0, 80)).filter((c) => /[\p{L}\p{N}]/u.test(c));
+      const cos = addNames(alerts.get(key)?.cos ?? [], names).slice(0, MOST_COS);
+      // Companies that were all unreadable must not turn into "any company"
+      if ((cos.length || role && !a.cos?.length) && (alerts.has(key) || alerts.size < MOST)) alerts.set(key, { role, cos });
     }
     this.sql.exec("UPDATE people SET alerts = ?, us = ?, live = ? WHERE sub = ?", JSON.stringify([...alerts.values()]), b.us ? 1 : 0, b.live ? 1 : 0, sub);
     // What was waiting matched the old choices.
@@ -206,10 +214,10 @@ export class Accounts extends DurableObject {
     if (!this.env.RESEND_KEY) return;
     let any = false;
     for (const u of this.rows("SELECT sub, us, alerts FROM people WHERE live = 1")) {
-      const user = { us: !!u.us, alerts: JSON.parse(u.alerts) };
+      const why = wants({ us: !!u.us, alerts: JSON.parse(u.alerts) });
       for (const job of jobs) {
-        const why = wants(user, job);
-        if (why) { this.sql.exec("INSERT OR IGNORE INTO queue VALUES (?, ?, ?, ?, 0)", u.sub, job.k, Date.now(), JSON.stringify({ ...job, why })); any = true; }
+        const reason = why(job);
+        if (reason) { this.sql.exec("INSERT OR IGNORE INTO queue VALUES (?, ?, ?, ?, 0)", u.sub, job.k, Date.now(), JSON.stringify({ ...job, why: reason })); any = true; }
       }
     }
     if (any) await this.wake(Date.now() + 1000);

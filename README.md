@@ -15,7 +15,7 @@ Data files live on this repo's **"data" release**, so the site can be rebuilt wi
 
 ## Email alerts
 
-People connect their Google account, then add alerts: a role, a company, or a role at a company (hardware at Nvidia, any role at SpaceX, embedded anywhere). When a match is posted they get an email with the link, place, pay, deadline and who can apply. At most one email per person every 15 minutes; finds in between are sent together. Only the account's name and address are read, never its mail.
+People connect their Google account, then add alerts: a role, a list of companies, or both (hardware at Nvidia, AMD and Apple, any role at SpaceX, embedded anywhere). When a match is posted they get an email with the link, place, pay, deadline and who can apply. At most one email per person every 15 minutes; finds in between are sent together. Only the account's name and address are read, never its mail.
 
 Watched boards are noticed within minutes. For every other company the build publishes `new.json`, which the watcher reads every ten minutes, so those arrive after the daily rebuild.
 

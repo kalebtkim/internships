@@ -3,7 +3,7 @@
 // The listings arrive as columns (one array per fact), are filtered here in the browser, and
 // drawn fifty rows at a time. /api/live is asked every 10 seconds for postings found since.
 
-import { alertText, fits, sameCompany } from "./alerts.js";
+import { addNames, heads, joined, matcher, roleText, splitNames, wanted } from "./alerts.js";
 import { countryOf } from "./places.js";
 import { ROLES, rolesOf } from "./roles.js";
 
@@ -55,6 +55,7 @@ const ALIAS = { swe: "software engineer", sde: "software", ee: "electrical", hw:
 function finish(r) {
   r.at = when(r.post, r.seen);
   r.role = rolesOf(r.t);
+  r.heads = heads(r.co);
   const places = r.st.map((i) => `${meta.stateCodes[i]} ${meta.states[meta.stateCodes[i]]}`).join(" ");
   r.hay = [` ${r.t} `, ` ${r.co} `, ` ${r.loc} ${places} ${["", "on-site onsite", "hybrid", "remote"][r.wp]} `, ` ${meta.cats[r.cat]} ${r.sk.map((i) => meta.skills[i]).join(" ")} ${r.mj.map((i) => meta.majors[i]).join(" ")} ${r.term.join(" ")} `]
     .map((s) => s.toLowerCase().replace(/[^\p{L}\p{N}+#.]+/gu, " "));
@@ -514,39 +515,55 @@ async function account() {
   if (at) openAlerts(sessionStorage.getItem(WANTED) || "", at[1] === "failed" ? "Google sign-in didn't finish. Try again." : "");
 }
 
+let picked = [];   // companies chosen for the alert being written
 function openAlerts(co = "", message = "") {
   const u = me.user;
+  picked = co ? [co] : [];
   sessionStorage.removeItem(WANTED);
   dialog.innerHTML = `<div class="dlg-h"><h2>Email alerts</h2><button type="button" class="link" data-do="close">Close</button></div>
-${u ? `<p>Get an email when a role opens, at one company or anywhere. About 1,400 companies are checked every few minutes, and the rest once a day.</p>
+${u ? `<p>Get an email when a role opens, at the companies you pick or anywhere. About 1,400 companies are checked every few minutes, and the rest once a day.</p>
 <form class="add">
 <label>Role<select name="role"><option value="">Any role</option>${Object.entries(ROLES).map(([k, [n]]) => `<option value="${k}">${n}</option>`).join("")}</select></label>
-<label>Company<input name="co" list="companies" autocomplete="off" maxlength="80" value="${esc(co)}" placeholder="Any company"></label><datalist id="companies"></datalist>
+<div><label for="co">Companies</label><div class="tokens"><span id="picked"></span><input id="co" name="co" list="companies" autocomplete="off" placeholder="Any company"></div></div><datalist id="companies"></datalist>
 <button class="btn go">Add alert</button></form>
+<p class="hint">Add as many companies as you like. You can paste a whole list.</p>
 <p class="check" role="status">${esc(message)}</p>
 <ul class="mine" id="mine"></ul>
 <label class="opt" style="--c:${C.good}"><input type="checkbox" name="live"${u.live ? " checked" : ""}><span class="opt-t">Send emails to ${esc(u.email)}</span></label>
 <label class="opt" style="--c:${C.good}"><input type="checkbox" name="us"${u.us ? " checked" : ""}><span class="opt-t">Only jobs in the US</span></label>
 ${me.mail ? "" : `<p class="hint">Email sending isn't switched on for this site yet. Your alerts are kept for when it is.</p>`}
 <p class="dlg-f"><button type="button" class="link" data-do="out">Disconnect</button><button type="button" class="link" data-do="forget">Delete my alerts</button></p>`
-    : `<p>Connect your Gmail and get an email when ${co ? `<b>${esc(co)}</b> posts an internship` : "a role you want opens, at one company or anywhere"}. The email has the link, place, pay, deadline and who can apply.</p>
+    : `<p>Connect your Gmail and get an email when ${co ? `<b>${esc(co)}</b> posts an internship` : "a role you want opens, at the companies you pick or anywhere"}. The email has the link, place, pay, deadline and who can apply.</p>
 ${me.on ? `<div class="acts"><a class="btn go" href="/auth/google">Connect Gmail</a></div><p class="hint">The site sees your name and address. It can't read your mail. <a href="/privacy">Privacy</a></p>` : `<p class="hint">Alerts aren't switched on for this site yet.</p>`}
 <p class="check no" role="status">${esc(message)}</p>`}`;
   if (!u && co) sessionStorage.setItem(WANTED, co);
-  drawAlertList();
+  if (u) pick([]);
   if (!dialog.open) dialog.showModal();
-  $(co ? '[name="role"]' : ".add input, .acts a", dialog)?.focus();
+  drawAlertList();
+  $(co ? '[name="role"]' : "#co, .acts a", dialog)?.focus();
 }
 
-const openNow = (a) => rows.filter((r) => fits(a, r) && (!me.user.us || r.cc === "US"));
+const openNow = (a) => { const fits = matcher(a); return rows.filter((r) => (!me.user.us || r.cc === "US") && fits(r)); };
+const tag = (name, data) => `<button type="button" class="token${unknown(name) ? " odd" : ""}" ${data} aria-label="Remove ${esc(name)}">${esc(name)}</button>`;
+const SOME = 12, unfolded = new Set();   // rows show this many companies until asked for the rest
 function drawAlertList() {
   const list = $("#mine");
-  if (!list) return;
+  if (!list || !dialog.open) return;
   list.innerHTML = me.user.alerts.map((a, i) => {
-    const n = openNow(a).length, none = rows.length ? "None open now" : "";
-    return `<li><span>${esc(alertText(a))}</span>${n ? `<button type="button" class="link" data-see="${i}">${num(n)} open now</button>` : `<span class="none">${none}</span>`}<button type="button" class="link" data-cut="${i}" aria-label="Remove ${esc(alertText(a))}">Remove</button></li>`;
-  }).join("") || `<li class="none">No alerts yet. Try Hardware and electrical at Nvidia.</li>`;
+    const n = openNow(a).length, title = `${roleText(a.role)}${!a.cos.length ? " at any company" : a.cos.length > 1 ? ` at ${a.cos.length} companies` : ""}`, shown = unfolded.has(a.role) ? a.cos : a.cos.slice(0, SOME);
+    return `<li><div><span>${esc(title)}</span>${n ? `<button type="button" class="link" data-see="${i}">${num(n)} open now</button>` : `<span class="none">${rows.length ? "None open now" : ""}</span>`}<button type="button" class="link" data-cut="${i}" aria-label="Remove ${esc(title)}">Remove</button></div>${a.cos.length ? `<p class="cos">${shown.map((c, k) => tag(c, `data-cut="${i}" data-co="${k}"`)).join("")}${shown.length < a.cos.length ? `<button type="button" class="link" data-rest="${esc(a.role)}">${a.cos.length - shown.length} more</button>` : ""}</p>` : ""}</li>`;
+  }).join("") + (me.user.alerts.some((a) => a.cos.some(unknown)) ? `<li class="none">Yellow companies have no internships here right now. Check the spelling. If it's right, this site may not reach their job board.</li>` : "") || `<li class="none">No alerts yet. Try Hardware and electrical at Nvidia, AMD and Apple.</li>`;
 }
+function pick(names) {
+  picked = addNames(picked, names);
+  $("#picked").innerHTML = picked.map((c, i) => tag(c, `data-unpick="${i}"`)).join("");
+  $("#co").value = "";
+  $("#co").placeholder = picked.length ? "Add another" : "Any company";
+  $("#companies").innerHTML = "";
+}
+let known;   // every company with a posting, as matcher() compares them
+const unknown = (name) => { if (!meta) return false; known ??= new Set(meta.vocab.co.flatMap(heads)); return !known.has(wanted(name)); };
+
 /** Every change is saved as it is made. */
 async function keepAlerts(change, done) {
   const say = $(".check", dialog), { alerts, us, live } = me.user;
@@ -560,13 +577,27 @@ async function keepAlerts(change, done) {
 
 $("#b-alerts").addEventListener("click", () => openAlerts());
 dialog.addEventListener("input", (e) => {
-  if (e.target.name !== "co" || !meta) return;
-  const text = e.target.value.trim(), jobs = new Map();
-  if (text) for (const c of meta.vocab.co) if (sameCompany(text, c) || c.toLowerCase().startsWith(text.toLowerCase())) jobs.set(c, 0);
+  if (e.target.id !== "co" || !meta) return;
+  const text = e.target.value;
+  if ([...$("#companies").children].some((o) => o.value === text)) return pick([text]);   // chosen from the suggestions
+  if (/[,;]/.test(text)) return pick(splitNames(text));
+  const want = joined(text), jobs = new Map();
+  if (want) for (const c of meta.vocab.co) if (joined(c).startsWith(want)) jobs.set(c, 0);
   for (const r of rows) if (jobs.has(r.co)) jobs.set(r.co, jobs.get(r.co) + 1);
   const best = new Map();   // one spelling of each name, the one with the most postings
   for (const [c] of [...jobs].sort((a, b) => b[1] - a[1])) if (!best.has(c.toLowerCase())) best.set(c.toLowerCase(), c);
   $("#companies").innerHTML = [...best.values()].slice(0, 12).map((c) => `<option value="${esc(c)}">`).join("");
+});
+dialog.addEventListener("paste", (e) => {
+  const text = e.clipboardData.getData("text");
+  if (e.target.id !== "co" || !/[,;\n\t|•]/.test(text.trim())) return;
+  e.preventDefault();   // a one-line field would run the lines together
+  pick(splitNames(text));
+});
+dialog.addEventListener("keydown", (e) => {
+  if (e.target.id !== "co") return;
+  if (e.key === "Enter" && e.target.value.trim()) { e.preventDefault(); pick(splitNames(e.target.value)); }
+  if (e.key === "Backspace" && !e.target.value && picked.length) { picked.pop(); pick([]); }
 });
 dialog.addEventListener("change", (e) => {
   const { name, checked } = e.target;
@@ -575,19 +606,28 @@ dialog.addEventListener("change", (e) => {
 });
 dialog.addEventListener("submit", async (e) => {
   e.preventDefault();
-  const form = e.target, a = { role: form.role.value, co: form.co.value.trim() }, say = $(".check", dialog);
-  if (!a.role && !a.co) { say.className = "check no"; say.textContent = "Pick a role or type a company."; return; }
-  await keepAlerts({ alerts: [a, ...me.user.alerts.filter((x) => alertText(x) !== alertText(a))] }, `Added: ${alertText(a)}.`);
-  if (say.classList.contains("yes")) form.reset();
-  form.co.focus();
+  const role = e.target.role.value, say = $(".check", dialog);
+  pick(splitNames($("#co").value));
+  if (!role && !picked.length) { say.className = "check no"; say.textContent = "Pick a role or type a company."; return; }
+  // More companies for a role that has some already go into the same alert.
+  const same = (x) => x.role === role && !x.cos.length === !picked.length, had = me.user.alerts.find(same), cos = addNames(had?.cos ?? [], picked);
+  await keepAlerts({ alerts: [{ role, cos }, ...me.user.alerts.filter((x) => !same(x))] }, "Saved.");
+  if (say.classList.contains("yes")) { picked = []; pick([]); e.target.role.value = ""; }
+  $("#co").focus();
 });
 dialog.addEventListener("click", async (e) => {
-  const { do: act, see, cut } = e.target.closest("button")?.dataset ?? {};
+  const { do: act, see, cut, co, rest, unpick } = e.target.closest("button")?.dataset ?? {};
   if (act === "close" || e.target === dialog) dialog.close();
-  if (cut) keepAlerts({ alerts: me.user.alerts.filter((_, i) => i !== +cut) }, "Removed.");
+  if (unpick) { picked.splice(unpick, 1); pick([]); $("#co").focus(); }
+  if (rest !== undefined) { unfolded.add(rest); drawAlertList(); }
+  if (cut) {
+    // The last company takes its alert with it: an alert without companies would mean every company.
+    const { role, cos } = me.user.alerts[cut], left = co ? cos.filter((_, k) => k !== +co) : [];
+    keepAlerts({ alerts: me.user.alerts.flatMap((a, i) => i !== +cut ? [a] : left.length ? [{ role, cos: left }] : []) }, "Removed.");
+  }
   if (see) {
     const a = me.user.alerts[see];
-    f = { ...structuredClone(FRESH), role: a.role ? [a.role] : [], co: a.co ? [...new Set(openNow(a).map((r) => r.co))] : [] };
+    f = { ...structuredClone(FRESH), role: a.role ? [a.role] : [], co: a.cos.length ? [...new Set(openNow(a).map((r) => r.co))] : [] };
     $("#q").value = ""; dialog.close(); change();
   }
   if (act === "out" || act === "forget") {
@@ -644,6 +684,7 @@ async function refreshData() {
     const m = await getJSON("/data/meta.json", { cache: "no-store" });
     if (m.stamp === meta.stamp) return;
     const parts = [...loaded], old = [meta, rows];
+    known = null;
     meta = m; rows = []; loaded.clear(); opened.clear();
     try { await Promise.all(parts.map(loadSet)); } catch { [meta, rows] = old; parts.forEach((p) => loaded.add(p)); return; }
     await poll(true);
