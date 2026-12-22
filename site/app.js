@@ -72,7 +72,7 @@ async function loadSet(part) {
   let from = 0;
   for (let i = 0; i < c.id.length; i++) {
     out.push(finish({
-      id: c.id[i], t: c.t[i], co: v.co[c.co[i]], loc: c.loc[i], st: c.st[i], cc: v.cc[c.cc[i]] || "US", wp: c.wp[i], hr: c.hr[i], post: c.post[i], seen: c.seen[i], ok: c.ok[i], dl: c.dl[i],
+      id: c.id[i], t: c.t[i], co: v.co[c.co[i]], site: meta.sites?.[c.co[i]] || "", loc: c.loc[i], st: c.st[i], cc: v.cc[c.cc[i]] || "US", wp: c.wp[i], hr: c.hr[i], post: c.post[i], seen: c.seen[i], ok: c.ok[i], dl: c.dl[i],
       lv: c.lv[i], ug: c.ug[i], cat: c.cat[i], term: c.term[i].map((x) => v.term[x]), wk: c.wk[i], gpa: c.gpa[i], fl: c.fl[i], sk: c.sk[i], mj: c.mj[i], src: v.src[c.src[i]], url: c.url[i], n: c.n[i],
       file: details, from, to: from + c.len[i] - 1,
     }));
@@ -273,8 +273,7 @@ const changedPart = (p) => JSON.stringify(f[p]) !== JSON.stringify(FRESH[p]);
 
 function makeMenus() {
   for (const [k, label, title] of MENUS) {
-    const home = k === "sort" ? $("#sort") : $("#filters");
-    home.insertAdjacentHTML("beforeend", `<button type="button" class="pick" id="b-${k}" popovertarget="m-${k}"><span>${label}</span><span class="pick-marks"></span></button><div class="menu" id="m-${k}" popover role="group" aria-label="${title}"></div>`);
+    $("#filters").insertAdjacentHTML("beforeend", `<button type="button" class="pick" id="b-${k}" popovertarget="m-${k}"><span>${label}</span><span class="pick-marks"></span></button><div class="menu" id="m-${k}" popover role="group" aria-label="${title}"></div>`);
     const b = $(`#b-${k}`), m = $(`#m-${k}`);
     const place = () => { const r = b.getBoundingClientRect(); m.style.setProperty("--x", `${Math.max(12, Math.min(r.left, document.documentElement.clientWidth - 312))}px`); m.style.setProperty("--y", `${r.bottom + 6}px`); m.style.setProperty("--h", `${innerHeight - r.bottom - 18}px`); };
     m.addEventListener("beforetoggle", (e) => {
@@ -378,6 +377,30 @@ function lit(text, terms) {
   return s;
 }
 
+// "Austin, TX, US, 78701" says no more than "Austin, TX" on a list that is about the US unless told otherwise.
+const placeText = (loc) => loc.replace(/,\s*\d{5}(?:-\d{4})?$/, "").replace(/(?:,\s*|\s+-\s+)(?:USA?|United States(?: of America)?)$/, "") || loc;
+
+const letterOf = (name) => esc((name.match(/[\p{L}\p{N}]/u)?.[0] || "?").toUpperCase());
+const logo = (r) => `<span class="logo" aria-hidden="true">${letterOf(r.co)}${r.site ? `<img src="/logo/${esc(r.site)}" alt="" loading="lazy" decoding="async">` : ""}</span>`;
+// Icons come as they are: tiny, or white on nothing. Each is looked at once and gets a tile that suits it.
+const tiles = new Map();
+function tileFor(img) {
+  const c = Object.assign(document.createElement("canvas"), { width: 16, height: 16 }), g = c.getContext("2d", { willReadFrequently: true });
+  g.drawImage(img, 0, 0, 16, 16);
+  const d = g.getImageData(0, 0, 16, 16).data;
+  let light = 0, solid = 0, least = 255, most = 0;
+  for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 128) { const l = 0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2]; solid++; if (l > 200) light++; least = Math.min(least, l); most = Math.max(most, l); }
+  if (solid < 6 || (solid > 235 && most - least < 12)) return "";   // an empty picture
+  return `ok${img.naturalWidth < 24 ? " tiny" : ""}${solid > 235 ? " full" : light > solid * 0.8 ? " dark" : ""}`;
+}
+$("#list").addEventListener("load", (e) => {
+  const img = e.target;
+  if (!img.closest?.(".logo")) return;
+  if (!tiles.has(img.src)) tiles.set(img.src, tileFor(img));
+  if (tiles.get(img.src)) img.className = tiles.get(img.src); else img.remove();
+}, true);
+$("#list").addEventListener("error", (e) => { if (e.target.closest?.(".logo")) e.target.remove(); }, true);  // the letter behind it shows
+
 function rowHTML(r, terms) {
   const c = closes(r), days = r.dl ? (dayMs(r.dl) - now()) / DAY : 99, shut = r.shut || live.closed.has(r.id);
   const tagOf = (k, c, text) => text ? `<span class="tag t-${k}" style="--c:${c}"><i class="mark"></i>${esc(text)}</span>` : "";
@@ -394,12 +417,12 @@ function rowHTML(r, terms) {
     r.gpa ? tagOf("gpa", C.hw, `${r.gpa.toFixed(1)} GPA`) : "",
     ...f.sk.filter((i) => r.sk.includes(i)).map((i) => tagOf("sk", C.low, meta.skills[i])),
   ].filter(Boolean).join("");
-  const note = shut ? `<span class="note bad">Closed</span>` : mine.applied[r.id] ? `<span class="note ok">Applied</span>` : mine.saved[r.id] ? `<span class="note ok">Saved</span>` : r.fresh ? `<span class="note">Just found</span>` : lastVisit && r.seen > lastVisit ? `<span class="note">New to you</span>` : "";
+  const note = shut ? `<span class="note bad">Closed</span>` : mine.applied[r.id] ? `<span class="note ok">Applied</span>` : r.fresh ? `<span class="note">Just found</span>` : lastVisit && r.seen > lastVisit ? `<span class="note">New to you</span>` : "";
   const open = openId === r.id;
   return `<li class="job${mine.applied[r.id] ? " applied" : ""}${shut ? " shut" : ""}" data-id="${r.id}">
-<button type="button" class="row" aria-expanded="${open}"><span class="ttl">${lit(r.t, terms)}${note}</span><span class="when${now() - r.at < DAY ? " new" : ""}">${postedText(r)}</span>
-<span class="sub"><b>${lit(r.co, terms)}</b>${r.loc ? `, ${lit(r.loc, terms)}` : ""}${r.n > 1 ? ` and ${num(r.n - 1)} more` : ""}</span><span class="end${days >= 0 && days < 7 ? " soon" : ""}">${c}</span>
-${facts ? `<span class="facts">${facts}</span>` : ""}</button>${open ? `<div class="fold"><div class="body"></div></div>` : ""}</li>`;
+<button type="button" class="row" aria-expanded="${open}">${logo(r)}<span class="ttl">${lit(r.t, terms)}${note}</span><span class="when${now() - r.at < DAY ? " new" : ""}">${postedText(r)}</span>
+<span class="sub"><b>${lit(r.co, terms)}</b>${r.loc ? `<span class="place">${lit(placeText(r.loc), terms)}</span>` : ""}${r.n > 1 ? ` and ${num(r.n - 1)} more` : ""}</span><span class="end${days >= 0 && days < 7 ? " soon" : ""}">${c}</span>
+${facts ? `<span class="facts">${facts}</span>` : ""}</button><button type="button" class="mark-it" data-act="saved" aria-pressed="${!!mine.saved[r.id]}" aria-label="Save ${esc(r.t)}" title="${mine.saved[r.id] ? "Saved" : "Save"}"><svg viewBox="0 0 16 20" width="14" height="18" aria-hidden="true"><path d="M1.5 1.5h13v16.6L8 13.4l-6.5 4.7z"/></svg></button>${open ? `<div class="fold"><div class="body"></div></div>` : ""}</li>`;
 }
 
 let all = [];
@@ -572,7 +595,7 @@ function fromLive(j) {
   const st = meta.stateCodes.map((c, i) => [c, i]).filter(([c]) => new RegExp(`(?:^|[\\s,;|/(-])${c}(?=$|[\\s,;|/).-])`).test(loc) || loc.includes(meta.states[c])).map(([, i]) => i);
   const season = j.t.match(/\b(?<s>summer|fall|spring|winter)\b.{0,12}?\b(?<y>20\d\d)\b/i)?.groups || j.t.match(/\b(?<y>20\d\d)\b.{0,12}?\b(?<s>summer|fall|spring|winter)\b/i)?.groups;
   const cc = st.length || /\bUnited States\b|\bUSA?\b/.test(loc) || !loc ? "US" : "";
-  return finish({ id: idOf(j.k), t: j.t, co: j.co, loc, st, cc: cc || "US", wp: /remote/i.test(loc) ? 3 : /hybrid/i.test(loc) ? 2 : 0, hr: 0, post: j.post, seen: Math.floor(j.at / 1000), ok: Math.floor(j.at / 1000), dl: 0, lv: 0, ug: 0, cat: at < 0 ? meta.cats.length - 1 : at,
+  return finish({ id: idOf(j.k), t: j.t, co: j.co, site: meta.sites?.[meta.vocab.co.indexOf(j.co)] || "", loc, st, cc: cc || "US", wp: /remote/i.test(loc) ? 3 : /hybrid/i.test(loc) ? 2 : 0, hr: 0, post: j.post, seen: Math.floor(j.at / 1000), ok: Math.floor(j.at / 1000), dl: 0, lv: 0, ug: 0, cat: at < 0 ? meta.cats.length - 1 : at,
     term: season ? [`${season.s[0].toUpperCase()}${season.s.slice(1).toLowerCase()} ${season.y}`] : [], wk: 0, gpa: 0, fl: 0, sk: [], mj: [], src: "live", url: j.url, n: 1, fresh: true });
 }
 
@@ -645,7 +668,8 @@ $("#find").addEventListener("submit", (e) => { e.preventDefault(); $("#q").blur(
 $("#clear").addEventListener("click", clearAll);
 function clearAll() { f = { ...structuredClone(FRESH), sort: f.sort === "match" ? "new" : f.sort }; $("#q").value = ""; change(); }
 
-for (const box of [$("#filters"), $("#sort")]) {
+{
+  const box = $("#filters");
   box.addEventListener("change", (e) => {
     const d = e.target.dataset, raw = e.target.value;
     if (d.k) {
@@ -681,7 +705,8 @@ $("#list").addEventListener("click", (e) => {
     const y = li.getBoundingClientRect().top;
     li.outerHTML = rowHTML(r, parseQuery(f.q));
     const fresh = $(`[data-id="${r.id}"]`);
-    if (fresh) { fill(fresh, r); $(`[data-act="${act}"]`, fresh)?.focus({ preventScroll: true }); scrollBy(0, fresh.getBoundingClientRect().top - y); }
+    const from = e.target.closest(".body") ? ".body " : "";
+    if (fresh) { fill(fresh, r); $(`${from}[data-act="${act}"]`, fresh)?.focus({ preventScroll: true }); scrollBy(0, fresh.getBoundingClientRect().top - y); }
     $("#n-saved").textContent = Object.keys(mine.saved).length || ""; $("#n-applied").textContent = Object.keys(mine.applied).length || "";
     return;
   }

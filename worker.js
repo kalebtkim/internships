@@ -4,6 +4,7 @@
 // Changing it signs everyone out.
 //
 //   /data/*      the listings, from this repo's "data" release
+//   /logo/*      company logos, by web address
 //   /api/live    postings found since the listings were last built
 //   /api/check   is this one posting still open?
 //   /auth/*, /api/me, /api/mark   optional Google accounts and email alerts, in accounts.js
@@ -107,6 +108,7 @@ export default {
     if (account) return account;
 
     if (url.pathname.startsWith("/data/")) return data(url.pathname.slice(6), request, env, ctx);
+    if (url.pathname.startsWith("/logo/")) return logo(url.pathname.slice(6), ctx);
     if (url.pathname === "/api/live") return env.WATCHER.getByName("main").fetch("https://watcher/live");
     if (url.pathname === "/api/check") {
       const { success } = await env.CHECK_LIMIT.limit({ key: request.headers.get("CF-Connecting-IP") || "unknown" });
@@ -145,6 +147,19 @@ async function data(path, request, env, ctx) {
   const r = await fetch(source, { headers: { ...AGENT, ...(range && { Range: range }) } });
   if (!r.ok) return json({ error: "not found" }, r.status === 404 ? 404 : 502);
   if (!range) ctx.waitUntil(keep(r.clone(), 7 * 86400));
+  return send(r);
+}
+
+// Fetched here rather than by the page, so nobody else learns which companies a visitor looks at.
+async function logo(host, ctx) {
+  const none = () => new Response(null, { status: 404, headers: { "Cache-Control": "private, max-age=86400" } });
+  if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host)) return none();
+  const key = new Request(`https://cache.internal/logo/${host}`), hit = await caches.default.match(key);
+  const send = (r) => new Response(r.body, { headers: { "Content-Type": r.headers.get("Content-Type"), "Cache-Control": "private, max-age=2592000", "X-Content-Type-Options": "nosniff" } });
+  if (hit) return send(hit);
+  const r = await fetch(`https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://${host}&size=128`, { headers: AGENT, signal: AbortSignal.timeout(8000) }).catch(() => null);
+  if (!r?.ok || !/^image\/(png|jpeg|gif|webp|x-icon|vnd\.microsoft\.icon)/.test(r.headers.get("Content-Type") || "")) return none();
+  ctx.waitUntil(caches.default.put(key, new Response(r.clone().body, { headers: { "Content-Type": r.headers.get("Content-Type"), "Cache-Control": "public, max-age=2592000" } })));
   return send(r);
 }
 

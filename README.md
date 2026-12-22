@@ -40,6 +40,8 @@ pipeline/fresh.py       readers for Greenhouse, Lever, Ashby and Workday job boa
 pipeline/build.py       extraction, dedupe, verification, the columnar data files
 pipeline/extract.py     text facts: year, degree, pay, deadline, term, visa, clearance, skills
 pipeline/check.py       is this posting still open? (worker.js has the same rules)
+pipeline/sites.py       which website, and so which logo, belongs to which company
+pipeline/sites.json     what it has found; an empty value shows a letter instead
 pipeline/publish.sh     put out/ on the "data" release
 tests/                  extractor tests and a local preview server
 ```

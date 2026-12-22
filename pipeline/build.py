@@ -25,6 +25,7 @@ import time
 import check
 import extract
 import fresh
+import sites
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DATA = ROOT / "out"
@@ -317,14 +318,22 @@ def write_json(path, obj):
     path.write_text(json.dumps(obj, ensure_ascii=False, separators=(",", ":")), encoding="utf8")
 
 
-def emit(records):
+def emit(records, learn=False):
     rows = group(records)
+    if learn:
+        seen = {}
+        for r in sorted(rows, key=lambda r: r["cc"] not in ("US", "")):
+            seen.setdefault(r["co"], []).append(r["url"])
+        logos = sites.learn(seen)
+    else:
+        logos = sites.known()
     if DATA.exists():
         shutil.rmtree(DATA)
     stamp = format(NOW, "x")
     DATA.mkdir(parents=True)
     vocab = {n: {} for n in ("co", "src", "term", "cc")}
-    meta = {"updated": NOW, "stamp": stamp, "levels": extract.LEVELS, "cats": extract.CATEGORY_NAMES, "skills": [n for n, _ in extract.SKILLS], "majors": [n for n, _ in extract.MAJORS],
+    # When the records were last refreshed, which is not when these files are merely written again
+    meta = {"updated": int(STATE.stat().st_mtime), "stamp": stamp, "levels": extract.LEVELS, "cats": extract.CATEGORY_NAMES, "skills": [n for n, _ in extract.SKILLS], "majors": [n for n, _ in extract.MAJORS],
             "flags": extract.FLAGS, "states": extract.STATES, "stateCodes": list(extract.STATES), "sets": {}}
     sk_ix, mj_ix, fl_ix = ({n: i for i, n in enumerate(meta[x])} for x in ("skills", "majors", "flags"))
     st_ix, cat_ix = ({n: i for i, n in enumerate(meta[x])} for x in ("stateCodes", "cats"))
@@ -369,6 +378,7 @@ def emit(records):
         write_json(DATA / name, cols)
         meta["sets"][part] = {"file": name, "rows": len(chosen), "details": f"{part}-details-{stamp}.jsonl"}
     meta["vocab"] = {k: list(v) for k, v in vocab.items()}
+    meta["sites"] = [logos.get(c, "") for c in vocab["co"]]
     meta["postings"] = len(records)
     meta["merged"] = len(records) - len(rows)
     meta["catRules"] = [rx.pattern for _, rx in extract.CATEGORIES]
@@ -394,4 +404,4 @@ if __name__ == "__main__":
         refresh(records, float(os.environ.get("POLL_MINUTES", "6")))
         verify(records, int(os.environ.get("VERIFY", "1500")), float(os.environ.get("VERIFY_MINUTES", "2.5")))
         save(records)
-    emit(records)
+    emit(records, learn=mode == "full")
