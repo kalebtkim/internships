@@ -149,7 +149,7 @@ export function letter(jobs, more, unsub) {
   const html = `<div style="max-width:600px;margin:0 auto;font:15px/1.55 'Segoe UI',system-ui,Arial,sans-serif;color:#1b1b20">${jobs.map((j) => `
 <div style="padding:18px 0;border-bottom:1px solid #d9d6cf"><div style="font-size:19px"><a href="${esc(j.url)}" style="color:#1b1b20">${esc(j.t)}</a></div>
 <table role="presentation" style="margin:8px 0 14px;border-collapse:collapse;font-size:14px">${lines(j).map(([k, v]) => `<tr><td style="padding:2px 14px 2px 0;color:#6b6964;vertical-align:top;white-space:nowrap">${k}</td><td style="padding:2px 0">${esc(v)}</td></tr>`).join("")}</table>
-<a href="${esc(j.url)}" style="display:inline-block;padding:9px 18px;background:#dc3f3c;color:#fff;text-decoration:none">Open the posting</a></div>`).join("")}
+<a href="${esc(j.url)}" style="display:inline-block;padding:9px 18px;background:#7a4df0;background-image:linear-gradient(90deg,#3d74ff,#9a4df0,#ff3b4a);color:#fff;text-decoration:none">Open the posting</a></div>`).join("")}
 ${more ? `<p>${more} more on <a href="${SITE}" style="color:#1b1b20">the site</a>.</p>` : ""}
 <p style="font-size:12.5px;color:#6b6964">You asked for these at <a href="${SITE}" style="color:#6b6964">intern.kalebkim.dev</a>. <a href="${unsub}" style="color:#6b6964">Stop the emails</a></p></div>`;
   const text = `${jobs.map((j) => `${j.t}\n${lines(j).map(([k, v]) => `${k}: ${v}`).join("\n")}\n${j.url}`).join("\n\n")}${more ? `\n\n${more} more: ${SITE}` : ""}\n\nStop the emails: ${unsub}`;

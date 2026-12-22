@@ -417,7 +417,7 @@ function rowHTML(r, terms) {
   const note = shut ? `<span class="note bad">Closed</span>` : r.fresh ? `<span class="note">Just found</span>` : lastVisit && r.seen > lastVisit ? `<span class="note">New to you</span>` : "";
   const open = openId === r.id;
   return `<li class="job${shut ? " shut" : ""}" data-id="${r.id}">
-<button type="button" class="row" aria-expanded="${open}">${logo(r)}<span class="ttl">${lit(r.t, terms)}${note}</span><span class="when${now() - r.at < DAY ? " new" : ""}">${postedText(r)}</span>
+<button type="button" class="row" aria-expanded="${open}">${logo(r)}<span class="ttl"><span>${lit(r.t, terms)}</span>${note}</span><span class="when${now() - r.at < DAY ? " new" : ""}">${postedText(r)}</span>
 <span class="sub"><b>${lit(r.co, terms)}</b>${r.loc ? `<span class="place">${lit(placeText(r.loc), terms)}</span>` : ""}${r.n > 1 ? ` and ${num(r.n - 1)} more` : ""}</span><span class="end${days >= 0 && days < 7 ? " soon" : ""}">${c}</span>
 ${facts ? `<span class="facts">${facts}</span>` : ""}</button>${open ? `<div class="fold"><div class="body"></div></div>` : ""}</li>`;
 }

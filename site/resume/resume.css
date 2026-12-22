@@ -1,9 +1,9 @@
 /* The resume check. Colors, bar, buttons and menus come from ../style.css. */
 :root { --good: #7fcf9f; --warn: #e6c36a; }
 label.btn { cursor: pointer; }
-:is(.btn, .zone):has(input:focus-visible) { outline: 2px solid rgba(220, 63, 60, 0.8); outline-offset: 3px; }
+:is(.btn, .zone):has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 3px; }
 .quiet { margin: 0; font-size: 13px; line-height: 1.55; color: var(--ink-faint); }
-:is(.quiet, .found) a { text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 3px; }
+:is(.quiet, .found) a { background: var(--under); }
 
 /* ====== before a file is open ====== */
 .start { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 600px); gap: clamp(32px, 5vw, 80px); align-items: center; height: calc(100svh - var(--bar-h)); min-height: 520px; margin-top: var(--bar-h); }
@@ -16,7 +16,7 @@ label.btn { cursor: pointer; }
 .zone span { font-size: 14px; color: var(--ink-soft); }
 .zone:hover, .drop .zone { border-color: var(--ink); background: var(--raised); }
 .drop .desk { outline: 2px dashed var(--ink-soft); outline-offset: 6px; }
-.start .say { margin: 14px 0 0; color: var(--accent-ink); }
+.start .say { margin: 14px 0 0; color: #f08d86; }
 .start .say.busy { color: var(--ink); }
 
 /* ====== the resume, always in view ====== */
@@ -51,7 +51,7 @@ label.btn { cursor: pointer; }
 .role { display: flex; align-items: center; gap: 14px; max-width: 100%; min-height: 44px; text-align: left; font-size: clamp(24px, 2.2vw, 32px); font-weight: 200; line-height: 1.25; }
 .role:focus-visible { outline-offset: 0; }
 .role::after { content: ""; flex: none; width: 9px; height: 9px; margin-top: -5px; border: solid var(--ink-soft); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
-.role:hover span { text-decoration: underline; text-decoration-color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: 6px; }
+.role:hover span { background: var(--under); }
 #roles { width: 340px; padding: 8px; }
 #roles .mini { width: 100%; margin: 8px 0; }
 #roles .opt { width: 100%; text-align: left; }
@@ -69,7 +69,7 @@ label.btn { cursor: pointer; }
 .gauge { position: relative; height: 10px; margin-bottom: 30px; background: var(--raised); }
 .gauge i { position: absolute; inset: 0 auto 0 0; background: #77757f; transition: width 350ms var(--ease); }
 .gauge i + i { background: var(--ink); }
-.gauge u { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--accent); }
+.gauge u { position: absolute; top: -4px; bottom: -4px; width: 2px; background: linear-gradient(#3d74ff, #9a4df0, #ff3b4a); }
 .gauge a { position: absolute; top: 18px; transform: translateX(-50%); font-size: 12.5px; white-space: nowrap; color: var(--ink-faint); }
 
 /* ====== what is there and what is not ====== */
@@ -77,9 +77,9 @@ label.btn { cursor: pointer; }
 .found h2 { display: flex; align-items: baseline; gap: 10px; margin: 34px 0 10px; font-size: 18px; font-weight: 300; }
 .found h2 span { font-size: 13.5px; color: var(--ink-faint); font-variant-numeric: tabular-nums; }
 .cardlist { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.cardlist > li { padding: 14px 16px; background: var(--page-2); border-left: 2px solid var(--accent); }
-.cardlist > .half { border-color: var(--warn); }
-.cardlist > .ask { border-color: #5a5a66; }
+.cardlist > li { padding: 14px 16px; background: var(--page-2); border-left: 2px solid; border-image: linear-gradient(#3d74ff, #9a4df0, #ff3b4a) 1; }
+.cardlist > .half { border-image: none; border-color: var(--warn); }
+.cardlist > .ask { border-image: none; border-color: #5a5a66; }
 .cardlist h3 { margin: 0; font-size: 15px; font-weight: 400; line-height: 1.45; }
 .cardlist p { margin: 4px 0 0; font-size: 13.5px; line-height: 1.5; color: var(--ink-soft); }
 .bits { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
