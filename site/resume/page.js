@@ -90,7 +90,11 @@ async function open(read) {
 }
 const openFile = (file) => file && open(() => file.arrayBuffer());
 
-document.querySelectorAll("input[type=file]").forEach((i) => i.addEventListener("change", () => { openFile(i.files[0]); i.value = ""; }));
+document.querySelectorAll("input[type=file]").forEach((i) => {
+  const take = () => { openFile(i.files[0]); i.value = ""; };
+  i.addEventListener("change", take);
+  if (i.files.length) take(); // chosen before this script had loaded
+});
 $("#sample").addEventListener("click", () => open(async () => {
   const r = await fetch("sample.pdf");
   if (!r.ok) throw new Error("The sample did not load. Try again.");
