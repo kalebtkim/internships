@@ -39,11 +39,13 @@ FIXES = {
     "Cboe": "cboe.com", "Cemex Central, S.A. de C.V.": "cemex.com", "Cencora": "cencora.com", "Corning": "www.corning.com", "VINCI": "vinci.com", "City of New York": "nyc.gov", "Commonwealth of Massachusetts": "mass.gov", "Corient Services LLC": "corient.com", "DFW International Airport": "dfwairport.com",
     "DHL Group": "dhl.com", "Dover": "dovercorporation.com", "Draper": "draper.com", "Eversource": "eversource.com", "Federal Reserve System": "federalreserve.gov", "Firefly Aerospace": "fireflyspace.com", "GM Financial United States": "gmfinancial.com",
     "Genpt": "genpt.com", "HII Technical Solutions Corporation": "hii.com", "Herschend": "herschend.com", "Hilcorp": "hilcorp.com", "Hyatt": "hyatt.com", "Hyundai Motor Company": "hyundai.com", "INL Professional": "inl.gov", "Illinois Tool Works": "itw.com",
-    "J.B. Hunt": "jbhunt.com", "KLA": "kla.com", "Kontoor Brands, Inc. Kontoor Brands": "kontoorbrands.com", "LLNL": "llnl.gov", "Lilly": "lilly.com", "Lockheed Martin": "lockheedmartin.com", "MACOM Technology Solutions": "macom.com",
+    "J&J": "jnj.com", "HP Inc.": "hp.com", "J.B. Hunt": "jbhunt.com", "KLA": "kla.com", "Kontoor Brands, Inc. Kontoor Brands": "kontoorbrands.com", "LLNL": "llnl.gov", "Lilly": "lilly.com", "Lockheed Martin": "lockheedmartin.com", "MACOM Technology Solutions": "macom.com",
     "MIT Lincoln Laboratory": "ll.mit.edu", "MUSC": "musc.edu", "Marmon": "marmon.com", "Mitsubishi Electric Research Laboratories": "merl.com", "Mouser": "mouser.com", "NEW YORK POWER AUTHORITY": "nypa.gov", "National Renewable Energy Laboratory": "nrel.gov",
     "Nexstar": "nexstar.tv", "P&G": "pg.com", "Planet": "planet.com", "Rehlko": "rehlko.com", "Rocket": "rocketcompanies.com", "SLB": "slb.com", "Samsung Research America Internship": "samsung.com", "Santander": "santander.com",
     "Schaeffler Technologies AG & Co. KG": "schaeffler.com", "State of Indiana": "in.gov", "State of North Carolina": "nc.gov", "The Port Authority of NY & NJ": "panynj.gov", "Tiffany": "tiffany.com", "Trace3": "trace3.com", "U.S. Steel": "ussteel.com",
-    "UMB": "umb.com", "University of Texas at Austin Staff (UTstudent)": "utexas.edu", "iCapital": "icapital.com", "nestleHRprdRMK": "nestle.com",
+    "UMB": "umb.com", "University of Texas at Austin Staff (UTstudent)": "utexas.edu", "iCapital": "icapital.com", "nestleHRprdRMK": "nestle.com", "A.P. Moller - Maersk": "maersk.com", "BDO Canada": "bdo.ca", "C3.ai": "c3.ai", "Castelion": "castelion.com", "Deloitte Ireland LLP": "deloitte.com", "ERM": "erm.com",
+    "Hex Technologies": "hex.tech", "Hunter Douglas - Talent Programs": "hunterdouglas.com", "KLA Corporation": "kla.com", "Leonardo": "leonardo.com", "Leonardo S.p.A.": "leonardo.com", "MKS": "mks.com", "New York ISO": "nyiso.com", "Planet Labs": "planet.com",
+    "Samsung": "samsung.com", "Samsung Research America": "samsung.com", "The Federal Reserve System": "federalreserve.gov", "University of Texas at Austin": "utexas.edu", "VML": "vml.com", "Vanderlande Industries": "vanderlande.com", "WPP Media": "wppmedia.com",
 }
 
 

@@ -320,8 +320,11 @@ def write_json(path, obj):
 
 def emit(records, learn=False):
     rows = group(records)
+    watch = ROOT / "work" / "watch.json"
+    watched = [b[2] for b in json.loads(watch.read_text(encoding="utf8"))] if watch.exists() else []
     if learn:
-        seen = {}
+        # Watched companies first: theirs are the postings at the top of the list
+        seen = {c: [] for c in watched}
         for r in sorted(rows, key=lambda r: r["cc"] not in ("US", "")):
             seen.setdefault(r["co"], []).append(r["url"])
         logos = sites.learn(seen)
@@ -377,12 +380,13 @@ def emit(records, learn=False):
         name = f"{part}-{stamp}.json"
         write_json(DATA / name, cols)
         meta["sets"][part] = {"file": name, "rows": len(chosen), "details": f"{part}-details-{stamp}.jsonl"}
+    for c in watched:
+        ix("co", c)      # so a live find has its logo even when the company has nothing else listed
     meta["vocab"] = {k: list(v) for k, v in vocab.items()}
     meta["sites"] = [logos.get(c, "") for c in vocab["co"]]
     meta["postings"] = len(records)
     meta["merged"] = len(records) - len(rows)
     meta["catRules"] = [rx.pattern for _, rx in extract.CATEGORIES]
-    watch = ROOT / "work" / "watch.json"
     if watch.exists():
         shutil.copy(watch, DATA / "watch.json")
     write_json(DATA / "meta.json", meta)
