@@ -1,0 +1,34 @@
+{
+  // Serves this repo on Cloudflare Workers, behind the password check in worker.js.
+  // There is no build step.
+  "name": "internships",
+  "main": "worker.js",
+  "compatibility_date": "2026-11-21",
+
+  // Cloudflare creates and manages the DNS record for this address.
+  "routes": [
+    { "pattern": "intern.kalebkim.dev", "custom_domain": true }
+  ],
+  "workers_dev": false,
+  "preview_urls": false,
+
+  "assets": {
+    "directory": "./site",
+    "binding": "ASSETS",
+    // Without this, files would be served without asking for the password.
+    "run_worker_first": true
+  },
+
+  // Asks employers' job boards for new postings every 30 seconds.
+  "durable_objects": {
+    "bindings": [{ "name": "WATCHER", "class_name": "Watcher" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Watcher"] }],
+  "triggers": { "crons": ["*/10 * * * *"] },
+
+  "ratelimits": [
+    // At most 10 password tries a minute from one address.
+    { "name": "LOGIN_LIMIT", "namespace_id": "1002", "simple": { "limit": 10, "period": 60 } },
+    { "name": "CHECK_LIMIT", "namespace_id": "1003", "simple": { "limit": 60, "period": 60 } }
+  ]
+}

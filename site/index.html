@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0e0e11">
+<meta name="robots" content="noindex">
+<title>Internships - Kaleb Kim</title>
+<link rel="icon" href="img/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="img/favicon-32.png" sizes="32x32">
+<link rel="stylesheet" href="style.css">
+<link rel="preload" href="/data/meta.json" as="fetch" crossorigin="use-credentials">
+</head>
+<body>
+<div class="bgfield" aria-hidden="true" data-pieces="tab-bar,inbox-list,file-tree,code-editor"></div>
+
+<a class="skip" href="#list">Skip to the list</a>
+
+<header class="bar">
+  <a class="home" href="#top" aria-label="Back to the top"><img class="cube" src="img/mark-light.svg" alt="" width="24" height="24"></a>
+  <nav class="nav" aria-label="Lists">
+    <button type="button" data-view="all" aria-current="true">Internships</button>
+    <button type="button" data-view="saved">Saved<span class="n" id="n-saved"></span></button>
+    <button type="button" data-view="applied">Applied<span class="n" id="n-applied"></span></button>
+  </nav>
+</header>
+
+<main id="top" class="wrap">
+  <div class="sec-h">
+    <h1 id="heading">Internships</h1>
+    <span class="sec-n" id="total"></span>
+    <span class="live" id="live"></span>
+  </div>
+
+  <form class="find" id="find" role="search">
+    <label class="sr" for="q">Search internships</label>
+    <input id="q" type="search" autocomplete="off" spellcheck="false" enterkeyhint="search" placeholder="Search a title, company, skill or place">
+  </form>
+
+  <div class="heads"><div class="filters" id="filters" role="group" aria-label="Filters"></div></div>
+
+  <section class="results" aria-label="Results">
+    <div class="status">
+      <p id="count" role="status">Loading internships</p>
+      <div class="chips" id="chips"></div>
+      <button type="button" class="link" id="clear" hidden>Clear all</button>
+      <div class="sort" id="sort"></div>
+    </div>
+    <button type="button" class="fresh" id="fresh" hidden></button>
+    <ol class="list" id="list" tabindex="-1"></ol>
+    <div id="more"></div>
+  </section>
+
+  <footer class="foot">
+    <p id="foot"></p>
+    <p>Facts such as class year, pay and deadlines are read from each posting's text by a program, so check the posting before you rely on them. Data: employers' public job boards and the <a href="https://github.com/kalil0321/ats-scrapers">Stapply open job dataset</a>.</p>
+  </footer>
+</main>
+
+<a class="totop" href="#top" data-on="0" aria-label="Back to the top">
+  <img class="cube" src="img/mark-light.svg" alt="" width="20" height="20">
+  <span class="totop-label">Back to top</span>
+</a>
+
+<noscript><p class="wrap">This page needs JavaScript to search the list.</p></noscript>
+<script src="app.js" type="module"></script>
+<script src="js/background.js" defer></script>
+</body>
+</html>

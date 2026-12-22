@@ -1,0 +1,263 @@
+"""Hourly pull: ask employers' own job boards what is open right now.
+
+Only public job-board endpoints that need no login are used. A board that answers completely is
+the truth for that board: postings it no longer lists are removed. A board that errors changes nothing.
+"""
+
+import collections
+import concurrent.futures as cf
+import csv
+import gzip
+import io
+import json
+import re
+import threading
+import time
+import urllib.error
+import urllib.request
+from urllib.parse import urlparse
+
+from extract import IS_INTERN, NOT_INTERN
+
+UA = "internship-index/1.0 (+https://github.com/kalebtkim/internships)"
+HOST_LIMIT = {"boards-api.greenhouse.io": 12, "api.ashbyhq.com": 6, "api.lever.co": 1, "api.eu.lever.co": 1}
+PAUSE = {"api.lever.co": 1.0, "api.eu.lever.co": 1.0}  # their robots.txt asks for one second
+_slots = collections.defaultdict(lambda: threading.Semaphore(2))
+for _h, _n in HOST_LIMIT.items():
+    _slots[_h] = threading.Semaphore(_n)
+
+
+FACETS = {}  # "workday:host/site" -> [parameter, id, count]: which filter means "intern" on that career site
+SIZE = {}    # board -> bytes it answered with
+
+
+class Gone(Exception):
+    pass
+
+
+def get(url, data=None, timeout=40, tries=3):
+    host = urlparse(url).netloc
+    headers = {"User-Agent": UA, "Accept": "application/json", "Accept-Encoding": "gzip"}
+    body = None
+    if data is not None:
+        body = json.dumps(data).encode()
+        headers["Content-Type"] = "application/json"
+    for attempt in range(tries):
+        wait = 2.0 * (attempt + 1)
+        with _slots[host]:
+            try:
+                with urllib.request.urlopen(urllib.request.Request(url, data=body, headers=headers), timeout=timeout) as r:
+                    raw = r.read()
+                    if r.headers.get("Content-Encoding") == "gzip":
+                        raw = gzip.decompress(raw)
+                time.sleep(PAUSE.get(host, 0))
+                return raw
+            except urllib.error.HTTPError as e:
+                if e.code in (404, 410, 422):
+                    raise Gone(url) from e
+                if e.code not in (429, 500, 502, 503, 504) or attempt == tries - 1:
+                    raise
+                wait = min(float(e.headers.get("Retry-After") or wait * 2), 30)
+            except (urllib.error.URLError, TimeoutError, ConnectionError):
+                if attempt == tries - 1:
+                    raise
+        time.sleep(wait)
+
+
+def getj(url, data=None, **kw):
+    return json.loads(get(url, data, **kw))
+
+
+def wanted(title, *labels):
+    return not NOT_INTERN.search(title or "") and bool(IS_INTERN.search(title or "") or any(re.search(r"\bintern", x or "", re.I) for x in labels))
+
+
+# Each reader returns (live keys, raw jobs for keys not in `known`, company name)
+
+def greenhouse(slug, known):
+    raw = get(f"https://boards-api.greenhouse.io/v1/boards/{slug}/jobs")
+    SIZE[f"greenhouse:{slug}"] = len(raw)
+    jobs = json.loads(raw)["jobs"]
+    hits = [j for j in jobs if wanted(j["title"])]
+    out = []
+    for j in hits:
+        key = f"greenhouse:{j['id']}"
+        if key in known:
+            continue
+        d = getj(f"https://boards-api.greenhouse.io/v1/boards/{slug}/jobs/{j['id']}?pay_transparency=true")
+        rng = (d.get("pay_input_ranges") or [None])[0]
+        out.append({"key": key, "source": "greenhouse", "title": j["title"], "company": j.get("company_name"), "location": (j.get("location") or {}).get("name"), "description": d.get("content"),
+                    "posted_at": j.get("first_published") or j.get("updated_at"), "url": j["absolute_url"], "application_deadline": j.get("application_deadline"),
+                    "department": ", ".join(x["name"] for x in d.get("departments") or []),
+                    **({"salary_min": rng["min_cents"] / 100, "salary_max": rng["max_cents"] / 100, "salary_currency": rng["currency_type"]} if rng and rng.get("min_cents") else {})})
+    return {f"greenhouse:{j['id']}" for j in hits}, out
+
+
+def ashby(slug, known):
+    raw = get(f"https://api.ashbyhq.com/posting-api/job-board/{slug}?includeCompensation=true", timeout=90)
+    SIZE[f"ashby:{slug}"] = len(raw)
+    jobs = json.loads(raw)["jobs"]
+    hits = [j for j in jobs if j.get("isListed", True) and (wanted(j["title"]) or j.get("employmentType") == "Intern")]
+    out = []
+    for j in hits:
+        key = f"ashby:{j['id']}"
+        if key in known:
+            continue
+        places = [j.get("location")] + [x.get("location") for x in j.get("secondaryLocations") or []]
+        country = ((j.get("address") or {}).get("postalAddress") or {}).get("addressCountry") or ""
+        out.append({"key": key, "source": "ashby", "title": j["title"], "location": "; ".join(p for p in places if p), "description": j.get("descriptionHtml"), "posted_at": j.get("publishedAt"),
+                    "url": j["jobUrl"], "department": j.get("department"), "employment_type": "INTERN" if j.get("employmentType") == "Intern" else None, "is_remote": j.get("isRemote"),
+                    "country_iso": "US" if re.fullmatch(r"US|USA|United States(?: of America)?", country) else None, "salary_summary": (j.get("compensation") or {}).get("scrapeableCompensationSalarySummary")})
+    return {f"ashby:{j['id']}" for j in hits}, out
+
+
+def lever(slug, known, host="api.lever.co"):
+    jobs = getj(f"https://{host}/v0/postings/{slug}?mode=json", timeout=60)
+    hits = [j for j in jobs if wanted(j["text"], (j.get("categories") or {}).get("commitment"))]
+    out = []
+    for j in hits:
+        key = f"lever:{j['id']}"
+        if key in known:
+            continue
+        c, s = j.get("categories") or {}, j.get("salaryRange") or {}
+        period = re.search(r"hour|month|week|year", s.get("interval") or "")
+        out.append({"key": key, "source": "lever", "title": j["text"], "location": "; ".join(c.get("allLocations") or [c.get("location") or ""]), "country_iso": j.get("country"),
+                    "description": "\n".join([j.get("description") or ""] + [f"{x['text']}\n{x['content']}" for x in j.get("lists") or []] + [j.get("additional") or ""]),
+                    "posted_at": time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime(j["createdAt"] / 1000)), "url": j["hostedUrl"], "department": c.get("department") or c.get("team"), "employment_type": "INTERN",
+                    "workplace_type": {"on-site": "onsite"}.get(j.get("workplaceType"), j.get("workplaceType")), "salary_min": s.get("min"), "salary_max": s.get("max"), "salary_currency": s.get("currency"), "salary_period": period and period.group(0)})
+    return {f"lever:{j['id']}" for j in hits}, out
+
+
+def _facet(facets):
+    best = None
+    for f in facets or []:
+        for v in f.get("values") or []:
+            if "facetParameter" in v:
+                got = _facet([v])
+                if got and (not best or got[2] > best[2]):
+                    best = got
+            elif f.get("facetParameter") in ("workerSubType", "jobFamilyGroup", "jobFamily", "employmentType", "timeType") and re.search(r"\bintern|\bco-?op\b|\bstudent", v.get("descriptor") or "", re.I):
+                if not best or f["facetParameter"] == "workerSubType" and best[0] != "workerSubType" or f["facetParameter"] == best[0] and v.get("count", 0) > best[2]:
+                    best = (f["facetParameter"], v["id"], v.get("count", 0))
+    return best
+
+
+def workday(board, known, max_new=60):
+    host, site = board.split("/", 1)
+    tenant = host.split(".")[0]
+    base = f"https://{host}/wday/cxs/{tenant}/{site}"
+    facet = FACETS[f"workday:{board}"] = _facet(getj(f"{base}/jobs", {"appliedFacets": {}, "limit": 1, "offset": 0, "searchText": ""}).get("facets"))
+    if not facet:
+        # Without an intern facet the search is fuzzy, so it can add postings but never prove one closed
+        query, complete, pages = {"appliedFacets": {}, "searchText": "intern"}, False, 3
+    else:
+        query, complete, pages = {"appliedFacets": {facet[0]: [facet[1]]}, "searchText": ""}, True, 25
+    posts, total = [], None
+    for page in range(pages):
+        r = getj(f"{base}/jobs", {**query, "limit": 20, "offset": page * 20})
+        total = r["total"] if page == 0 else total
+        posts += r["jobPostings"]
+        if len(r["jobPostings"]) < 20 or len(posts) >= total:
+            break
+    else:
+        complete = False
+    live, out = set(), []
+    for p in posts:
+        if not p.get("externalPath") or not (complete or wanted(p.get("title"))) or NOT_INTERN.search(p.get("title") or ""):
+            continue
+        key = f"workday:{host}{p['externalPath']}"
+        live.add(key)
+        if key in known or len(out) >= max_new:
+            continue
+        d = getj(base + p["externalPath"])
+        i = d["jobPostingInfo"]
+        places = [i.get("location")] + (i.get("additionalLocations") or [])
+        out.append({"key": key, "source": "workday", "title": i["title"], "company": (d.get("hiringOrganization") or {}).get("name"), "location": " | ".join(x for x in places if x), "description": i.get("jobDescription"),
+                    "posted_at": i.get("startDate"), "url": i.get("externalUrl"), "application_deadline": i.get("endDate"), "employment_type": "INTERN" if complete else None,
+                    "country_iso": "US" if "United States" in ((i.get("country") or {}).get("descriptor") or "") else None, "is_remote": True if re.search("remote", i.get("remoteType") or "", re.I) else None})
+    return (live if complete else None), out
+
+
+READ = {"greenhouse": greenhouse, "ashby": ashby, "lever": lever, "lever-eu": lambda s, k: lever(s, k, "api.eu.lever.co"), "workday": workday}
+
+
+def board_of(source, url, key=""):
+    """The pollable board a posting belongs to, as 'reader:id', or ''."""
+    u = url or ""
+    if source == "greenhouse":
+        m = re.search(r"greenhouse\.io/(?:embed/job_app\?for=)?([\w-]+)/jobs/", u)
+        return f"greenhouse:{m[1].lower()}" if m and m[1] != "embed" else ""
+    if source == "ashby":
+        m = re.search(r"jobs\.ashbyhq\.com/([^/?#]+)/", u)
+        return f"ashby:{m[1]}" if m else ""
+    if source == "lever":
+        m = re.search(r"jobs(\.eu)?\.lever\.co/([^/?#]+)/", u)
+        return f"lever{'-eu' if m[1] else ''}:{m[2]}" if m else ""
+    if source == "workday":
+        m = re.search(r"https?://([\w-]+\.wd\d+\.myworkdayjobs\.com)/(?:[a-z]{2}-[A-Z]{2}/)?([^/?#]+)/job/", u)
+        return f"workday:{m[1].lower()}/{m[2]}" if m else ""
+    return ""
+
+
+LISTS = ["https://raw.githubusercontent.com/vanshb03/Summer2027-Internships/dev/.github/scripts/listings.json",
+         "https://raw.githubusercontent.com/SimplifyJobs/Summer2027-Internships/dev/.github/scripts/listings.json"]
+
+
+def boards_from_lists():
+    """Community lists tell us which employers to ask. Only board addresses are taken from them, never their rows."""
+    found = collections.Counter()
+    names = {}
+    for url in LISTS:
+        try:
+            for x in getj(url, timeout=90):
+                if not x.get("active"):
+                    continue
+                u = x["url"]
+                src = "greenhouse" if "greenhouse.io" in u else "ashby" if "ashbyhq" in u else "lever" if "lever.co" in u else "workday" if "myworkdayjobs" in u else ""
+                b = src and board_of(src, u.split("?")[0] + "/")
+                if b:
+                    found[b] += 1
+                    names[b] = x["company_name"]
+        except Exception as e:
+            print("  list failed", url[:70], str(e)[:80])
+    return found, names
+
+
+def greenhouse_directory():
+    """Company name -> Greenhouse slug, for employers that hide the board behind their own domain."""
+    try:
+        text = get("https://raw.githubusercontent.com/kalil0321/ats-scrapers/main/ats-companies/greenhouse.csv").decode()
+        return {r["name"].strip().lower(): r["slug"].strip().lower() for r in csv.DictReader(io.StringIO(text)) if r.get("slug")}
+    except Exception as e:
+        print("  directory failed", str(e)[:80])
+        return {}
+
+
+def poll(boards, known, deadline):
+    """boards: iterable of 'reader:id'. Yields (board, live keys or None, new raw jobs)."""
+    ok = bad = gone = 0
+
+    def one(b):
+        if time.time() > deadline:
+            return b, "late", None
+        kind, ident = b.split(":", 1)
+        try:
+            return b, "ok", READ[kind](ident, known)
+        except Gone:
+            return b, "gone", None
+        except Exception as e:
+            return b, f"{type(e).__name__}: {str(e)[:80]}", None
+
+    results, errors = [], collections.Counter()
+    with cf.ThreadPoolExecutor(32) as ex:
+        for b, status, r in ex.map(one, boards):
+            if status == "ok":
+                ok += 1
+                results.append((b, *r))
+            elif status == "gone":
+                gone += 1
+            else:
+                bad += 1
+                errors[f"{b.split(':')[0]} {status[:60]}"] += 1
+    print(f"boards ok={ok} gone={gone} failed={bad}", dict(errors.most_common(8)))
+    return results

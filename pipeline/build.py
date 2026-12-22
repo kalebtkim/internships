@@ -1,0 +1,397 @@
+"""Build the site's data.
+
+    build.py full  work/bulk.jsonl.gz   rebuild everything from the daily dataset, then refresh from live boards
+    build.py fresh                      only refresh from live boards, on top of the last published records
+    build.py emit                       only regenerate the site files
+
+Working state lives in work/. What the site reads is written to out/ and published as the files of the "data" release.
+"""
+
+import collections
+import concurrent.futures as cf
+import datetime as dt
+import gzip
+import hashlib
+import json
+import multiprocessing as mp
+import os
+import pathlib
+import re
+import shutil
+import sys
+import threading
+import time
+
+import check
+import extract
+import fresh
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+DATA = ROOT / "out"
+STATE = ROOT / "work" / "records.jsonl.gz"
+FACETS = ROOT / "work" / "facets.json"
+NOW = int(time.time())
+MAX_AGE = 365 * 86400
+VERSION = hashlib.md5((ROOT / "pipeline" / "extract.py").read_bytes()).hexdigest()[:8]
+
+
+def load():
+    if not STATE.exists():
+        return {}
+    with gzip.open(STATE, "rt", encoding="utf8") as f:
+        return {r["k"]: r for r in map(json.loads, f)}
+
+
+def save(records):
+    STATE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = STATE.with_suffix(".tmp")
+    with open(tmp, "wb") as raw, gzip.GzipFile(fileobj=raw, mode="wb", mtime=0, compresslevel=6) as f:
+        for r in records.values():
+            f.write((json.dumps(r, ensure_ascii=False, separators=(",", ":")) + "\n").encode())
+    tmp.replace(STATE)
+
+
+def _bulk_row(args):
+    line, digest = args
+    j = json.loads(line)
+    j["key"], j["source"] = j["global_id"], j["ats_type"]
+    j["board"] = fresh.board_of(j["source"], j.get("url")) or fresh.board_of(j["source"], j.get("apply_url"))
+    try:
+        r = extract.extract(j)
+    except Exception as e:
+        return {"error": f"{type(e).__name__}: {e}", "k": j["key"]}
+    if r:
+        r["h"] = digest
+        r["ok"] = _epoch(j.get("fetched_at"))
+    return r
+
+
+def _epoch(value):
+    try:
+        t = dt.datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        return int((t if t.tzinfo else t.replace(tzinfo=dt.timezone.utc)).timestamp())
+    except ValueError:
+        return None
+
+
+def from_bulk(path, old):
+    """Only postings whose text changed are read again, so a normal day touches a few percent of rows."""
+    out, errors, total, reused = {}, collections.Counter(), 0, 0
+    room = threading.Semaphore(6000)  # rows in flight: the descriptions are over a gigabyte in all
+
+    def changed(f):
+        nonlocal total, reused
+        for line in f:
+            total += 1
+            j = json.loads(line)
+            digest = hashlib.md5(f"{VERSION}{j['title']}{j['location']}{j['description']}{j['posted_at']}{j['application_deadline']}{j['salary_min']}".encode()).hexdigest()[:12]
+            was = old.get(j["global_id"])
+            if was and was.get("h") == digest:
+                was["ok"] = max(was.get("ok") or 0, _epoch(j.get("fetched_at")) or 0)
+                out[was["k"]] = was
+                reused += 1
+            else:
+                room.acquire()
+                yield line, digest
+
+    with gzip.open(path, "rt", encoding="utf8") as f, mp.Pool(max(2, min(8, os.cpu_count()))) as pool:
+        for r in pool.imap_unordered(_bulk_row, changed(f), chunksize=50):
+            room.release()
+            if not r:
+                continue
+            if "error" in r:
+                errors[r["error"][:80]] += 1
+                continue
+            was = old.get(r["k"], {})
+            r["seen"] = was.get("seen") or (NOW if old else r["post"] or NOW)
+            for f in ("live", "chk", "board"):
+                if was.get(f):
+                    r[f] = was[f]
+            out[r["k"]] = r
+    print(f"bulk rows {total}, unchanged {reused} -> internships {len(out)}, errors {dict(errors.most_common(5))}")
+    if sum(errors.values()) > total * 0.01:
+        sys.exit("extractor is failing on too many rows")
+    # A posting found live since the snapshot was taken is newer than the snapshot
+    for k, r in old.items():
+        if k not in out and r.get("live") and NOW - r["live"] < 2 * 86400:
+            out[k] = r
+    return out
+
+
+def refresh(records, minutes):
+    hot, names = fresh.boards_from_lists()
+    directory = fresh.greenhouse_directory()
+    count = collections.Counter()
+    for r in records.values():
+        if r["src"] == "greenhouse" and not r["board"] and r["co"].lower() in directory:
+            r["board"] = "greenhouse:" + directory[r["co"].lower()]
+        if r["board"]:
+            count[r["board"]] += 1
+            names.setdefault(r["board"], r["co"])
+    # Boards the lists point at, or with several internships, every run. The rest take turns.
+    every = [b for b in set(hot) | set(count) if hot[b] or count[b] >= 4]
+    turn = int(NOW // 3600) % 6
+    rest = [b for b in count if b not in set(every) and int(hashlib.md5(b.encode()).hexdigest(), 16) % 6 == turn]
+    every.sort(key=lambda b: -(hot[b] * 3 + count[b]))
+    print(f"polling {len(every)} hot + {len(rest)} of {len(count)} boards")
+    by_board = collections.defaultdict(set)
+    for k, r in records.items():
+        by_board[r["board"]].add(k)
+    added = closed = 0
+    if FACETS.exists():
+        fresh.FACETS.update(json.loads(FACETS.read_text()))
+    for board, live, new in fresh.poll(every + rest, set(records), time.time() + minutes * 60):
+        for j in new:
+            j["board"] = board
+            j["company"] = names.get(board) or j.get("company") or board.split(":")[1].split("/")[0].split(".")[0].replace("-", " ").title()
+            r = extract.extract(j)
+            if r:
+                r["seen"], r["live"] = NOW, NOW
+                records[r["k"]] = r
+                added += 1
+        if live is None:
+            continue
+        for k in live & set(records):
+            records[k]["live"] = NOW
+        for k in by_board[board] - live:
+            del records[k]
+            closed += 1
+    FACETS.write_text(json.dumps(fresh.FACETS))
+    print(f"live boards: +{added} new, -{closed} closed")
+    # What the 30-second watcher on Cloudflare should ask, best first. Very large boards stay with this job.
+    watch = []
+    for b in every:
+        kind, ident = b.split(":", 1)
+        if fresh.SIZE.get(b, 0) > 2_500_000 or kind == "workday" and not fresh.FACETS.get(b) or kind.startswith("lever"):
+            continue
+        watch.append([kind, ident, names.get(b) or ident, *(fresh.FACETS.get(b) or [])[:2]])
+    (ROOT / "work" / "watch.json").write_text(json.dumps(watch, ensure_ascii=False))
+    print(f"watch list {len(watch)}", dict(collections.Counter(w[0] for w in watch)))
+
+
+def verify(records, limit, minutes):
+    """Ask, posting by posting, about the ones no live board vouches for. Oldest answer first."""
+    due = [r for r in records.values() if NOW - max(r.get("live") or 0, r.get("chk") or 0, r.get("tried") or 0) > 20 * 3600 and r["url"] and r["src"] not in ("smartrecruiters",)]
+    due.sort(key=lambda r: (r["cc"] != "US", max(r.get("chk") or 0, r.get("tried") or 0), -(r["post"] or 0)))
+    picked, per_host = [], collections.Counter()
+    for r in due:
+        host = re.sub(r"^https?://([^/]+).*", r"\1", r["url"])
+        host = ".".join(host.split(".")[-2:]) if host.endswith((".icims.com", ".ultipro.com", ".taleo.net")) else host
+        if per_host[host] < 25:
+            per_host[host] += 1
+            picked.append((r["k"], r["url"], host))
+        if len(picked) >= limit:
+            break
+    stop, tally = time.time() + minutes * 60, collections.Counter()
+
+    def one(item):
+        k, url, host = item
+        if time.time() > stop:
+            return k, "late"
+        with fresh._slots["check:" + host]:
+            try:
+                return k, check.is_open(url)
+            except Exception:
+                return k, None
+
+    with cf.ThreadPoolExecutor(40) as ex:
+        for k, answer in ex.map(one, picked):
+            tally[str(answer)] += 1
+            if answer == "late":
+                continue
+            records[k]["tried"] = NOW
+            if answer is True:
+                records[k]["chk"] = NOW
+            elif answer is False:
+                del records[k]
+    print(f"checked {len(picked)} of {len(due)} due: {dict(tally)}")
+
+
+_SUFFIX = re.compile(r"[,.]?\s+(?:inc|llc|l\.l\.c|ltd|limited|corp|corporation|co|company|plc|gmbh|ag|sa|s\.a|lp|llp|pllc|group|holdings?|technologies|technology|us|usa)\.?$", re.I)
+
+
+def norm_company(c):
+    c = c.lower().strip()
+    for _ in range(3):
+        c = _SUFFIX.sub("", c)
+    return re.sub(r"[^a-z0-9\u0080-\uffff]", "", c)
+
+
+def norm_title(t):
+    t = re.sub(r"\b(?:r|jr|req)?-?\d{4,}\b(?<!20\d\d)", " ", t.lower())
+    t = re.sub(r"\((?:remote|hybrid|on-?site)\)", " ", t)
+    return re.sub(r"[^a-z0-9\u0080-\uffff]", "", t)
+
+
+# Aggregators and front ends repeat what an ATS already says
+RANK = collections.defaultdict(lambda: 1, {"builtin": 5, "eures": 5, "bundesagentur": 4, "wellfound": 4, "phenom": 2, "talentbrew": 2, "eightfold": 2, "workable_marketplace": 3})
+
+
+def group(records):
+    """One row per company and title. A role open in forty cities is one row with forty places."""
+    groups = collections.defaultdict(list)
+    today = dt.date.today().isoformat()
+    for r in records.values():
+        if r["dl"] and r["dl"] < today or r["post"] and NOW - r["post"] > MAX_AGE or not r["url"] or not r["co"]:
+            continue
+        groups[(norm_company(r["co"]) or r["co"], norm_title(r["t"]) or r["t"], r["cc"])].append(r)
+    out = []
+    for rows in groups.values():
+        best_rank = min(RANK[r["src"]] for r in rows)
+        rows = [r for r in rows if RANK[r["src"]] <= max(best_rank, 2)] if best_rank < 3 else rows
+        rows.sort(key=lambda r: (RANK[r["src"]], -(r["post"] or 0)))
+        main = dict(rows[0])
+        places, urls = [], set()
+        for r in sorted(rows, key=lambda r: -(r["post"] or 0)):
+            if r["loc"] in [p[0] for p in places] or r["url"] in urls:
+                continue
+            urls.add(r["url"])
+            places.append([r["loc"], r["url"], r["post"]])
+        main["places"] = places[:80]
+        main["n"] = len(places)
+        main["st"] = sorted({s for r in rows for s in r["st"]})
+        dated = [r["post"] for r in rows if r["post"]]
+        main["post"] = max(dated) if dated else None
+        main["seen"] = min(r["seen"] for r in rows)
+        main["ok"] = max(max(r.get("live") or 0, r.get("chk") or 0, r.get("ok") or 0) for r in rows)
+        for field in ("pay", "hr", "dl", "gpa", "wk"):
+            if not main.get(field):
+                main[field] = next((r[field] for r in rows if r.get(field)), None)
+        if not main["lv"] and not main["ug"]:
+            better = next((r for r in rows if r["lv"] or r["ug"]), None)
+            if better:
+                main.update(lv=better["lv"], ug=better["ug"], why=better["why"])
+        out.append(main)
+    out = merge_reposts(out)
+    out.sort(key=lambda r: -(r["post"] or r["seen"] or 0))
+    return out
+
+
+_NOISE = re.compile(r"\b(?:intern(?:ship)?s?|co ?ops?|summer|fall|autumn|spring|winter|20\d\d|program|student|the|and|of|for|in|a|to|at|us|usa|remote|hybrid|onsite|undergraduate|bachelors?|\d+)\b")
+
+
+def _words(title):
+    t = _NOISE.sub(" ", re.sub(r"[^a-z0-9+#]+", " ", title.lower()))
+    return frozenset(re.sub(r"(?:ing|ers?|s)$", "", w) for w in t.split() if len(w) > 1)
+
+
+def merge_reposts(rows):
+    """An aggregator's copy often rewords the title. Fold it into the employer's own posting."""
+    by_company = collections.defaultdict(list)
+    for r in rows:
+        by_company[(norm_company(r["co"]), r["cc"])].append(r)
+    gone = set()
+    for same in by_company.values():
+        first = [(r, _words(r["t"])) for r in same if RANK[r["src"]] < 2]
+        copies = [r for r in same if RANK[r["src"]] >= 2]
+        if not first or not copies:
+            continue
+        for c in copies:
+            cw = _words(c["t"])
+            if not cw:
+                continue
+            for r, rw in first:
+                if rw and len(cw & rw) / len(cw | rw) >= 0.8 and (not c["st"] or not r["st"] or set(c["st"]) & set(r["st"])) and (not c["term"] or not r["term"] or set(c["term"]) & set(r["term"])):
+                    gone.add(id(c))
+                    for field in ("pay", "hr", "dl", "gpa", "wk"):
+                        r[field] = r.get(field) or c.get(field)
+                    break
+    return [r for r in rows if id(r) not in gone]
+
+
+def short_id(key):
+    """53-bit hash in base 36. site/app.js has the same function, so live postings line up with built ones."""
+    a, b, m = 0xDEADBEEF, 0x41C6CE57, 0xFFFFFFFF
+    for ch in key.encode():
+        a, b = (a ^ ch) * 2654435761 & m, (b ^ ch) * 1597334677 & m
+    a = ((a ^ a >> 16) * 2246822507 & m) ^ ((b ^ b >> 13) * 3266489909 & m)
+    b = ((b ^ b >> 16) * 2246822507 & m) ^ ((a ^ a >> 13) * 3266489909 & m)
+    n, out = 4294967296 * (2097151 & b) + a, ""
+    while n:
+        n, d = divmod(n, 36)
+        out = "0123456789abcdefghijklmnopqrstuvwxyz"[d] + out
+    return out or "0"
+
+
+def write_json(path, obj):
+    path.write_text(json.dumps(obj, ensure_ascii=False, separators=(",", ":")), encoding="utf8")
+
+
+def emit(records):
+    rows = group(records)
+    if DATA.exists():
+        shutil.rmtree(DATA)
+    stamp = format(NOW, "x")
+    DATA.mkdir(parents=True)
+    vocab = {n: {} for n in ("co", "src", "term", "cc")}
+    meta = {"updated": NOW, "stamp": stamp, "levels": extract.LEVELS, "cats": extract.CATEGORY_NAMES, "skills": [n for n, _ in extract.SKILLS], "majors": [n for n, _ in extract.MAJORS],
+            "flags": extract.FLAGS, "states": extract.STATES, "stateCodes": list(extract.STATES), "sets": {}}
+    sk_ix, mj_ix, fl_ix = ({n: i for i, n in enumerate(meta[x])} for x in ("skills", "majors", "flags"))
+    st_ix, cat_ix = ({n: i for i, n in enumerate(meta[x])} for x in ("stateCodes", "cats"))
+
+    def ix(name, value):
+        return vocab[name].setdefault(value, len(vocab[name]))
+
+    for part, chosen in (("us", [r for r in rows if r["cc"] in ("US", "")]), ("intl", [r for r in rows if r["cc"] not in ("US", "")])):
+        cols = {c: [] for c in "id co t loc st cc wp hr post seen ok dl lv ug cat term wk gpa fl sk mj src url n len".split()}
+        # One line of details per posting. The page asks for a single line by its byte range.
+        with open(DATA / f"{part}-details-{stamp}.jsonl", "wb") as lines:
+            for r in chosen:
+                cols["id"].append(short_id(r["k"]))
+                cols["co"].append(ix("co", r["co"]))
+                cols["t"].append(r["t"])
+                loc = r["loc"] if r["n"] == 1 else (r["places"][0][0] if r["places"] else "")
+                cols["loc"].append(loc[:90])
+                cols["st"].append([st_ix[s] for s in r["st"]])
+                cols["cc"].append(ix("cc", r["cc"]))
+                cols["wp"].append({"": 0, "onsite": 1, "hybrid": 2, "remote": 3}[r["wp"]])
+                cols["hr"].append(r["hr"] if r.get("hr") and (r["pay"][3] == "USD") else 0)
+                cols["post"].append(r["post"] or 0)
+                cols["seen"].append(r["seen"])
+                cols["ok"].append(r["ok"])
+                cols["dl"].append(r["dl"] or 0)
+                cols["lv"].append(r["lv"])
+                cols["ug"].append(r["ug"])
+                cols["cat"].append(cat_ix[r["cat"]])
+                cols["term"].append([ix("term", t) for t in r["term"]])
+                cols["wk"].append(r["wk"] or 0)
+                cols["gpa"].append(r["gpa"] or 0)
+                cols["fl"].append(sum(1 << fl_ix[f] for f in r["fl"]))
+                cols["sk"].append([sk_ix[s] for s in r["sk"]])
+                cols["mj"].append([mj_ix[s] for s in r["mj"]])
+                cols["src"].append(ix("src", r["src"]))
+                cols["url"].append(r["url"])
+                cols["n"].append(r["n"])
+                line = json.dumps([r["snip"], r["why"], r.get("pay") or 0, r["places"] if r["n"] > 1 else 0], ensure_ascii=False, separators=(",", ":")).encode() + b"\n"
+                cols["len"].append(len(line))
+                lines.write(line)
+        name = f"{part}-{stamp}.json"
+        write_json(DATA / name, cols)
+        meta["sets"][part] = {"file": name, "rows": len(chosen), "details": f"{part}-details-{stamp}.jsonl"}
+    meta["vocab"] = {k: list(v) for k, v in vocab.items()}
+    meta["postings"] = len(records)
+    meta["merged"] = len(records) - len(rows)
+    meta["catRules"] = [rx.pattern for _, rx in extract.CATEGORIES]
+    watch = ROOT / "work" / "watch.json"
+    if watch.exists():
+        shutil.copy(watch, DATA / "watch.json")
+    write_json(DATA / "meta.json", meta)
+    us = [r for r in rows if r["cc"] in ("US", "")]
+    pct = lambda f: f"{sum(map(bool, map(f, us))) / max(1, len(us)):.0%}"
+    print(f"rows us={len(us)} intl={len(rows) - len(us)} | US stated: level {pct(lambda r: r['lv'])} level-or-undergrad {pct(lambda r: r['lv'] or r['ug'])} pay {pct(lambda r: r.get('hr'))} "
+          f"deadline {pct(lambda r: r['dl'])} posted {pct(lambda r: r['post'])} term {pct(lambda r: r['term'])} visa {pct(lambda r: {'visa_no', 'visa_yes'} & set(r['fl']))} gpa {pct(lambda r: r['gpa'])}")
+    if len(us) < 3000:
+        sys.exit("refusing to publish: far too few rows")
+
+
+if __name__ == "__main__":
+    mode = sys.argv[1]
+    records = load()
+    print(f"loaded {len(records)} records")
+    if mode == "full":
+        records = from_bulk(sys.argv[2], records)
+    if mode in ("full", "fresh"):
+        refresh(records, float(os.environ.get("POLL_MINUTES", "6")))
+        verify(records, int(os.environ.get("VERIFY", "1500")), float(os.environ.get("VERIFY_MINUTES", "2.5")))
+        save(records)
+    emit(records)

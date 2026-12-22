@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <style>
+    @media (prefers-color-scheme: light) {
+      .e { stroke: #0b0812; }
+      .f { fill: #f4f2f7; }
+    }
+  </style>
+  <g class="e" fill="none" stroke="#ffffff" stroke-width="1.8"
+     stroke-linecap="round" stroke-linejoin="round">
+    <polygon points="19.01,39.50 32.00,47.00 32.00,32.00 19.01,24.50" class="f" fill="#0b0812" stroke="none" stroke-width="0.3"/>
+    <path d="M19.01 39.50 L32.00 47.00"/>
+    <path d="M32.00 47.00 L32.00 32.00"/>
+    <path d="M32.00 32.00 L19.01 24.50"/>
+    <path d="M19.01 24.50 L19.01 39.50"/>
+    <polygon points="57.98,47.00 44.99,54.50 44.99,39.50 57.98,32.00" class="f" fill="#0b0812" stroke="none" stroke-width="0.3"/>
+    <polygon points="32.00,2.00 44.99,9.50 32.00,17.00 19.01,9.50" class="f" fill="#0b0812" stroke="none" stroke-width="0.3"/>
+    <g stroke-width="0.45" stroke-opacity="0.45">
+      <path d="M44.99 54.50 L44.99 39.50"/>
+      <path d="M44.99 39.50 L57.98 32.00"/>
+      <path d="M44.99 9.50 L32.00 17.00"/>
+      <path d="M32.00 17.00 L19.01 9.50"/>
+    </g>
+    <path d="M57.98 47.00 L44.99 54.50"/>
+    <path d="M57.98 32.00 L57.98 47.00"/>
+    <path d="M32.00 2.00 L44.99 9.50"/>
+    <path d="M19.01 9.50 L32.00 2.00"/>
+    <polygon points="44.99,9.50 57.98,17.00 44.99,24.50 32.00,17.00" class="f" fill="#0b0812" stroke="none" stroke-width="0.3"/>
+    <polygon points="57.98,32.00 44.99,39.50 44.99,24.50 57.98,17.00" class="f" fill="#0b0812" stroke="none" stroke-width="0.3"/>
+    <polygon points="32.00,32.00 44.99,39.50 44.99,24.50 32.00,17.00" class="f" fill="#0b0812" stroke="none" stroke-width="0.3"/>
+    <polygon points="32.00,32.00 44.99,39.50 32.00,47.00 19.01,39.50" class="f" fill="#0b0812" stroke="none" stroke-width="0.3"/>
+    <polygon points="44.99,54.50 32.00,62.00 32.00,47.00 44.99,39.50" class="f" fill="#0b0812" stroke="none" stroke-width="0.3"/>
+    <polygon points="19.01,54.50 32.00,62.00 32.00,47.00 19.01,39.50" class="f" fill="#0b0812" stroke="none" stroke-width="0.3"/>
+    <polygon points="19.01,9.50 32.00,17.00 19.01,24.50 6.02,17.00" class="f" fill="#0b0812" stroke="none" stroke-width="0.3"/>
+    <polygon points="32.00,32.00 19.01,39.50 19.01,24.50 32.00,17.00" class="f" fill="#0b0812" stroke="none" stroke-width="0.3"/>
+    <polygon points="6.02,32.00 19.01,39.50 19.01,24.50 6.02,17.00" class="f" fill="#0b0812" stroke="none" stroke-width="0.3"/>
+    <path d="M44.99 9.50 L57.98 17.00"/>
+    <path d="M57.98 17.00 L44.99 24.50"/>
+    <path d="M44.99 24.50 L32.00 17.00"/>
+    <path d="M44.99 39.50 L44.99 24.50"/>
+    <path d="M44.99 24.50 L57.98 17.00"/>
+    <path d="M57.98 17.00 L57.98 32.00"/>
+    <path d="M32.00 32.00 L44.99 39.50"/>
+    <path d="M44.99 39.50 L44.99 24.50"/>
+    <path d="M44.99 24.50 L32.00 17.00"/>
+    <path d="M32.00 17.00 L32.00 32.00"/>
+    <path d="M32.00 32.00 L44.99 39.50"/>
+    <path d="M44.99 39.50 L32.00 47.00"/>
+    <path d="M32.00 47.00 L19.01 39.50"/>
+    <path d="M19.01 39.50 L32.00 32.00"/>
+    <path d="M44.99 54.50 L32.00 62.00"/>
+    <path d="M32.00 62.00 L32.00 47.00"/>
+    <path d="M32.00 47.00 L44.99 39.50"/>
+    <path d="M19.01 54.50 L32.00 62.00"/>
+    <path d="M32.00 62.00 L32.00 47.00"/>
+    <path d="M32.00 47.00 L19.01 39.50"/>
+    <path d="M19.01 39.50 L19.01 54.50"/>
+    <path d="M32.00 17.00 L19.01 24.50"/>
+    <path d="M19.01 24.50 L6.02 17.00"/>
+    <path d="M6.02 17.00 L19.01 9.50"/>
+    <path d="M32.00 32.00 L19.01 39.50"/>
+    <path d="M19.01 39.50 L19.01 24.50"/>
+    <path d="M19.01 24.50 L32.00 17.00"/>
+    <path d="M32.00 17.00 L32.00 32.00"/>
+    <path d="M6.02 32.00 L19.01 39.50"/>
+    <path d="M19.01 39.50 L19.01 24.50"/>
+    <path d="M19.01 24.50 L6.02 17.00"/>
+    <path d="M6.02 17.00 L6.02 32.00"/>
+  </g>
+</svg>

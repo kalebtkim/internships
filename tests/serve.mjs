@@ -1,0 +1,34 @@
+import { createServer } from "node:http";
+import { readFile, stat } from "node:fs/promises";
+import { stat as statSync } from "node:fs";
+import { join, normalize } from "node:path";
+
+const ROOT = "/home/caeroseoul/internships";
+const MIME = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".jsonl": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp" };
+
+const server = createServer(async (req, res) => {
+  let path = decodeURIComponent(req.url.split("?")[0]);
+  if (path === "/api/live") return res.writeHead(200, {"content-type":"application/json"}).end(JSON.stringify({now:Date.now(),asked:Date.now(),boards:1100,jobs:[],closed:[]}));
+  if (path === "/api/check") return res.writeHead(200, {"content-type":"application/json"}).end(JSON.stringify({open:null}));
+  if (path.startsWith("/data/")) path = join(ROOT, "out", path.slice(6));
+  else path = join(ROOT, "site", path === "/" ? "index.html" : path);
+  path = normalize(path);
+  if (!path.startsWith(ROOT)) return res.writeHead(403).end();
+  try {
+    const size = (await stat(path)).size;
+    const range = req.headers.range;
+    let start = 0, end = size - 1, status = 200;
+    if (range) {
+      const m = /bytes=(\d+)-(\d*)/.exec(range);
+      if (m) { start = +m[1]; end = m[2] ? +m[2] : size - 1; status = 206; }
+    }
+    const data = await readFile(path);
+    const headers = { "content-type": MIME[path.slice(path.lastIndexOf("."))] || "application/octet-stream", "access-control-allow-origin": "*", "cache-control": "no-store" };
+    if (status === 206) headers["content-range"] = `bytes ${start}-${end}/${size}`;
+    res.writeHead(status, headers);
+    res.end(data.subarray(start, end + 1));
+  } catch {
+    res.writeHead(404).end("not found");
+  }
+});
+server.listen(8931, () => console.log("serving on 8931"));

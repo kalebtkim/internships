@@ -1,0 +1,313 @@
+// Serves the site behind a password, and watches employers' job boards every 30 seconds.
+//
+// The password is a Cloudflare secret named SITE_PASSWORD. It is never in this repo.
+// Changing it signs everyone out.
+//
+//   /data/*      the listings, from this repo's "data" release
+//   /api/live    postings found since the listings were last built
+//   /api/check   is this one posting still open?
+
+import { DurableObject } from "cloudflare:workers";
+
+const DATA = "https://github.com/kalebtkim/internships/releases/download/data/";
+const AGENT = { "User-Agent": "internship-index/1.0 (+https://github.com/kalebtkim/internships)" };
+const COOKIE = "in_session";
+const DAYS = 90;
+
+// ------------------------------------------------------------ password
+
+async function sign(password, message) {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey("raw", enc.encode(password), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const mac = await crypto.subtle.sign("HMAC", key, enc.encode(message));
+  return [...new Uint8Array(mac)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function same(a, b) {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+function readCookie(request) {
+  const match = (request.headers.get("Cookie") || "").match(new RegExp("(?:^|;\\s*)" + COOKIE + "=([0-9a-f]+)"));
+  return match ? match[1] : "";
+}
+
+function loginPage(message, status) {
+  const body = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#16161a">
+<title>Internships - Kaleb Kim</title>
+<style>
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100svh; display: grid; place-items: center; padding: 24px; background: #16161a; color: #e7e4dd; font: 300 15px/1.6 "Segoe UI", "Segoe UI Variable Text", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif; }
+form { width: min(340px, 100%); }
+h1 { font-size: 30px; font-weight: 200; margin: 0 0 22px; }
+label { display: block; margin-bottom: 6px; font-size: 13px; color: #9c9a94; }
+input, button { font: inherit; width: 100%; min-height: 46px; padding: 8px 14px; border-radius: 0; }
+input { color: inherit; font-size: 16px; background: #1b1b20; border: 1px solid #2c2c33; }
+button { margin-top: 12px; border: 1px solid #e7e4dd; background: #e7e4dd; color: #16161a; font-weight: 400; cursor: pointer; }
+:focus-visible { outline: 2px solid rgba(220, 63, 60, .8); outline-offset: 3px; }
+p { margin: 12px 0 0; color: #ff8480; }
+</style>
+</head>
+<body>
+<form method="post" action="/login">
+<h1>Internships</h1>
+<label for="p">Password</label>
+<input id="p" name="password" type="password" autocomplete="current-password" autocapitalize="none" required autofocus>
+<button>Open</button>
+${message ? `<p role="alert">${message}</p>` : ""}
+</form>
+<script>document.forms[0].action += location.hash;</script>
+</body>
+</html>`;
+  return new Response(body, {
+    status,
+    headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex", "X-Frame-Options": "DENY" },
+  });
+}
+
+async function login(request, env, url, token) {
+  if (request.method !== "POST") return Response.redirect(new URL("/", url), 303);
+  const { success } = await env.LOGIN_LIMIT.limit({ key: request.headers.get("CF-Connecting-IP") || "unknown" });
+  if (!success) return loginPage("Too many tries. Wait a minute and try again.", 429);
+  let typed = "";
+  try { typed = String((await request.formData()).get("password") || ""); } catch { /* not a form: treated as a wrong password */ }
+  if (!typed || !same(await sign(typed, "session"), token)) return loginPage("That password is not right.", 401);
+  return new Response(null, {
+    status: 303,
+    headers: { Location: "/", "Cache-Control": "no-store", "Set-Cookie": `${COOKIE}=${token}; Path=/; Max-Age=${DAYS * 86400}; HttpOnly; Secure; SameSite=Lax` },
+  });
+}
+
+// ------------------------------------------------------------ routes
+
+const json = (value, status = 200, cache = "no-store") => new Response(JSON.stringify(value), { status, headers: { "Content-Type": "application/json", "Cache-Control": cache } });
+
+export default {
+  async fetch(request, env, ctx) {
+    if (!env.SITE_PASSWORD) return loginPage("This site is locked until its password is set.", 503);
+    const token = await sign(env.SITE_PASSWORD, "session");
+    const url = new URL(request.url);
+    if (url.pathname === "/login") return login(request, env, url, token);
+    if (!same(readCookie(request), token)) return url.pathname.startsWith("/api/") || url.pathname.startsWith("/data/") ? json({ error: "signed out" }, 401) : loginPage("", 401);
+
+    if (url.pathname.startsWith("/data/")) return data(url.pathname.slice(6), request, env, ctx);
+    if (url.pathname === "/api/live") return env.WATCHER.getByName("main").fetch("https://watcher/live");
+    if (url.pathname === "/api/check") {
+      const { success } = await env.CHECK_LIMIT.limit({ key: request.headers.get("CF-Connecting-IP") || "unknown" });
+      return success ? json({ open: await isOpen(url.searchParams.get("u") || "") }) : json({ open: null }, 429);
+    }
+    const page = await env.ASSETS.fetch(request);
+    const response = new Response(page.body, page);
+    response.headers.set("Cache-Control", "private, no-cache");
+    response.headers.set("X-Robots-Tag", "noindex");
+    return response;
+  },
+
+  // The watcher keeps its own alarm. This only wakes it if that ever stops.
+  async scheduled(event, env) {
+    await env.WATCHER.getByName("main").fetch("https://watcher/wake");
+  },
+};
+
+// Every file but meta.json has the build's stamp in its name, so it never changes and can be kept.
+// meta.json is asked for afresh, with the last good copy as the fallback while a new one is being swapped in.
+async function data(path, request, env, ctx) {
+  if (!/^[\w.-]+\.jsonl?$/.test(path)) return json({ error: "not found" }, 404);
+  const fixed = path !== "meta.json", source = (env.DATA_URL || DATA) + path;
+  const key = new Request(`https://cache.internal/${path}`), range = request.headers.get("Range");
+  const send = (r, status = r.status) => new Response(r.body, { status, headers: { "Content-Type": "application/json", "Cache-Control": fixed ? "private, max-age=86400, immutable" : "no-store", ...(r.headers.get("Content-Range") && { "Content-Range": r.headers.get("Content-Range") }) } });
+  const keep = (r, seconds) => caches.default.put(key, new Response(r.body, { headers: { "Content-Type": "application/json", "Cache-Control": `public, max-age=${seconds}`, ...(r.headers.get("Content-Length") && { "Content-Length": r.headers.get("Content-Length") }) } }));
+
+  if (!fixed) {
+    const r = await fetch(source, { headers: AGENT, signal: AbortSignal.timeout(8000) }).catch(() => null);
+    if (!r?.ok) { const old = await caches.default.match(key); return old ? send(old) : json({ error: "not ready" }, 503); }
+    ctx.waitUntil(keep(r.clone(), 86400));
+    return send(r);
+  }
+  const hit = await caches.default.match(range ? new Request(key, { headers: { Range: range } }) : key);
+  if (hit) return send(hit);
+  const r = await fetch(source, { headers: { ...AGENT, ...(range && { Range: range }) } });
+  if (!r.ok) return json({ error: "not found" }, r.status === 404 ? 404 : 502);
+  if (!range) ctx.waitUntil(keep(r.clone(), 7 * 86400));
+  return send(r);
+}
+
+// ------------------------------------------------------------ is it open?
+// The same rules as pipeline/check.py. Only these job hosts are ever asked, so this cannot be used to fetch anything else.
+
+const GONE = /(?:job|position|posting|opening|requisition|vacancy|role)\b[^.<]{0,40}(?:no longer (?:available|accepting|active|open)|been (?:filled|closed|removed)|expired)|no longer accepting applications/i;
+
+async function ask(url, init = {}) {
+  return fetch(url, { redirect: "manual", signal: AbortSignal.timeout(9000), ...init, headers: { ...AGENT, ...init.headers } });
+}
+
+async function isOpen(target) {
+  let m;
+  const byStatus = async (url) => { const r = await ask(url); r.body?.cancel(); return r.status === 200 ? true : r.status === 404 || r.status === 410 ? false : null; };
+  try {
+    if ((m = target.match(/greenhouse\.io\/([\w-]+)\/jobs\/(\d+)/))) return await byStatus(`https://boards-api.greenhouse.io/v1/boards/${m[1]}/jobs/${m[2]}`);
+    if ((m = target.match(/jobs\.(eu\.)?lever\.co\/([\w.%-]+)\/([0-9a-f-]{36})/))) return await byStatus(`https://api.${m[1] || ""}lever.co/v0/postings/${m[2]}/${m[3]}`);
+    if ((m = target.match(/jobs\.ashbyhq\.com\/([\w.%-]+)\/([0-9a-f-]{36})/))) return await byStatus(`https://jobs.ashbyhq.com/${m[1]}/${m[2]}`);
+    if ((m = target.match(/^https:\/\/(([\w-]+)\.wd\d+\.myworkdayjobs\.com)\/(?:[a-z]{2}-[A-Z]{2}\/)?([^/?#]+)(\/job\/[^?#]+)/))) {
+      const r = await ask(`https://${m[1]}/wday/cxs/${m[2]}/${m[3]}${m[4].replace(/\/apply.*$/, "")}`, { headers: { Accept: "application/json" } });
+      const text = await r.text();
+      if (r.status === 200) { const i = JSON.parse(text).jobPostingInfo || {}; return !(i.canApply === false || i.posted === false); }
+      return r.status === 404 || (r.status === 403 && text.includes('"S22"')) ? false : null;
+    }
+    if ((m = target.match(/^https:\/\/([\w.-]+\.oraclecloud\.com)\/.*?\/sites\/([^/?#]+)\/(?:job|requisitions\/preview)\/(\w+)/))) {
+      const r = await ask(`https://${m[1]}/hcmRestApi/resources/latest/recruitingCEJobRequisitionDetails?onlyData=true&finder=ById;Id=%22${m[3]}%22,siteNumber=${m[2]}`);
+      return r.status === 200 ? (await r.json()).items.length > 0 : null;
+    }
+    if ((m = target.match(/^https:\/\/apply\.workable\.com\//))) {
+      const r = await ask(target); r.body?.cancel();
+      return r.status === 404 || (r.headers.get("Location") || "").includes("not_found=true") ? false : r.status === 200 ? true : null;
+    }
+    if (/^https:\/\/recruiting\.paylocity\.com\//.test(target)) {
+      const r = await ask(target); r.body?.cancel();
+      return (r.headers.get("Location") || "").includes("JobNotFound") ? false : r.status === 200 ? true : null;
+    }
+    if (/^https:\/\/(?:recruiting\d?\.ultipro\.com|[\w-]+\.rec\.pro\.ukg\.net)\//.test(target)) {
+      const r = await ask(target);
+      return r.status === 200 ? (await r.text()).includes("CandidateOpportunityDetail(") : r.status === 404 ? false : null;
+    }
+    if (/^https:\/\/[\w-]+\.(?:icims\.com|bamboohr\.com|applytojob\.com|breezy\.hr|recruitee\.com|teamtailor\.com|pinpointhq\.com|avature\.net)\//.test(target)) {
+      const r = await ask(target);
+      if (r.status === 404 || r.status === 410) return false;
+      if (r.status !== 200) return null;
+      const text = await r.text();
+      return text.includes("JobPosting") ? true : GONE.test(text) ? false : null;
+    }
+  } catch { /* slow or broken site: we do not know */ }
+  return null;
+}
+
+// ------------------------------------------------------------ the watcher
+
+const EVERY = 30_000;
+const PER_TICK = 44;    // the free plan allows 50 requests each time it wakes
+const HOT = 60;         // asked every minute; everything else takes turns with what is left
+const KEEP = 36 * 3600_000;
+const INTERN = /\b(interns?|internships?|co-?ops?|externs?|externships?|summer (?:analyst|associate)|student (?:engineer|researcher|trainee))\b/i;
+const NOT_INTERN = /\bintern(?:ship)?s?\s*(?:&|and|\/)?\s*(?:program|recruit\w*|early careers?|talent)?\s*(?:manager|coordinator|director|recruiter|supervisor|specialist|advisor|lead)\b|\b(?:manager|director|coordinator|head|recruiter)\b\s*(?:of|for|,)\s*(?:\w+\s){0,2}(?:interns|internships|intern(?:ship)? program\w*)\b/i;
+const wanted = (title) => INTERN.test(title) && !NOT_INTERN.test(title);
+
+// Each reader returns { etag, jobs: [{ k, t, loc, url, post }] } or null when nothing changed.
+const READERS = {
+  async greenhouse([, slug], etag) {
+    const r = await ask(`https://boards-api.greenhouse.io/v1/boards/${slug}/jobs`, etag ? { headers: { "If-None-Match": etag } } : {});
+    if (r.status === 304) return null;
+    if (!r.ok) throw new Error(r.status);
+    const { jobs } = await r.json();
+    return { etag: r.headers.get("ETag"), whole: true, jobs: jobs.filter((j) => wanted(j.title)).map((j) => ({ k: `greenhouse:${j.id}`, t: j.title, loc: j.location?.name, url: j.absolute_url, post: Date.parse(j.first_published || j.updated_at) })) };
+  },
+  async ashby([, slug], etag) {
+    const r = await ask(`https://api.ashbyhq.com/posting-api/job-board/${slug}`, etag ? { headers: { "If-None-Match": etag } } : {});
+    if (r.status === 304) return null;
+    if (!r.ok) throw new Error(r.status);
+    const { jobs } = await r.json();
+    return { etag: r.headers.get("ETag"), whole: true, jobs: jobs.filter((j) => j.isListed !== false && (wanted(j.title) || j.employmentType === "Intern")).map((j) => ({ k: `ashby:${j.id}`, t: j.title, loc: j.location, url: j.jobUrl, post: Date.parse(j.publishedAt) })) };
+  },
+  async workday([, board, , parameter, id]) {
+    const cut = board.indexOf("/"), host = board.slice(0, cut), site = board.slice(cut + 1);
+    const r = await ask(`https://${host}/wday/cxs/${host.split(".")[0]}/${site}/jobs`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ appliedFacets: { [parameter]: [id] }, limit: 20, offset: 0, searchText: "" }) });
+    if (!r.ok) throw new Error(r.status);
+    const { jobPostings, total } = await r.json();
+    // The list is newest first, so page one is enough to see anything new. It carries no exact time.
+    return { whole: total <= 20, jobs: jobPostings.filter((j) => j.externalPath && !NOT_INTERN.test(j.title)).map((j) => ({ k: `workday:${host}${j.externalPath}`, t: j.title, loc: j.locationsText, url: `https://${host}/${site}${j.externalPath}`, today: /today/i.test(j.postedOn || "") })) };
+  },
+};
+
+export class Watcher extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.sql = ctx.storage.sql;
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS boards (id TEXT PRIMARY KEY, etag TEXT, keys TEXT);
+                   CREATE TABLE IF NOT EXISTS found (k TEXT PRIMARY KEY, at INTEGER, row TEXT);
+                   CREATE TABLE IF NOT EXISTS closed (k TEXT PRIMARY KEY, at INTEGER);`);
+    this.boards = null;       // [reader, ident, company, ...]
+    this.listed = 0;          // when the board list was read
+    this.hotAt = 0;
+    this.restAt = 0;
+    this.asked = 0;
+    this.failed = new Map();  // board -> do not ask again before
+  }
+
+  async fetch(request) {
+    if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now() + 1000);
+    if (!request.url.endsWith("/live")) return new Response("ok");
+    const rows = (q) => this.sql.exec(q).toArray();
+    return json({
+      now: Date.now(), every: EVERY, asked: this.asked, boards: this.boards?.length || 0,
+      jobs: rows("SELECT k, at, row FROM found ORDER BY at DESC LIMIT 300").map((r) => ({ k: r.k, at: r.at, ...JSON.parse(r.row) })),
+      closed: rows("SELECT k FROM closed ORDER BY at DESC LIMIT 2000").map((r) => r.k),
+    });
+  }
+
+  async alarm() {
+    // Booked first: whatever happens below, the next round is on.
+    await this.ctx.storage.setAlarm(Date.now() + EVERY);
+    if (Date.now() - this.listed > 15 * 60_000) await this.readBoards();
+    if (!this.boards?.length) return;
+    const now = Date.now();
+    const hot = this.boards.slice(0, HOT), rest = this.boards.slice(HOT);
+    const turn = [];
+    const take = (list, from, n) => { for (let i = 0; i < Math.min(n, list.length); i++) turn.push(list[(from + i) % list.length]); return list.length ? (from + n) % list.length : 0; };
+    this.hotAt = take(hot, this.hotAt, HOT / 2);
+    this.restAt = take(rest, this.restAt, PER_TICK - HOT / 2);
+    const queue = turn.filter((b) => !(this.failed.get(b[1]) > now));
+    await Promise.all(Array.from({ length: 6 }, async () => {
+      while (queue.length) {
+        const board = queue.shift();
+        try { await this.look(board); this.failed.delete(board[1]); }
+        catch { this.failed.set(board[1], now + 15 * 60_000); }
+      }
+    }));
+    this.asked = Date.now();
+    this.sql.exec("DELETE FROM found WHERE at < ?", now - KEEP);
+    this.sql.exec("DELETE FROM closed WHERE at < ?", now - KEEP);
+  }
+
+  async readBoards() {
+    try {
+      const r = await fetch((this.env.DATA_URL || DATA) + "watch.json", { headers: AGENT, signal: AbortSignal.timeout(9000) });
+      if (r.ok) this.boards = await r.json();
+      this.listed = Date.now();
+    } catch { this.listed = Date.now() - 14 * 60_000; }  // try again in a minute
+  }
+
+  async look(board) {
+    const id = `${board[0]}:${board[1]}`;
+    const [was] = this.sql.exec("SELECT etag, keys FROM boards WHERE id = ?", id).toArray();
+    const got = await READERS[board[0]](board, was?.etag);
+    if (!got) return;
+    const now = Date.now(), keys = got.jobs.map((j) => j.k);
+    const before = was ? JSON.parse(was.keys) : null, known = new Set(before);
+    if (before) {
+      // The first visit only learns what is already there.
+      for (const j of got.jobs) {
+        if (known.has(j.k)) continue;
+        const row = { t: j.t, co: board[2], loc: j.loc || "", url: j.url, post: Math.floor((j.post || now) / 1000) };
+        // An old posting that comes back is not news
+        if (j.post ? now - j.post < 3 * 86400_000 : j.today) this.sql.exec("INSERT OR IGNORE INTO found VALUES (?, ?, ?)", j.k, now, JSON.stringify(row));
+        this.sql.exec("DELETE FROM closed WHERE k = ?", j.k);
+      }
+      if (got.whole) {
+        const live = new Set(keys);
+        for (const k of before) if (!live.has(k)) { this.sql.exec("DELETE FROM found WHERE k = ?", k); this.sql.exec("INSERT OR REPLACE INTO closed VALUES (?, ?)", k, now); }
+      }
+    }
+    const next = got.whole ? keys : [...new Set([...keys, ...(before || [])])].slice(0, 400);
+    const text = JSON.stringify(next);
+    if (!was || was.keys !== text || (got.etag || null) !== was.etag) this.sql.exec("INSERT OR REPLACE INTO boards VALUES (?, ?, ?)", id, got.etag || null, text);
+  }
+}
