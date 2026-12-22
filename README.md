@@ -13,21 +13,6 @@ npm run scan -- resume.pdf 7.4       # or print how many recruiters look at each
 
 Needs [Node](https://nodejs.org) 22.18 or newer. The PDF is read in your browser and never uploaded. It needs real text, not a scan.
 
-## Over any program (Linux)
-
-`npm run overlay` finds the resume on your screen, in a PDF viewer, browser or editor, and draws the heatmap on top of
-it. A small bar at the bottom shows that it is on, with the score. Clicks go through, it follows when you scroll or resize, and running it again hides it. It reads the screen locally
-with OCR and saves no screenshots. It needs `grim`, `tesseract` and `quickshell`, and a compositor with layer-shell
-such as niri, Sway or Hyprland. It is tested on niri with one display. To put it on a key in niri:
-
-```kdl
-Mod+G repeat=false { spawn "node" "/path/to/resume-heatmap/overlay/overlay.ts"; }
-```
-
-Only what is visible gets read, so show the whole page for the best result.
-
-<img src="docs/over-zathura.png" alt="Heatmap and score drawn over a resume open in Zathura" width="560">
-
 ## Score
 
 The chance that a recruiter takes in each of five things during a 7.4 second skim, averaged: the latest job, the previous
@@ -42,7 +27,7 @@ It simulates 400 recruiters, one eye fixation at a time.
 | --- | --- |
 | Which section is looked at first, next, and for how long | 2,043 scans by 196 recruiters ([Pina et al. 2023](https://doi.org/10.3390/make5030038)) |
 | How the eye moves along and between lines | 180 people searching text for an answer ([OneStop](https://github.com/lacclab/OneStop-Eye-Movements)), matched on speed |
-| Which lines stand out visually | [UNISAL](https://github.com/rdroste/unisal), a neural saliency model, in the browser version only |
+| Which lines stand out visually | [UNISAL](https://github.com/rdroste/unisal), a neural saliency model, running in the browser |
 | Job titles draw more attention than bullets | [Ladders 2018](https://www.theladders.com/static/images/basicSite/pdfs/TheLadders-EyeTracking-StudyC2.pdf), which gives the ranking but no numbers |
 
 The recruiter dataset has no gaze coordinates or viewing order, only counts per section. The first section is
@@ -71,6 +56,11 @@ What this does not show:
 - **One layout.** Every resume in the study was a one-page computer science resume in the same section order. Other
   orders, two columns, second pages and summaries are extrapolated. Photos and graphics are ignored.
 - **It does not judge the resume.** It predicts looking, not callbacks.
+
+## Using it in another site
+
+`npm run build:lib` writes `dist-lib/heatmap.js`, one file with no dependencies. Bring your own copy of pdf.js. It leaves out the
+saliency model, which is 21 MB with its runtime. [intern.kalebkim.dev](https://intern.kalebkim.dev) uses it this way.
 
 ## Refitting
 

@@ -63,13 +63,6 @@ test("sections add up to all the time, with experience first", () => {
   assert.equal(sections.indexOf(sections.reduce((a, s) => (s.share > a.share ? s : a))), 3);
 });
 
-test("text read off the screen, with no font names, splits into the same sections", () => {
-  const words = sample.lines.flatMap((l) => l.words.map((w) => ({ ...w, font: "" })));
-  const plain = buildLayout(sample.pages, [words]);
-  assert.deepEqual(plain.sections.map((s) => s.type), sample.sections.map((s) => s.type));
-  assert.ok(Math.abs(score(plain).total - score(sample).total) <= 5);
-});
-
 test("the score is the average of its parts, and a missing part counts as unseen", () => {
   const { total, facts } = score(sample);
   assert.ok(facts.every((f) => f.seen !== null && f.seen > 0 && f.seen <= 1));

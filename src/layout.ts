@@ -4,7 +4,6 @@ export type SectionType =
   | "name" | "contact" | "summary" | "education" | "experience" | "projects" | "activities" | "skills";
 export type LineKind = "name" | "contact" | "heading" | "role" | "lead" | "text";
 
-/** `font` is empty when the text was read off the screen, where fonts are unknown. */
 export interface Word { text: string; x: number; y: number; w: number; h: number; font: string }
 export interface Line {
   words: Word[]; text: string; kind: LineKind; section: number; page: number;
@@ -134,10 +133,9 @@ function findGutter(rows: Row[], width: number): number | null {
   return best?.x ?? null;
 }
 
-const hasGap = (l: { words: Word[] }) => l.words.some((w, i, all) => i > 0 && w.x - all[i - 1].x - all[i - 1].w > w.h * 2);
-
 /** A date in a sentence is prose. One on a short line, or set off by a gap, belongs to a job or degree. */
-const isDated = (l: { words: Word[]; text: string }) => DATE.test(l.text) && (l.words.length <= 8 || hasGap(l));
+const isDated = (l: { words: Word[]; text: string }) => DATE.test(l.text)
+  && (l.words.length <= 8 || l.words.some((w, i, all) => i > 0 && w.x - all[i - 1].x - all[i - 1].w > w.h * 2));
 
 /** Rows in reading order: the left column before the right, restarting at each full-width row. */
 function readingOrder(rows: Row[], gutter: number | null): Word[][] {
@@ -181,7 +179,7 @@ export function buildLayout(pages: Page[], perPage: Word[][]): Layout {
   const large = (l: (typeof lines)[number]) => l.size > bodySize * 1.08 || isCaps(l.text);
   const headings = new Map<number, SectionType>();
   lines.forEach((l, i) => {
-    const type = !l.bullet && (large(l) || l.emphasis || !bodyFont) ? headingType(l.text) : null;
+    const type = !l.bullet && (large(l) || l.emphasis) ? headingType(l.text) : null;
     if (type) headings.set(i, type);
   });
   const first = headings.size ? Math.min(...headings.keys()) : lines.length;
@@ -208,7 +206,7 @@ export function buildLayout(pages: Page[], perPage: Word[][]): Layout {
       const { type } = sections.at(-1)!;
       const prev = lines[i - 1];
       const entries = type !== "skills" && type !== "summary";
-      if (entries && !l.bullet && (isDated(l) || ((l.emphasis || (!bodyFont && hasGap(l))) && l.words.length <= 14))) l.kind = "role";
+      if (entries && !l.bullet && (isDated(l) || (l.emphasis && l.words.length <= 14))) l.kind = "role";
       else if (entries && prev.kind === "role") l.kind = "lead";
     }
     l.section = sections.length - 1;

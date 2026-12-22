@@ -5,10 +5,10 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:lib": "tsc --noEmit && vite build --config vite.lib.config.ts",
     "check": "tsc --noEmit",
     "test": "node --test test/*.test.ts",
     "scan": "node cli.ts",
-    "overlay": "node overlay/overlay.ts",
     "benchmark": "node research/benchmark.ts"
   },
   "dependencies": {
