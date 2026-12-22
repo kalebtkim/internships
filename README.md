@@ -1,4 +1,4 @@
-# Resume Gaze
+# Resume Heatmap
 
 Lays a heatmap over your resume showing where recruiters look: red where they look longest, blue where they
 glance, no colour where at least 4 in 5 skip. Pick how long they look, or play one simulated recruiter's scan in real time.

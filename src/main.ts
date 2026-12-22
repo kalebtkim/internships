@@ -168,7 +168,7 @@ async function open(name: string, data: ArrayBuffer) {
     heat.width = Math.max(...layout.pages.map((p) => p.width)) * RESOLUTION;
     heat.height = (last.top + last.height) * RESOLUTION;
     sheet.replaceChildren(...canvases, heat, eye);
-    document.title = `${name} - Resume Gaze`;
+    document.title = `${name} - Resume Heatmap`;
     say(null);
     fit();
     scrollTo(0, 0);
