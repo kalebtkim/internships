@@ -101,3 +101,19 @@ export function summarise(layout: Layout, scans: Scan[]) {
   for (const s of sections) s.share /= time || 1;
   return { lines, sections };
 }
+
+const BLUE = [38, 96, 255], VIOLET = [168, 48, 220], RED = [255, 36, 44];
+
+/** RGBA pixels, one per cell: blue for a glance through red for the longest look, clear where skipped. */
+export function colours(heat: Heat, mask: Float32Array, faint: number, strong: number): Uint8ClampedArray<ArrayBuffer> {
+  const out = new Uint8ClampedArray(heat.dwell.length * 4);
+  heat.dwell.forEach((v, i) => {
+    const t = Math.min(1, v / heat.peak);
+    const [from, to, u] = t < 0.5 ? [BLUE, VIOLET, t * 2] : [VIOLET, RED, t * 2 - 1];
+    for (let c = 0; c < 3; c++) out[i * 4 + c] = from[c] + (to[c] - from[c]) * u;
+    // Fades in just above the skipped threshold, so no colour really means skipped.
+    const shown = Math.min(1, Math.max(0, (heat.seen[i] - SKIPPED) / 0.12)) * mask[i];
+    out[i * 4 + 3] = 255 * shown * (faint + (strong - faint) * t);
+  });
+  return out;
+}

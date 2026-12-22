@@ -1,8 +1,9 @@
 import { getDocument, GlobalWorkerOptions } from "pdfjs-dist";
 import worker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-import { addFixation, CELL, emptyHeat, heatmap, seenAt, SKIPPED, textMask, type Heat } from "./heat.ts";
+import { addFixation, CELL, colours, emptyHeat, heatmap, seenAt, textMask, type Heat } from "./heat.ts";
 import { readLayout, type Layout, type PdfDocument } from "./layout.ts";
 import { lineProminence } from "./saliency.ts";
+import { score } from "./score.ts";
 import { simulate, type Scan } from "./simulate.ts";
 
 GlobalWorkerOptions.workerSrc = worker;
@@ -30,7 +31,6 @@ eye.id = "eye";
 eye.hidden = true;
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
-const BLUE = [38, 96, 255], VIOLET = [168, 48, 220], RED = [255, 36, 44];
 /** Page and text colours of the darkened resume. */
 const PAPER = [20, 22, 27], INK = [232, 235, 240];
 
@@ -45,17 +45,8 @@ function darken(page: HTMLCanvasElement) {
 }
 
 function paint(h: Heat, mask: Float32Array) {
-  const small = new OffscreenCanvas(h.width, h.height), ctx = small.getContext("2d")!;
-  const image = ctx.createImageData(h.width, h.height);
-  for (let i = 0; i < h.dwell.length; i++) {
-    const t = Math.min(1, h.dwell[i] / h.peak);
-    const [from, to, u] = t < 0.5 ? [BLUE, VIOLET, t * 2] : [VIOLET, RED, t * 2 - 1];
-    for (let c = 0; c < 3; c++) image.data[i * 4 + c] = mix(from[c], to[c], u);
-    // Fades in just above the skipped threshold, so no colour really means skipped.
-    const alpha = Math.min(1, Math.max(0, (h.seen[i] - SKIPPED) / 0.12));
-    image.data[i * 4 + 3] = 255 * alpha * mask[i] * mix(0.42, 0.85, t);
-  }
-  ctx.putImageData(image, 0, 0);
+  const small = new OffscreenCanvas(h.width, h.height);
+  small.getContext("2d")!.putImageData(new ImageData(colours(h, mask, 0.42, 0.85), h.width, h.height), 0, 0);
   const g = heat.getContext("2d")!;
   g.clearRect(0, 0, heat.width, heat.height);
   g.imageSmoothingQuality = "high";
@@ -80,6 +71,21 @@ function fit() {
 function showOverlay(on: boolean) {
   document.body.classList.toggle("bare", !on);
   toggle.textContent = on ? "Hide overlay" : "Show overlay";
+}
+
+function showScore(layout: Layout) {
+  const { total, facts } = score(layout);
+  $("score").hidden = false;
+  $("score").textContent = `Score ${total}`;
+  $("total").textContent = String(total);
+  $("facts").replaceChildren(...facts.map(({ label, seen }) => {
+    const row = document.createElement("li"), name = document.createElement("span"), value = document.createElement("b"), bar = document.createElement("i");
+    name.textContent = label;
+    value.textContent = seen === null ? "Not found" : `${Math.round(seen * 100)}%`;
+    bar.style.setProperty("--seen", `${(seen ?? 0) * 100}%`);
+    row.append(name, value, bar);
+    return row;
+  }));
 }
 
 function update() {
@@ -171,6 +177,7 @@ async function open(name: string, data: ArrayBuffer) {
     document.title = `${name} - Resume Heatmap`;
     say(null);
     fit();
+    showScore(layout);
     scrollTo(0, 0);
     showOverlay(true);
     update();
@@ -216,6 +223,11 @@ $("presets").onclick = (e) => {
   if (picked) { seconds = +picked; update(); }
 };
 toggle.onclick = () => showOverlay(document.body.classList.contains("bare"));
+$("score").onclick = () => {
+  const open = $("details").hidden;
+  $("details").hidden = !open;
+  $("score").setAttribute("aria-expanded", String(open));
+};
 play.onclick = watch;
 $("save").onclick = save;
 $<HTMLInputElement>("open").onchange = (e) => {

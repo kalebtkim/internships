@@ -21,12 +21,18 @@
   <li><i></i>Skipped</li>
 </ul>
 <nav id="bar">
+  <section id="details" hidden>
+    <p><strong id="total"></strong> out of 100</p>
+    <ul id="facts"></ul>
+    <p class="note">The chance a recruiter takes in each of these during a 7 second skim, averaged. It rates what gets seen, not how good it is.</p>
+  </section>
   <label class="button">Open PDF<input id="open" type="file" accept="application/pdf,.pdf"></label>
   <div id="presets" role="group" aria-label="How long recruiters look">
     <button data-seconds="7.4" title="Quick skim">7 s</button>
     <button data-seconds="20" title="Typical look">20 s</button>
     <button data-seconds="60" title="Full read">60 s</button>
   </div>
+  <button id="score" aria-expanded="false" aria-controls="details" hidden></button>
   <button id="play">Play one scan</button>
   <button id="toggle">Hide overlay</button>
   <button id="save">Save</button>

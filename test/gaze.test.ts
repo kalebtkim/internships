@@ -4,7 +4,9 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { heatmap, seenAt, SKIPPED, summarise } from "../src/heat.ts";
+import { buildLayout } from "../src/layout.ts";
 import { layoutFromFile } from "../src/pdf-node.ts";
+import { score } from "../src/score.ts";
 import { simulate } from "../src/simulate.ts";
 
 const file = (p: string) => new URL(p, import.meta.url);
@@ -59,6 +61,21 @@ test("sections add up to all the time, with experience first", () => {
   const { sections } = summarise(sample, simulate(sample, { seconds: 7.4 }));
   assert.ok(Math.abs(sections.reduce((a, s) => a + s.share, 0) - 1) < 1e-6);
   assert.equal(sections.indexOf(sections.reduce((a, s) => (s.share > a.share ? s : a))), 3);
+});
+
+test("text read off the screen, with no font names, splits into the same sections", () => {
+  const words = sample.lines.flatMap((l) => l.words.map((w) => ({ ...w, font: "" })));
+  const plain = buildLayout(sample.pages, [words]);
+  assert.deepEqual(plain.sections.map((s) => s.type), sample.sections.map((s) => s.type));
+  assert.ok(Math.abs(score(plain).total - score(sample).total) <= 5);
+});
+
+test("the score is the average of its parts, and a missing part counts as unseen", () => {
+  const { total, facts } = score(sample);
+  assert.ok(facts.every((f) => f.seen !== null && f.seen > 0 && f.seen <= 1));
+  assert.equal(total, Math.round((facts.reduce((a, f) => a + f.seen!, 0) / facts.length) * 100));
+  const words = sample.lines.filter((l) => sample.sections[l.section].type !== "skills").flatMap((l) => l.words);
+  assert.equal(score(buildLayout(sample.pages, [words])).facts.find((f) => f.label === "Skills")!.seen, null);
 });
 
 test("a PDF without text gives nothing to scan, and the command says so", async () => {

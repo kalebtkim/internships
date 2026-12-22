@@ -8,6 +8,7 @@
     "check": "tsc --noEmit",
     "test": "node --test test/*.test.ts",
     "scan": "node cli.ts",
+    "overlay": "node overlay/overlay.ts",
     "benchmark": "node research/benchmark.ts"
   },
   "dependencies": {

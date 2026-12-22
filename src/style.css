@@ -30,6 +30,15 @@ button:hover { background: var(--raised); }
 #play { min-width: 122px; font-variant-numeric: tabular-nums; }
 #toggle { min-width: 118px; }
 
+#details { position: absolute; bottom: calc(100% + 12px); left: 50%; transform: translateX(-50%); width: min(340px, 100%); padding: 18px 20px; background: var(--panel); border: 1px solid var(--edge); border-radius: 14px; box-shadow: 0 12px 32px #000a; }
+#details p { margin: 0; }
+#total { font-size: 34px; line-height: 1; font-weight: 650; font-variant-numeric: tabular-nums; }
+#facts { margin: 16px 0; padding: 0; list-style: none; display: grid; gap: 12px; }
+#facts li { display: grid; grid-template-columns: 1fr auto; gap: 5px; font-variant-numeric: tabular-nums; }
+#facts b { font-weight: 500; }
+#facts i { grid-column: 1 / -1; height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--accent) var(--seen), var(--raised) var(--seen)); }
+#details .note { color: var(--soft); font-weight: 400; }
+
 #legend { position: fixed; left: 24px; bottom: 28px; margin: 0; padding: 0; list-style: none; color: var(--soft); display: grid; gap: 6px; }
 #legend li { display: flex; align-items: center; gap: 10px; }
 #legend i { width: 12px; height: 12px; border-radius: 50%; border: 1px solid #4a5262; }
@@ -44,6 +53,6 @@ button:hover { background: var(--raised); }
 }
 @media (max-width: 620px) {
   #bar { width: calc(100% - 16px); bottom: 8px; flex-wrap: wrap; justify-content: center; }
-  #viewer { padding: 14px 8px 132px; }
+  #viewer { padding: 14px 8px 168px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
