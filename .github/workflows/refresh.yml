@@ -1,11 +1,12 @@
 # Rebuilds the listings: a quick pass every ten minutes, a full one once a day.
 # Runs on GitHub, so nothing has to be left on at home.
+# Each run starts the next, because GitHub skips schedules this frequent. The schedule only restarts a broken chain.
+# To stop it, cancel a run or disable the workflow.
 name: Refresh listings
 
 on:
   schedule:
     - cron: "4,14,24,34,44,54 * * * *"
-    - cron: "40 15 * * *"   # the open dataset is rebuilt at about 14:30 UTC
   workflow_dispatch:
     inputs:
       mode:
@@ -18,6 +19,7 @@ concurrency:
 
 permissions:
   contents: write
+  actions: write   # to start the next run
 
 jobs:
   refresh:
@@ -38,8 +40,10 @@ jobs:
       - name: Pick a mode
         run: |
           mode="${{ inputs.mode || 'fresh' }}"
-          if [ "${{ github.event.schedule }}" = "40 15 * * *" ] || [ ! -f work/records.jsonl.gz ]; then mode=full; fi
+          # The open dataset is rebuilt at about 14:30 UTC, so the first run after 15:40 reads it.
+          if [ ! -f work/records.jsonl.gz ] || { [ "$(date -u +%H%M)" -ge 1540 ] && [ "$(cat work/full_on 2>/dev/null)" != "$(date -u +%F)" ]; }; then mode=full; fi
           echo "MODE=$mode" >> "$GITHUB_ENV"
+          echo "STARTED=$(date +%s)" >> "$GITHUB_ENV"
       - name: Read the open dataset
         if: env.MODE == 'full'
         run: |
@@ -50,9 +54,16 @@ jobs:
         run: |
           python pipeline/build.py "$MODE" work/bulk.jsonl.gz
           rm -f work/bulk.jsonl.gz
+          if [ "$MODE" = full ]; then date -u +%F > work/full_on; fi
       - uses: actions/cache/save@v4
         with:
           path: work
           key: records-${{ github.run_id }}
       - name: Publish
         run: bash pipeline/publish.sh
+      - name: Start the next run
+        if: ${{ !cancelled() }}
+        run: |
+          left=$(( ${STARTED:-$(date +%s)} + 600 - $(date +%s) ))
+          if [ "$left" -gt 0 ]; then sleep "$left"; fi
+          gh workflow run refresh.yml -R "$GITHUB_REPOSITORY" --ref main
