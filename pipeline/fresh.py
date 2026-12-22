@@ -25,7 +25,8 @@ UA = "internship-index/1.0 (+https://github.com/kalebtkim/internships)"
 HOST_LIMIT = {"boards-api.greenhouse.io": 12, "api.ashbyhq.com": 6, "api.lever.co": 1, "api.eu.lever.co": 1}
 PAUSE = {"api.lever.co": 1.0, "api.eu.lever.co": 1.0}  # their robots.txt asks for one second
 # Boards asked at once, per platform. Each has its own queue, so a slow one never holds up the rest.
-WORKERS = {"workday": 8, "greenhouse": 12, "ashby": 6, "lever": 1, "lever-eu": 1}
+WORKERS = {"workday": 4, "greenhouse": 12, "ashby": 6, "lever": 1, "lever-eu": 1}
+REFUSALS = 12  # this many "too many requests" in a row and a platform is left alone until the next run
 _slots = collections.defaultdict(lambda: threading.Semaphore(2))
 for _h, _n in HOST_LIMIT.items():
     _slots[_h] = threading.Semaphore(_n)
@@ -259,16 +260,23 @@ def greenhouse_directory():
 def poll(boards, known, deadline):
     """boards: iterable of 'reader:id'. Yields (board, live keys or None, new raw jobs)."""
     ok = bad = gone = 0
+    refused = collections.Counter()
 
     def one(b):
         if time.time() > deadline:
             return b, "late", None
         kind, ident = b.split(":", 1)
+        if refused[kind] >= REFUSALS:
+            return b, "left alone", None
         try:
-            return b, "ok", READ[kind](ident, known)
+            answer = READ[kind](ident, known)
+            refused[kind] = 0
+            return b, "ok", answer
         except Gone:
             return b, "gone", None
         except Exception as e:
+            if getattr(e, "code", 0) == 429:
+                refused[kind] += 1
             return b, f"{type(e).__name__}: {str(e)[:80]}", None
 
     results, errors = [], collections.Counter()

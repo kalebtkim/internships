@@ -1,9 +1,11 @@
 """What a board's answer may and may not remove. python3 tests/test_refresh.py"""
 import collections
+import json
 import pathlib
 import sys
 import tempfile
 import time
+import urllib.error
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "pipeline"))
 import build
@@ -13,8 +15,11 @@ import fresh
 tmp = pathlib.Path(tempfile.mkdtemp())
 (tmp / "work").mkdir()
 build.ROOT, build.FACETS, build.POLLED = tmp, tmp / "work" / "facets.json", tmp / "work" / "polled.json"
+build.FACETS_SEED = tmp / "seed.json"
 
 WD, GH = "workday:acme.wd1.myworkdayjobs.com/jobs", "greenhouse:acme"
+SEEDED = "workday:seeded.wd1.myworkdayjobs.com/jobs"
+build.FACETS_SEED.write_text(json.dumps({SEEDED: ["workerSubType", "x", 1]}))
 
 
 def row(k, board, **more):
@@ -24,6 +29,20 @@ def row(k, board, **more):
 def records():
     return {r["k"]: r for r in [row("wd-tagged", WD, live=1), row("wd-untagged", WD), row("wd-left", WD, live=1), row("gh-open", GH), row("gh-left", GH), row("other", "ashby:down", live=1)]}
 
+
+# a platform that keeps refusing is left alone for the rest of the run, and the others carry on
+def busy(ident, known):
+    tries.append(ident)
+    raise urllib.error.HTTPError(ident, 429, "Too Many Requests", {}, None)
+
+
+tries = []
+real = dict(fresh.READ)
+fresh.READ.update(workday=busy, greenhouse=lambda ident, known: (set(), []))
+got = fresh.poll([f"workday:{i}" for i in range(200)] + [f"greenhouse:{i}" for i in range(20)], set(), time.time() + 30)
+assert fresh.REFUSALS <= len(tries) < fresh.REFUSALS + fresh.WORKERS["workday"], len(tries)
+assert len(got) == 20
+fresh.READ.update(real)
 
 fresh.boards_from_lists = lambda: (collections.Counter({WD: 1, GH: 1, "ashby:down": 1}), {})
 fresh.greenhouse_directory = lambda: {}
@@ -40,6 +59,7 @@ fresh.poll = poll
 recs = records()
 build.refresh(recs, 1)
 assert set(recs) == {"wd-tagged", "wd-untagged", "wd-left", "gh-open", "other"}, set(recs)   # only Greenhouse may close by silence
+assert SEEDED in fresh.FACETS   # a new machine starts from the filters already known
 assert recs["wd-left"].get("doubt") and not recs["wd-untagged"].get("doubt") and not recs["wd-tagged"].get("doubt")
 
 # doubt is settled by the posting's own page; no answer settles nothing

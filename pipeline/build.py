@@ -31,6 +31,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 DATA = ROOT / "out"
 STATE = ROOT / "work" / "records.jsonl.gz"
 FACETS = ROOT / "work" / "facets.json"
+FACETS_SEED = ROOT / "pipeline" / "facets.json"   # for a machine that has no work/ yet
 POLLED = ROOT / "work" / "polled.json"   # board -> when it last answered
 NOW = int(time.time())
 MAX_AGE = 365 * 86400
@@ -144,8 +145,9 @@ def refresh(records, minutes):
     for k, r in records.items():
         by_board[r["board"]].add(k)
     added = closed = doubted = 0
-    if FACETS.exists():
-        fresh.FACETS.update(json.loads(FACETS.read_text()))
+    for known in (FACETS_SEED, FACETS):
+        if known.exists():
+            fresh.FACETS.update(json.loads(known.read_text()))
     for board, live, new in fresh.poll(queue, set(records), time.time() + minutes * 60):
         polled[board] = NOW
         for j in new:
