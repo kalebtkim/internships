@@ -95,6 +95,15 @@ clock += 3600_000;
 await box.found([job("6", "Firmware Intern")]);
 assert.equal(alarm, null);
 
+// the privacy page is open to anyone; the list is not
+{
+  const { default: worker } = await import("../worker.js"), site = { ...env, SITE_PASSWORD: "x" };
+  const get = (path) => worker.fetch(new Request(`https://intern.kalebkim.dev${path}`), site, {});
+  const r = await get("/privacy");
+  assert.equal(r.status, 200); assert.match(await r.text(), /never uploaded/);
+  assert.equal((await get("/")).status, 401); assert.equal((await get("/api/me")).status, 401);
+}
+
 // signing out and deleting
 await call("/auth/signout", { method: "POST", cookie: bob, body: {} });
 assert.equal((await (await call("/api/me", { cookie: bob })).json()).user, null);

@@ -530,7 +530,7 @@ ${u ? `<p>Get an email when a role opens, at one company or anywhere. About 1,40
 ${me.mail ? "" : `<p class="hint">Email sending isn't switched on for this site yet. Your alerts are kept for when it is.</p>`}
 <p class="dlg-f"><button type="button" class="link" data-do="out">Disconnect</button><button type="button" class="link" data-do="forget">Delete my alerts</button></p>`
     : `<p>Connect your Gmail and get an email when ${co ? `<b>${esc(co)}</b> posts an internship` : "a role you want opens, at one company or anywhere"}. The email has the link, place, pay, deadline and who can apply.</p>
-${me.on ? `<div class="acts"><a class="btn go" href="/auth/google">Connect Gmail</a></div><p class="hint">The site sees your name and address. It can't read your mail.</p>` : `<p class="hint">Alerts aren't switched on for this site yet.</p>`}
+${me.on ? `<div class="acts"><a class="btn go" href="/auth/google">Connect Gmail</a></div><p class="hint">The site sees your name and address. It can't read your mail. <a href="/privacy">Privacy</a></p>` : `<p class="hint">Alerts aren't switched on for this site yet.</p>`}
 <p class="check no" role="status">${esc(message)}</p>`}`;
   if (!u && co) sessionStorage.setItem(WANTED, co);
   drawAlertList();

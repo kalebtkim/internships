@@ -10,7 +10,7 @@
 //   /auth/*, /api/me   optional Google sign-in and email alerts, in accounts.js
 
 import { DurableObject } from "cloudflare:workers";
-import { accounts, unsubscribe } from "./accounts.js";
+import { accounts, privacy, unsubscribe } from "./accounts.js";
 export { Accounts } from "./accounts.js";
 
 const DATA = "https://github.com/kalebtkim/internships/releases/download/data/";
@@ -102,6 +102,7 @@ export default {
     const token = await sign(env.SITE_PASSWORD, "session");
     const url = new URL(request.url);
     if (url.pathname === "/login") return login(request, env, url, token);
+    if (url.pathname === "/privacy") return privacy();
     if (url.pathname === "/unsubscribe") return unsubscribe(request, env, url);
     if (!same(readCookie(request), token)) return url.pathname.startsWith("/api/") || url.pathname.startsWith("/data/") ? json({ error: "signed out" }, 401) : loginPage("", 401);
     const account = await accounts(request, env, url);

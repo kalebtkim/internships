@@ -29,15 +29,24 @@ const hash = async (s) => [...new Uint8Array(await crypto.subtle.digest("SHA-256
 
 // ------------------------------------------------------------ routes
 
-// Works without the site password: the link is opened from an inbox, on any device.
+// These two work without the site password: one is opened from an inbox, the other by Google and by anyone deciding whether to connect.
+const page = (title, body) => new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>${title}</title>
+<style>:root{color-scheme:dark}body{margin:0;min-height:100svh;display:grid;place-items:center;background:#16161a;color:#e7e4dd;font:300 15px/1.6 "Segoe UI",system-ui,sans-serif}main{width:min(340px,86vw)}main:has(h2){width:min(620px,88vw);padding:48px 0}h1{font-size:28px;font-weight:200}h2{margin:28px 0 4px;font-size:16px;font-weight:400}p{margin:0 0 10px}a{color:inherit}button{font:inherit;width:100%;min-height:46px;border:0;background:#e7e4dd;color:#16161a;cursor:pointer}</style><main>${body}</main></html>`, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
+
+export const privacy = () => page("Privacy - Internships", `<h1>Privacy</h1>
+<p>This site lists internships. Connecting a Google account is optional and is only used for email alerts.</p>
+<h2>What is kept</h2><p>Your Google account's ID, name and email address, the alerts you add, and the postings found for you in the last 14 days. A cookie keeps you signed in for 90 days. The site cannot read your mail or anything else in your Google account.</p>
+<h2>What it is used for</h2><p>Sending you the alerts you asked for, and nothing else. It is not sold, used for ads, or shared, except with the two services that run this: Cloudflare stores it, and Resend delivers the emails.</p>
+<h2>Your resume</h2><p>The resume check reads your PDF inside your browser. It is never uploaded.</p>
+<h2>Deleting it</h2><p>Open Alerts and choose Delete my alerts. Your account, alerts and queued emails are removed right away. Every email also has a link that stops them.</p>
+<h2>Questions</h2><p>Contact Kaleb Kim through <a href="https://kalebkim.dev">kalebkim.dev</a>.</p>`);
+
 export async function unsubscribe(request, env, url) {
   const key = url.searchParams.get("t") || "";
-  const page = (body) => new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Email alerts</title>
-<style>:root{color-scheme:dark}body{margin:0;min-height:100svh;display:grid;place-items:center;background:#16161a;color:#e7e4dd;font:300 15px/1.6 "Segoe UI",system-ui,sans-serif}main{width:min(340px,86vw)}h1{font-size:28px;font-weight:200}button{font:inherit;width:100%;min-height:46px;border:0;background:#e7e4dd;color:#16161a;cursor:pointer}</style><main>${body}</main></html>`, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
   // Mail scanners open links, so only the button (or the mail app's own unsubscribe) turns anything off.
-  if (request.method !== "POST") return page(`<h1>Stop email alerts?</h1><form method="post"><button>Stop the emails</button></form>`);
+  if (request.method !== "POST") return page("Email alerts", `<h1>Stop email alerts?</h1><form method="post"><button>Stop the emails</button></form>`);
   await env.ACCOUNTS.getByName("main").unsubscribe(key);
-  return page("<h1>Email alerts are off</h1><p>You can turn them back on from the site.</p>");
+  return page("Email alerts", "<h1>Email alerts are off</h1><p>You can turn them back on from the site.</p>");
 }
 
 // Everything here is behind the site password. Returns null for paths that are not its own.
