@@ -7,8 +7,9 @@ import { DatabaseSync } from "node:sqlite";
 registerHooks({
   resolve: (s, c, next) => s === "cloudflare:workers" ? { url: "data:text/javascript,export class DurableObject { constructor(ctx, env) { this.ctx = ctx; this.env = env; } }", shortCircuit: true } : next(s, c),
 });
-const { accounts, unsubscribe, Accounts, facts, maybeUS, wants } = await import("../accounts.js");
+const { accounts, unsubscribe, Accounts, facts, wants } = await import("../accounts.js");
 const { rolesOf } = await import("../site/roles.js");
+const { countryOf } = await import("../site/places.js");
 
 let clock = Date.parse("2026-12-22T12:00:00Z");
 Date.now = () => clock;
@@ -108,8 +109,13 @@ for (const t of ["users", "sessions", "lists", "queue"]) assert.equal(db.prepare
 // without the secrets there are no accounts
 assert.deepEqual(await (await accounts(new Request("https://x/api/me"), {}, new URL("https://x/api/me"))).json(), { on: false, user: null });
 
-for (const p of ["Austin, TX", "Paris, TX", "Dublin, OH", "Vancouver, WA", "Santa Fe, New Mexico", "Jersey City, New Jersey", "Panama City, FL", "Atlanta, Georgia", "2 Locations", "Remote", "", "Ontario, CA", "London, United Kingdom; New York, United States"]) assert.ok(maybeUS(p), p);
-for (const p of ["Paris", "Toronto, ON", "Bengaluru, India", "Vancouver, BC", "Mexico City, Mexico", "Remote - Canada", "London"]) assert.ok(!maybeUS(p), p);
+for (const p of ["Austin, TX", "Paris, TX", "Dublin, OH", "Vancouver, WA", "Santa Fe, New Mexico", "Jersey City, New Jersey", "Panama City, FL", "Atlanta, Georgia", "2 Locations", "Remote", "", "Ontario, CA", "London, United Kingdom; New York, United States"]) assert.equal(countryOf({ loc: p }), "US", p);
+const abroad = { "Paris": "FR", "Toronto, ON": "CA", "Toronto, ON, CA": "CA", "Bengaluru, India": "IN", "Vancouver, BC": "CA", "Mexico City, Mexico": "MX", "Remote - Canada": "CA", "London": "GB", "North Sydney, Australia": "AU", "Seoul, Republic of Korea": "KR", "Amsterdam, Netherlands": "NL" };
+for (const [loc, cc] of Object.entries(abroad)) assert.equal(countryOf({ loc }), cc, loc);
+assert.equal(countryOf({ t: "Technical Sales Intern - Summer Internship - France", loc: "7 Locations" }), "FR");
+assert.equal(countryOf({ t: "Jordan Brand Intern", loc: "Beaverton, Oregon" }), "US");
+assert.equal(countryOf({ t: "Sales Intern - Germany", loc: "4 Locations" }), "DE");
+assert.equal(countryOf({ t: "Stage Analyste Data H/F", loc: "Bois-Colombes" }), "FR");
 assert.equal(wants({ us: true, roles: ["hardware"], words: [] }, { t: "Electrical Intern", co: "X", loc: "2 Locations", url: "https://a.wd3.myworkdayjobs.com/x/job/France-ECHIROLLES/Y_1" }), "");
 const roles = { "Full-Stack Engineer Intern": ["software", "fullstack"], "Backend Developer Intern": ["software", "backend"], "FPGA Design Intern": ["hardware", "chip"], "Embedded Systems Co-op": ["embedded"], "Maintenance Intern": [], "Retail Intern": [] };
 for (const [t, want] of Object.entries(roles)) assert.deepEqual(rolesOf(t), want, t);

@@ -5,6 +5,7 @@
 //   RESEND_KEY                 sends the email. Without it nothing is queued.
 
 import { DurableObject } from "cloudflare:workers";
+import { countryOf } from "./site/places.js";
 import { ROLES, rolesOf } from "./site/roles.js";
 
 const SITE = "https://intern.kalebkim.dev";
@@ -91,24 +92,9 @@ async function whoIs(code, redirect, env) {
 
 // ------------------------------------------------------------ what matches
 
-const STATES = "A[KLRZ]|C[AOT]|D[CE]|FL|GA|HI|I[ADLN]|K[SY]|LA|M[ADEINOST]|N[CDEHJMVY]|O[HKR]|PA|RI|S[CD]|T[NX]|UT|V[AT]|W[AIVY]";
-let abroad;
-// Only rules out places that name another country or one of its big cities. Anything unclear is kept: an extra email beats a missed job.
-export function maybeUS(place) {
-  if (/\bUnited States\b|\bU\.?S\.?A?\b/.test(place)) return true;
-  if (!abroad) {
-    const names = new Intl.DisplayNames("en", { type: "region" }), all = [];
-    for (let a = 65; a < 91; a++) for (let b = 65; b < 91; b++) { const c = String.fromCharCode(a, b), n = names.of(c); if (n && n !== c && !["US", "GE", "JE", "PR", "GU", "VI", "AS", "MP", "UM", "ZZ"].includes(c)) all.push(n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")); }
-    all.push("UK", "England", "Scotland", "Wales", "Korea", "Turkey", "Czech Republic", "Hong Kong", "London", "Toronto", "Vancouver", "Montr[eé]al", "Ottawa", "Waterloo", "Bangalore", "Bengaluru", "Hyderabad", "Mumbai", "Pune", "Chennai", "Paris", "Berlin", "Munich", "M[uü]nchen", "Hamburg", "Amsterdam", "Dublin", "Madrid", "Barcelona", "Milan", "Warsaw", "Krak[oó]w", "Bucharest", "Tel Aviv", "Tokyo", "Seoul", "Shanghai", "Beijing", "Shenzhen", "Taipei", "Sydney", "Melbourne", "S[aã]o Paulo", "Mexico City");
-    abroad = new RegExp(`(?<!New )(?<![\\p{L}])(?:${all.join("|")})(?![\\p{L}])(?!(?: City)?,?\\s*(?:${STATES})\\b)`, "u");
-  }
-  return !abroad.test(place);
-}
-const country = (job) => { let path = ""; try { path = decodeURIComponent(job.url.match(/\/job\/([^/]+)\//)?.[1] || "").replace(/-+/g, " "); } catch { /* odd address: the place text alone decides */ } return `${job.loc} | ${path}`; };
-
 // Why this person wants this job, or "" if they do not.
 export function wants(user, job) {
-  if (user.us && !maybeUS(country(job))) return "";
+  if (user.us && countryOf(job) !== "US") return "";
   const role = rolesOf(job.t).find((r) => user.roles.includes(r));
   if (role) return ROLES[role][0];
   const text = ` ${job.t} ${job.co} `.toLowerCase().replace(/[^\p{L}\p{N}+#]+/gu, " ");

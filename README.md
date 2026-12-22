@@ -35,6 +35,8 @@ worker.js               password gate, /data proxy, /api/live, /api/check, the w
 accounts.js             Google sign-in, favorites, email alerts
 wrangler.jsonc          route, Durable Object, cron, rate limits
 site/                   the static site (search, filters, rows)
+site/roles.js           role types, shared by the Role filter and the email alerts
+site/places.js          which country a new find is in, shared the same way
 pipeline/bulk.py        daily read of the open dataset
 pipeline/fresh.py       readers for Greenhouse, Lever, Ashby and Workday job boards
 pipeline/build.py       extraction, dedupe, verification, the columnar data files

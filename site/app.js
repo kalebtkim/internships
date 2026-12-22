@@ -3,6 +3,7 @@
 // The listings arrive as columns (one array per fact), are filtered here in the browser, and
 // drawn fifty rows at a time. /api/live is asked every 10 seconds for postings found since.
 
+import { countryOf } from "./places.js";
 import { ROLES, rolesOf } from "./roles.js";
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -594,8 +595,8 @@ function fromLive(j) {
   const at = rules.findIndex((re) => re.test(bare)), loc = j.loc || "";
   const st = meta.stateCodes.map((c, i) => [c, i]).filter(([c]) => new RegExp(`(?:^|[\\s,;|/(-])${c}(?=$|[\\s,;|/).-])`).test(loc) || loc.includes(meta.states[c])).map(([, i]) => i);
   const season = j.t.match(/\b(?<s>summer|fall|spring|winter)\b.{0,12}?\b(?<y>20\d\d)\b/i)?.groups || j.t.match(/\b(?<y>20\d\d)\b.{0,12}?\b(?<s>summer|fall|spring|winter)\b/i)?.groups;
-  const cc = st.length || /\bUnited States\b|\bUSA?\b/.test(loc) || !loc ? "US" : "";
-  return finish({ id: idOf(j.k), t: j.t, co: j.co, site: meta.sites?.[meta.vocab.co.indexOf(j.co)] || "", loc, st, cc: cc || "US", wp: /remote/i.test(loc) ? 3 : /hybrid/i.test(loc) ? 2 : 0, hr: 0, post: j.post, seen: Math.floor(j.at / 1000), ok: Math.floor(j.at / 1000), dl: 0, lv: 0, ug: 0, cat: at < 0 ? meta.cats.length - 1 : at,
+  const cc = countryOf(j);
+  return finish({ id: idOf(j.k), t: j.t, co: j.co, site: meta.sites?.[meta.vocab.co.indexOf(j.co)] || "", loc, st: cc === "US" ? st : [], cc, wp: /remote/i.test(loc) ? 3 : /hybrid/i.test(loc) ? 2 : 0, hr: 0, post: j.post, seen: Math.floor(j.at / 1000), ok: Math.floor(j.at / 1000), dl: 0, lv: 0, ug: 0, cat: at < 0 ? meta.cats.length - 1 : at,
     term: season ? [`${season.s[0].toUpperCase()}${season.s.slice(1).toLowerCase()} ${season.y}`] : [], wk: 0, gpa: 0, fl: 0, sk: [], mj: [], src: "live", url: j.url, n: 1, fresh: true });
 }
 
