@@ -1,4 +1,4 @@
-// Sign-in, favorites and alerts, run against real SQLite with Google and the mail service faked.
+// Sign-in and alerts, run against real SQLite with Google and the mail service faked.
 // node tests/test_accounts.mjs
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
@@ -54,16 +54,11 @@ assert.equal((await (await call("/api/me", { cookie: "in_user=made-up" })).json(
 assert.equal((await call("/api/me", { method: "PUT", body: {}, cookie: "in_user=made-up" })).status, 403);
 assert.equal((await call("/api/me", { method: "PUT", body: {}, cookie: ann, type: "text/plain" })).status, 400);
 
-// favorites belong to one account
-await call("/api/mark", { method: "POST", cookie: ann, body: { add: { saved: { j1: { on: 5, r: { t: "A" } }, j2: { on: 6, r: { t: "B" } } } } } });
-await call("/api/mark", { method: "POST", cookie: ann, body: { drop: { saved: ["j2"] } } });
-assert.deepEqual((await (await call("/api/me", { cookie: ann })).json()).user.lists.saved, { j1: { on: 5, r: { t: "A" } } });
-assert.deepEqual((await (await call("/api/me", { cookie: bob })).json()).user.lists.saved, {});
-
 // alerts: only the chosen roles, only people who turned them on, never twice
 const choose = (cookie, body) => call("/api/me", { method: "PUT", cookie, body });
-await choose(ann, { roles: ["embedded", "nonsense", "constructor"], words: ["NVIDIA"], us: true, alerts: true });
-await choose(bob, { roles: ["embedded"], words: [], us: true, alerts: false });
+const kept = await choose(ann, { alerts: [{ role: "embedded" }, { role: "embedded", co: "" }, { role: "nonsense" }, { role: "constructor" }, { role: "", co: " . " }, { role: "", co: "Nvidia" }, { role: "marketing", co: "Boeing" }], us: true, live: true });
+assert.deepEqual((await kept.json()).user.alerts, [{ role: "embedded", co: "" }, { role: "", co: "Nvidia" }, { role: "marketing", co: "Boeing" }]);
+await choose(bob, { alerts: [{ role: "embedded" }], us: true, live: false });
 const job = (k, t, o = {}) => ({ k, t, co: "Acme <b>", loc: "Austin, TX", url: `https://boards.greenhouse.io/acme/jobs/${k.replace(/\D/g, "") || 1}`, post: clock / 1000, ...o });
 await box.found([job("1", "Embedded Software Intern"), job("2", "Marketing Intern"), job("3", "Firmware Intern", { loc: "Paris, France" }), job("4", "Embedded Software Intern", { loc: "Boston, MA" })]);
 await fire();
@@ -80,7 +75,7 @@ await fire();
 assert.equal(mail.length, 1);
 
 // the next find waits its turn, a refused email is retried, then sent once
-await box.found([job("5", "Systems Intern", { co: "Nvidia" })]);
+await box.found([job("5", "Systems Intern", { co: "NVIDIA Corporation" })]);
 await fire();
 assert.equal(mail.length, 1);
 assert.ok(alarm > clock);
@@ -88,14 +83,14 @@ clock = alarm; mailStatus = 429; await fire();
 assert.ok(alarm > clock);
 clock = alarm; mailStatus = 200; await fire();
 assert.equal(mail.length, 2);
-assert.match(mail[1].text, /Matched: nvidia/);
+assert.match(mail[1].text, /Matched: Any role at Nvidia/);
 
 // opening the unsubscribe link changes nothing; pressing the button does, for that person alone
 const link = new URL(mail[1].headers["List-Unsubscribe"].slice(1, -1));
 await unsubscribe(new Request(link), env, link);
-assert.equal((await (await call("/api/me", { cookie: ann })).json()).user.alerts, true);
+assert.equal((await (await call("/api/me", { cookie: ann })).json()).user.live, true);
 await unsubscribe(new Request(link, { method: "POST" }), env, link);
-assert.equal((await (await call("/api/me", { cookie: ann })).json()).user.alerts, false);
+assert.equal((await (await call("/api/me", { cookie: ann })).json()).user.live, false);
 clock += 3600_000;
 await box.found([job("6", "Firmware Intern")]);
 assert.equal(alarm, null);
@@ -104,7 +99,20 @@ assert.equal(alarm, null);
 await call("/auth/signout", { method: "POST", cookie: bob, body: {} });
 assert.equal((await (await call("/api/me", { cookie: bob })).json()).user, null);
 await call("/api/me", { method: "DELETE", cookie: ann, body: {} });
-for (const t of ["users", "sessions", "lists", "queue"]) assert.equal(db.prepare(`SELECT count(*) AS n FROM ${t} WHERE sub = 'ann'`).get().n, 0);
+for (const t of ["people", "sessions", "queue"]) assert.equal(db.prepare(`SELECT count(*) AS n FROM ${t} WHERE sub = 'ann'`).get().n, 0);
+
+// the build's finds at companies nobody watches: news once, and never what was there on the first look
+{
+  const { Watcher } = await import("../worker.js"), kept = new Map(), real = globalThis.fetch;
+  const w = new Watcher({ storage: { sql: storage.sql, get: async (k) => kept.get(k), put: async (k, v) => { kept.set(k, v); } } }, env);
+  let built = [{ k: "a", seen: clock / 1000 - 60 }];
+  globalThis.fetch = async () => Response.json(built);
+  await w.readBuilt(); assert.deepEqual(w.news, []);
+  built = [...built, { k: "b", seen: clock / 1000 + 600 }];
+  await w.readBuilt(); await w.readBuilt(); assert.deepEqual(w.news.map((j) => j.k), ["b"]);
+  built = []; await w.readBuilt(); assert.equal(w.news.length, 1);
+  globalThis.fetch = real;
+}
 
 // without the secrets there are no accounts
 assert.deepEqual(await (await accounts(new Request("https://x/api/me"), {}, new URL("https://x/api/me"))).json(), { on: false, user: null });
@@ -116,7 +124,14 @@ assert.equal(countryOf({ t: "Technical Sales Intern - Summer Internship - France
 assert.equal(countryOf({ t: "Jordan Brand Intern", loc: "Beaverton, Oregon" }), "US");
 assert.equal(countryOf({ t: "Sales Intern - Germany", loc: "4 Locations" }), "DE");
 assert.equal(countryOf({ t: "Stage Analyste Data H/F", loc: "Bois-Colombes" }), "FR");
-assert.equal(wants({ us: true, roles: ["hardware"], words: [] }, { t: "Electrical Intern", co: "X", loc: "2 Locations", url: "https://a.wd3.myworkdayjobs.com/x/job/France-ECHIROLLES/Y_1" }), "");
+assert.equal(wants({ us: true, alerts: [{ role: "hardware", co: "" }] }, { t: "Electrical Intern", co: "X", loc: "2 Locations", url: "https://a.wd3.myworkdayjobs.com/x/job/France-ECHIROLLES/Y_1" }), "");
+const at = (role, co, t, by, more = {}) => !!wants({ us: true, alerts: [{ role, co }] }, { t, co: by, loc: "Austin, TX", ...more });
+assert.ok(at("hardware", "nvidia", "Hardware Intern", "NVIDIA Corporation"));
+assert.ok(!at("hardware", "nvidia", "Marketing Intern", "NVIDIA"));      // the company but not the role
+assert.ok(!at("hardware", "nvidia", "Hardware Intern", "AMD"));          // the role but not the company
+assert.ok(!at("", "Meta", "Software Intern", "Metabase"));
+assert.ok(at("", "Boeing", "Finance Intern", "The Boeing Company"));
+assert.ok(!at("", "Siemens", "Intern", "Siemens", { cc: "DE" }));         // the build knows the country, whatever the place says
 const roles = { "Full-Stack Engineer Intern": ["software", "fullstack"], "Backend Developer Intern": ["software", "backend"], "FPGA Design Intern": ["hardware", "chip"], "Embedded Systems Co-op": ["embedded"], "Maintenance Intern": [], "Retail Intern": [] };
 for (const [t, want] of Object.entries(roles)) assert.deepEqual(rolesOf(t), want, t);
 assert.deepEqual(facts("We build things. Come join."), []);

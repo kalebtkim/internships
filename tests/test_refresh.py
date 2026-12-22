@@ -107,4 +107,14 @@ for facet, n in ((["workerSubType", "new", 1], 1), (["workerSubType", "old", 1],
     fresh.FACETS[WD] = facet
     assert fresh.workday(WD.split(":", 1)[1], {key}) == ({key}, []) and len(calls) == n, (facet, len(calls))
     assert fresh.FACETS[WD][1] == "new"
+# what the email alerts hear about: new, not old, and not from a company the watcher already asks
+def fresh_row(k, co, seen=0, post=0, cc="US"):
+    return {"k": k, "t": "Intern", "co": co, "loc": "", "cc": cc, "url": "u", "seen": build.NOW - seen, "post": post and build.NOW - post}
+
+
+DAY = 86400
+got = build.news([fresh_row("new", "Apple"), fresh_row("dated", "Apple", 60, DAY, ""), fresh_row("known", "Apple", 2 * DAY), fresh_row("stale", "Apple", 60, 9 * DAY), fresh_row("watched", "Nvidia Corp")], ["NVIDIA"])
+assert [j["k"] for j in got] == ["new", "dated"] and got[0]["post"] == build.NOW and got[1]["cc"] == "US", got
+crowd = build.news([fresh_row(f"x{i}", "Apple", 60, cc="DE") for i in range(4000)] + [fresh_row("us", "Apple", 60), fresh_row("newest", "Apple", 0, cc="DE")], [])
+assert len(crowd) == 4000 and [j["k"] for j in crowd[:2]] == ["newest", "us"]
 print("all pass")

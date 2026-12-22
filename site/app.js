@@ -3,6 +3,7 @@
 // The listings arrive as columns (one array per fact), are filtered here in the browser, and
 // drawn fifty rows at a time. /api/live is asked every 10 seconds for postings found since.
 
+import { alertText, fits, sameCompany } from "./alerts.js";
 import { countryOf } from "./places.js";
 import { ROLES, rolesOf } from "./roles.js";
 
@@ -16,18 +17,14 @@ const num = (n) => n.toLocaleString("en-US");
 
 const FRESH = { q: "", posted: 0, role: [], lv: [], lvOnly: false, cat: [], pay: 0, paid: false, dl: "", term: [], st: [], wp: [], cc: "US", sk: [], mj: [], el: [], gpa: 0, ty: [], co: [], sort: "new" };
 let f = structuredClone(FRESH);
-let view = "all";
-let meta, rows = [], hits = [], shown = 0, openId = null;
+let meta, rows = [], all = [], shown = 0, openId = null;
 const loaded = new Set();
 const opened = new Map();       // details already fetched
 let live = { jobs: [], closed: new Set(), asked: 0, boards: 0 };
 let waiting = [];            // live postings held back until asked for, so the list does not jump
 
-const store = {
-  read(k) { try { return JSON.parse(localStorage.getItem(k)) || {}; } catch { return {}; } },
-  write(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private window: kept for this visit only */ } },
-};
-const mine = { saved: store.read("saved"), applied: store.read("applied"), hidden: store.read("hidden") };
+let hidden = {};
+try { hidden = JSON.parse(localStorage.getItem("hidden")) || {}; } catch { /* nothing hidden yet */ }
 const lastVisit = Number(localStorage.getItem("visit")) || 0;
 localStorage.setItem("visit", Math.floor(now()));
 
@@ -201,22 +198,22 @@ let counts = {};
 function run() {
   const terms = parseQuery(f.q), T = Object.entries(tests());
   counts = Object.fromEntries(Object.keys(FACETS).map((k) => [k, new Map()]));
-  hits = [];
+  all = [];
   const add = (k, r) => { for (const v of FACETS[k](r)) counts[k].set(v, (counts[k].get(v) || 0) + 1); };
   for (const r of rows) {
-    if (mine.hidden[r.id] || live.closed.has(r.id)) continue;
+    if (hidden[r.id] || live.closed.has(r.id)) continue;
     r.s = terms.length ? score(r, terms) : 1;
     if (!r.s) continue;
     let failed = null, bad = 0;
     for (const [k, test] of T) if (!test(r)) { failed = k; if (++bad > 1) break; }
     if (bad > 1) continue;
     if (bad) { if (FACETS[failed]) add(failed, r); continue; }
-    hits.push(r);
+    all.push(r);
     for (const k in FACETS) add(k, r);
   }
   const by = { new: (a, b) => b.at - a.at, match: (a, b) => b.s - a.s || b.at - a.at, pay: (a, b) => (b.hr ? b.hr[1] : -1) - (a.hr ? a.hr[1] : -1) || b.at - a.at, company: (a, b) => a.co.localeCompare(b.co) || b.at - a.at,
     deadline: (a, b) => (a.dl && dayMs(a.dl) > now() ? dayMs(a.dl) : Infinity) - (b.dl && dayMs(b.dl) > now() ? dayMs(b.dl) : Infinity) || b.at - a.at };
-  hits.sort(by[f.sort]);
+  all.sort(by[f.sort]);
 }
 
 // ---------------------------------------------------------------- the filter rail
@@ -346,7 +343,6 @@ function toHash() {
     if (JSON.stringify(v) === JSON.stringify(FRESH[k])) continue;
     if (Array.isArray(v)) v.forEach((x) => p.append(k, NAMES[k] ? NAMES[k]()[x] : x)); else p.set(k, v === true ? 1 : v);
   }
-  if (view !== "all") p.set("view", view);
   const h = p.toString();
   history.replaceState(null, "", h ? `#${h}` : location.pathname);
 }
@@ -364,7 +360,6 @@ function fromHash() {
   if (!DL[f.dl]) f.dl = "";
   if (!["new", "match", "deadline", "pay", "company"].includes(f.sort)) f.sort = "new";
   if (!POSTED.some((x) => x[0] === f.posted)) f.posted = 0;
-  view = ["saved", "applied"].includes(p.get("view")) ? p.get("view") : "all";
 }
 
 // ---------------------------------------------------------------- rows
@@ -418,15 +413,14 @@ function rowHTML(r, terms) {
     r.gpa ? tagOf("gpa", C.hw, `${r.gpa.toFixed(1)} GPA`) : "",
     ...f.sk.filter((i) => r.sk.includes(i)).map((i) => tagOf("sk", C.low, meta.skills[i])),
   ].filter(Boolean).join("");
-  const note = shut ? `<span class="note bad">Closed</span>` : mine.applied[r.id] ? `<span class="note ok">Applied</span>` : r.fresh ? `<span class="note">Just found</span>` : lastVisit && r.seen > lastVisit ? `<span class="note">New to you</span>` : "";
+  const note = shut ? `<span class="note bad">Closed</span>` : r.fresh ? `<span class="note">Just found</span>` : lastVisit && r.seen > lastVisit ? `<span class="note">New to you</span>` : "";
   const open = openId === r.id;
-  return `<li class="job${mine.applied[r.id] ? " applied" : ""}${shut ? " shut" : ""}" data-id="${r.id}">
+  return `<li class="job${shut ? " shut" : ""}" data-id="${r.id}">
 <button type="button" class="row" aria-expanded="${open}">${logo(r)}<span class="ttl">${lit(r.t, terms)}${note}</span><span class="when${now() - r.at < DAY ? " new" : ""}">${postedText(r)}</span>
 <span class="sub"><b>${lit(r.co, terms)}</b>${r.loc ? `<span class="place">${lit(placeText(r.loc), terms)}</span>` : ""}${r.n > 1 ? ` and ${num(r.n - 1)} more` : ""}</span><span class="end${days >= 0 && days < 7 ? " soon" : ""}">${c}</span>
-${facts ? `<span class="facts">${facts}</span>` : ""}</button><button type="button" class="mark-it" data-act="saved" aria-pressed="${!!mine.saved[r.id]}" aria-label="Save ${esc(r.t)}" title="${mine.saved[r.id] ? "Saved" : "Save"}"><svg viewBox="0 0 16 20" width="14" height="18" aria-hidden="true"><path d="M1.5 1.5h13v16.6L8 13.4l-6.5 4.7z"/></svg></button>${open ? `<div class="fold"><div class="body"></div></div>` : ""}</li>`;
+${facts ? `<span class="facts">${facts}</span>` : ""}</button>${open ? `<div class="fold"><div class="body"></div></div>` : ""}</li>`;
 }
 
-let all = [];
 function draw(reset = true) {
   const terms = parseQuery(f.q);
   if (reset) { shown = 0; $("#list").innerHTML = ""; }
@@ -439,34 +433,22 @@ const byId = (id) => all.find((r) => r.id === id) || rows.find((r) => r.id === i
 
 function show() {
   run();
-  all = view === "all" ? hits : listOf(view);
   drawFilters();
   draw();
-  const chips = view === "all" ? chipList() : [];
+  const chips = chipList();
   $("#chips").innerHTML = chips.map(([n, d]) => `<button type="button" class="chip" data-drop="${d.k}" data-v="${esc(d.v ?? "")}" style="--c:${COLOR[d.k] ? color(d.k, d.v ?? f[d.k]) : C.plain}" aria-label="Remove ${esc(n)}"><i class="mark"></i>${esc(n)}</button>`).join("");
-  $("#clear").hidden = !(chips.length || f.q) || view !== "all";
+  $("#clear").hidden = !(chips.length || f.q);
   const places = all.reduce((n, r) => n + (r.n || 1), 0);
-  $("#count").textContent = view !== "all" ? (all.length ? `${num(all.length)} ${view}` : "") : `${num(all.length)} internship${all.length === 1 ? "" : "s"}${places > all.length ? ` in ${num(places)} places` : ""}`;
-  const empty = view === "saved" ? "Nothing saved yet. Open a posting and choose Save." : view === "applied" ? "Nothing here yet. Open a posting and choose Mark as applied." : "No internships match all of that.";
-  $("#more").innerHTML = all.length ? "" : `<div class="empty">${empty}${view === "all" ? `<br><button type="button" class="btn" data-clear>Clear all filters</button>` : ""}</div>`;
-  $("#n-saved").textContent = Object.keys(mine.saved).length || "";
-  $("#n-applied").textContent = Object.keys(mine.applied).length || "";
-  document.querySelectorAll(".nav [data-view]").forEach((b) => b.setAttribute("aria-current", b.dataset.view === view));
+  $("#count").textContent = `${num(all.length)} internship${all.length === 1 ? "" : "s"}${places > all.length ? ` in ${num(places)} places` : ""}`;
+  $("#more").innerHTML = all.length ? "" : `<div class="empty">No internships match all of that.<br><button type="button" class="btn" data-clear>Clear all filters</button></div>`;
+  drawAlertList();
   toHash();
 }
-function listOf(k) {
-  // A saved posting that has since closed is still worth seeing, so the copy made when it was saved stands in.
-  return Object.entries(mine[k]).sort((a, b) => b[1].on - a[1].on).map(([id, s]) => rows.find((r) => r.id === id) || { ...s.r, shut: true });
-}
-
 // ---------------------------------------------------------------- one posting, unfolded
 
-const keep = ({ hay, s, fresh, file, from, to, role, ...r }) => r;
-function toggle(kind, r) {
-  const had = mine[kind][r.id];
-  if (had) delete mine[kind][r.id]; else mine[kind][r.id] = { on: Date.now(), r: keep(r) };
-  store.write(kind, mine[kind]);
-  if (me.user) send("POST", "/api/mark", had ? { drop: { [kind]: [r.id] } } : { add: { [kind]: { [r.id]: mine[kind][r.id] } } }).catch(() => localStorage.removeItem("synced"));  // merged on the next visit
+function hide(r) {
+  hidden[r.id] = 1;
+  try { localStorage.setItem("hidden", JSON.stringify(hidden)); } catch { /* private window: hidden for this visit only */ }
 }
 
 async function fill(li, r) {
@@ -479,8 +461,7 @@ async function fill(li, r) {
     const extras = [has(r, "part_time") && "Part-time", has(r, "full_time") && "Full-time hours", r.wk && `About ${r.wk} weeks`, has(r, "housing") && "Housing or relocation help", has(r, "return_offer") && "Mentions a full-time offer after", has(r, "community_college") && "Open to community college", has(r, "rolling") && "Reviewed on a rolling basis"].filter(Boolean).join("<br>");
     box.innerHTML = `${d?.snip ? `<p class="snip">${esc(d.snip)}</p>` : !r.file && !r.shut ? `<p class="snip">Found minutes ago. Pay, class year and deadline appear here once the posting has been read, usually within 20 minutes.</p>` : ""}
 <div class="acts"><a class="btn go" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">Open the posting</a>
-<button type="button" class="btn" data-act="saved" aria-pressed="${!!mine.saved[r.id]}">${mine.saved[r.id] ? "Saved" : "Save"}</button>
-<button type="button" class="btn" data-act="applied" aria-pressed="${!!mine.applied[r.id]}">${mine.applied[r.id] ? "Applied" : "Mark as applied"}</button>
+<button type="button" class="btn" data-act="alert">Email me about ${esc(r.co)}</button>
 <button type="button" class="btn" data-act="hidden">Hide</button><span class="check" role="status"></span></div>
 <dl class="spec">
 ${spec("Who can apply", `${esc(levelText(r)) || "The posting doesn't say"}${d?.why ? `<span class="quote">From the posting: ${esc(d.why)}</span>` : ""}`, !!d?.why)}
@@ -519,70 +500,100 @@ async function checkOpen(li, r) {
   else say("", r.ok ? `Last confirmed open ${ago(r.ok)}` : "");
 }
 
-// ---------------------------------------------------------------- account and email alerts
+// ---------------------------------------------------------------- email alerts
 
 let me = { on: false, mail: false, user: null };
 const send = (method, url, body = {}) => getJSON(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+const dialog = $("#alerts");
+const WANTED = "alert-company";   // the company someone was asking about when they had to sign in first
 
 async function account() {
-  const back = location.hash.match(/^#signin=(\w+)$/)?.[1];
-  if (back) history.replaceState(null, "", location.pathname);
-  try { me = await getJSON("/api/me"); } catch { return; }  // the list works the same without it
-  $("#b-alerts").hidden = !me.on;
-  if (me.user) {
-    let { lists } = me.user;
-    // The first visit on a browser adds what was saved there before signing in. After that the account decides.
-    if (localStorage.getItem("synced") !== me.user.email) {
-      try { ({ lists } = await send("POST", "/api/mark", { add: mine })); localStorage.setItem("synced", me.user.email); } catch { lists = mine; }
-    }
-    for (const k in mine) { mine[k] = lists[k]; store.write(k, mine[k]); }
-  }
-  if (back && me.on) { drawAlerts(back === "failed" ? "Google sign-in didn't finish. Try again." : ""); $("#alerts").showModal(); }
+  const at = location.hash.match(/^#(?:signin=(\w+)|alerts)$/);
+  if (at) history.replaceState(null, "", location.pathname);
+  try { me = await getJSON("/api/me"); } catch { /* the list works the same without it */ }
+  if (at) openAlerts(sessionStorage.getItem(WANTED) || "", at[1] === "failed" ? "Google sign-in didn't finish. Try again." : "");
 }
 
-function drawAlerts(message = "") {
+function openAlerts(co = "", message = "") {
   const u = me.user;
-  $("#alerts").innerHTML = `<div class="dlg-h"><h2>Email alerts</h2><button type="button" class="link" data-do="close">Close</button></div>
-${u ? `<form id="alert-form">
-<p>Pick the roles you want. When a watched company posts one, you get an email with the link, company, place, pay and who can apply.</p>
-<div class="roles">${Object.entries(ROLES).map(([k, [n, , c]]) => `<label class="opt" style="--c:${C[c]}"><input type="checkbox" name="role" value="${k}"${u.roles.includes(k) ? " checked" : ""}><i class="mark"></i><span class="opt-t">${n}</span></label>`).join("")}</div>
-<label class="words" for="words">Also email me when the title or company has any of these words <input id="words" name="words" autocomplete="off" value="${esc(u.words.join(", "))}" placeholder="Nvidia, compiler, Rust"></label>
-<label class="opt" style="--c:${C.plain}"><input type="checkbox" name="us"${u.us ? " checked" : ""}><span class="opt-t">Skip jobs outside the US</span></label>
-<label class="opt" style="--c:${C.good}"><input type="checkbox" name="alerts"${u.alerts ? " checked" : ""}><span class="opt-t">Email me at ${esc(u.email)}</span></label>
-${me.mail ? "" : `<p class="hint">Email sending isn't switched on for this site yet. Your choices are kept for when it is.</p>`}
-<div class="acts"><button class="btn go">Save</button><button type="button" class="btn" data-do="see">Show these roles now</button><span class="check" role="status">${esc(message)}</span></div>
-</form>
-<p class="dlg-f">Signed in as ${esc(u.email)}. <button type="button" class="link" data-do="out">Sign out</button> <button type="button" class="link" data-do="forget">Delete my account</button></p>`
-    : `<p>Sign in to pick favorite roles, such as embedded, full stack or hardware, and get an email when one is posted. Your saved and applied lists will follow you to other devices.</p>
-<div class="acts"><a class="btn go" href="/auth/google">Continue with Google</a><span class="check no" role="status">${esc(message)}</span></div>`}`;
+  sessionStorage.removeItem(WANTED);
+  dialog.innerHTML = `<div class="dlg-h"><h2>Email alerts</h2><button type="button" class="link" data-do="close">Close</button></div>
+${u ? `<p>Get an email when a role opens, at one company or anywhere. About 1,400 companies are checked every few minutes, and the rest once a day.</p>
+<form class="add">
+<label>Role<select name="role"><option value="">Any role</option>${Object.entries(ROLES).map(([k, [n]]) => `<option value="${k}">${n}</option>`).join("")}</select></label>
+<label>Company<input name="co" list="companies" autocomplete="off" maxlength="80" value="${esc(co)}" placeholder="Any company"></label><datalist id="companies"></datalist>
+<button class="btn go">Add alert</button></form>
+<p class="check" role="status">${esc(message)}</p>
+<ul class="mine" id="mine"></ul>
+<label class="opt" style="--c:${C.good}"><input type="checkbox" name="live"${u.live ? " checked" : ""}><span class="opt-t">Send emails to ${esc(u.email)}</span></label>
+<label class="opt" style="--c:${C.good}"><input type="checkbox" name="us"${u.us ? " checked" : ""}><span class="opt-t">Only jobs in the US</span></label>
+${me.mail ? "" : `<p class="hint">Email sending isn't switched on for this site yet. Your alerts are kept for when it is.</p>`}
+<p class="dlg-f"><button type="button" class="link" data-do="out">Disconnect</button><button type="button" class="link" data-do="forget">Delete my alerts</button></p>`
+    : `<p>Connect your Gmail and get an email when ${co ? `<b>${esc(co)}</b> posts an internship` : "a role you want opens, at one company or anywhere"}. The email has the link, place, pay, deadline and who can apply.</p>
+${me.on ? `<div class="acts"><a class="btn go" href="/auth/google">Connect Gmail</a></div><p class="hint">The site sees your name and address. It can't read your mail.</p>` : `<p class="hint">Alerts aren't switched on for this site yet.</p>`}
+<p class="check no" role="status">${esc(message)}</p>`}`;
+  if (!u && co) sessionStorage.setItem(WANTED, co);
+  drawAlertList();
+  if (!dialog.open) dialog.showModal();
+  $(co ? '[name="role"]' : ".add input, .acts a", dialog)?.focus();
 }
-const picked = () => [...document.querySelectorAll('#alert-form [name="role"]:checked')].map((x) => x.value);
 
-$("#b-alerts").addEventListener("click", () => { drawAlerts(); $("#alerts").showModal(); });
-$("#alerts").addEventListener("change", (e) => {
-  // Picking a first role means wanting its emails; the box stays theirs to untick.
-  if ((e.target.name === "role" || e.target.name === "words") && me.user && !me.user.roles.length && !me.user.words.length) $('#alert-form [name="alerts"]').checked = true;
-});
-$("#alerts").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const form = e.target, say = $(".check", form), words = form.words.value.split(",").map((w) => w.trim()).filter(Boolean), roles = picked();
-  if (form.alerts.checked && !roles.length && !words.length) { say.className = "check no"; say.textContent = "Pick at least one role or word."; return; }
+const openNow = (a) => rows.filter((r) => fits(a, r) && (!me.user.us || r.cc === "US"));
+function drawAlertList() {
+  const list = $("#mine");
+  if (!list) return;
+  list.innerHTML = me.user.alerts.map((a, i) => {
+    const n = openNow(a).length, none = rows.length ? "None open now" : "";
+    return `<li><span>${esc(alertText(a))}</span>${n ? `<button type="button" class="link" data-see="${i}">${num(n)} open now</button>` : `<span class="none">${none}</span>`}<button type="button" class="link" data-cut="${i}" aria-label="Remove ${esc(alertText(a))}">Remove</button></li>`;
+  }).join("") || `<li class="none">No alerts yet. Try Hardware and electrical at Nvidia.</li>`;
+}
+/** Every change is saved as it is made. */
+async function keepAlerts(change, done) {
+  const say = $(".check", dialog), { alerts, us, live } = me.user;
   try {
-    me.user = (await send("PUT", "/api/me", { roles, words, us: form.us.checked, alerts: form.alerts.checked })).user;
-    say.className = "check yes"; say.textContent = me.user.alerts ? "Saved. Emails are on." : "Saved. Emails are off.";
+    me.user = (await send("PUT", "/api/me", { alerts, us, live, ...change })).user;
+    say.className = "check yes"; say.textContent = done;
   } catch { say.className = "check no"; say.textContent = "That didn't save. Try again."; }
+  for (const k of ["live", "us"]) $(`[name="${k}"]`, dialog).checked = me.user[k];
+  drawAlertList();
+}
+
+$("#b-alerts").addEventListener("click", () => openAlerts());
+dialog.addEventListener("input", (e) => {
+  if (e.target.name !== "co" || !meta) return;
+  const text = e.target.value.trim(), jobs = new Map();
+  if (text) for (const c of meta.vocab.co) if (sameCompany(text, c) || c.toLowerCase().startsWith(text.toLowerCase())) jobs.set(c, 0);
+  for (const r of rows) if (jobs.has(r.co)) jobs.set(r.co, jobs.get(r.co) + 1);
+  const best = new Map();   // one spelling of each name, the one with the most postings
+  for (const [c] of [...jobs].sort((a, b) => b[1] - a[1])) if (!best.has(c.toLowerCase())) best.set(c.toLowerCase(), c);
+  $("#companies").innerHTML = [...best.values()].slice(0, 12).map((c) => `<option value="${esc(c)}">`).join("");
 });
-$("#alerts").addEventListener("click", async (e) => {
-  const act = e.target.closest("[data-do]")?.dataset.do;
-  if (act === "close" || e.target === $("#alerts")) $("#alerts").close();
-  if (act === "see") { f = { ...structuredClone(FRESH), role: picked() }; $("#q").value = ""; view = "all"; $("#alerts").close(); change(); }
+dialog.addEventListener("change", (e) => {
+  const { name, checked } = e.target;
+  if (name === "live") keepAlerts({ live: checked }, checked ? "Emails are on." : "Emails are paused.");
+  if (name === "us") keepAlerts({ us: checked }, "Saved.");
+});
+dialog.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const form = e.target, a = { role: form.role.value, co: form.co.value.trim() }, say = $(".check", dialog);
+  if (!a.role && !a.co) { say.className = "check no"; say.textContent = "Pick a role or type a company."; return; }
+  await keepAlerts({ alerts: [a, ...me.user.alerts.filter((x) => alertText(x) !== alertText(a))] }, `Added: ${alertText(a)}.`);
+  if (say.classList.contains("yes")) form.reset();
+  form.co.focus();
+});
+dialog.addEventListener("click", async (e) => {
+  const { do: act, see, cut } = e.target.closest("button")?.dataset ?? {};
+  if (act === "close" || e.target === dialog) dialog.close();
+  if (cut) keepAlerts({ alerts: me.user.alerts.filter((_, i) => i !== +cut) }, "Removed.");
+  if (see) {
+    const a = me.user.alerts[see];
+    f = { ...structuredClone(FRESH), role: a.role ? [a.role] : [], co: a.co ? [...new Set(openNow(a).map((r) => r.co))] : [] };
+    $("#q").value = ""; dialog.close(); change();
+  }
   if (act === "out" || act === "forget") {
-    if (act === "forget" && !confirm("Delete your account, favorites and alerts?")) return;
-    try { await (act === "out" ? send("POST", "/auth/signout") : send("DELETE", "/api/me")); } catch { $("#alerts .check").textContent = "That didn't work. Try again."; return; }
-    // The lists belong to the account, so they leave this browser with it.
-    for (const k in mine) { mine[k] = {}; localStorage.removeItem(k); }
-    localStorage.removeItem("synced");
-    me.user = null; drawAlerts(); show();
+    if (act === "forget" && !confirm("Delete your alerts and your email address from this site?")) return;
+    try { await (act === "out" ? send("POST", "/auth/signout") : send("DELETE", "/api/me")); } catch { $(".check", dialog).textContent = "That didn't work. Try again."; return; }
+    me.user = null; openAlerts();
   }
 });
 
@@ -660,7 +671,7 @@ let typing;
 $("#q").addEventListener("input", (e) => {
   clearTimeout(typing);
   typing = setTimeout(() => {
-    const was = f.q; f.q = e.target.value.trim(); view = "all";
+    const was = f.q; f.q = e.target.value.trim();
     if (f.q && !was && f.sort === "new") f.sort = "match"; else if (!f.q && f.sort === "match") f.sort = "new";
     change();
   }, 140);
@@ -681,7 +692,6 @@ function clearAll() { f = { ...structuredClone(FRESH), sort: f.sort === "match" 
     } else if (d.bool) f[d.bool] = e.target.checked;
     else if (d.num) f[d.num] = Math.max(0, Number(raw) || 0);
     else return;
-    if (d.k !== "sort") view = "all";
     change();
   });
   box.addEventListener("input", (e) => { const k = e.target.dataset.find; if (k) { lookFor[k] = e.target.value; drawMenu(e.target.closest(".menu").id.slice(2)); } });
@@ -694,23 +704,13 @@ function clearAll() { f = { ...structuredClone(FRESH), sort: f.sort === "match" 
 $("#chips").addEventListener("click", (e) => { const c = e.target.closest(".chip"); if (c) { drop(c.dataset.drop, c.dataset.v); change(); } });
 $("#more").addEventListener("click", (e) => { if (e.target.closest("[data-clear]")) clearAll(); });
 $("#fresh").addEventListener("click", () => { rows.push(...waiting); waiting = []; $("#fresh").hidden = true; document.title = "Internships - Kaleb Kim"; f.sort = "new"; change(); });
-document.querySelectorAll(".nav [data-view]").forEach((b) => b.addEventListener("click", () => { view = b.dataset.view; openId = null; show(); scrollTo({ top: 0 }); }));
 
 $("#list").addEventListener("click", (e) => {
   const li = e.target.closest(".job"), act = e.target.closest("[data-act]")?.dataset.act;
   if (!li) return;
   const r = byId(li.dataset.id) || all.find((x) => x.id === li.dataset.id);
-  if (act) {
-    toggle(act, r);
-    if (act === "hidden") { openId = null; run(); all = view === "all" ? hits : listOf(view); li.remove(); $("#count").textContent = `${num(all.length)} internships. Hidden: ${r.t}`; return; }
-    const y = li.getBoundingClientRect().top;
-    li.outerHTML = rowHTML(r, parseQuery(f.q));
-    const fresh = $(`[data-id="${r.id}"]`);
-    const from = e.target.closest(".body") ? ".body " : "";
-    if (fresh) { fill(fresh, r); $(`${from}[data-act="${act}"]`, fresh)?.focus({ preventScroll: true }); scrollBy(0, fresh.getBoundingClientRect().top - y); }
-    $("#n-saved").textContent = Object.keys(mine.saved).length || ""; $("#n-applied").textContent = Object.keys(mine.applied).length || "";
-    return;
-  }
+  if (act === "alert") return openAlerts(r.co);
+  if (act === "hidden") { hide(r); openId = null; run(); li.remove(); shown--; $("#count").textContent = `${num(all.length)} internships. Hidden: ${r.t}`; return; }
   if (!e.target.closest(".row")) return;
   const was = openId, y = li.getBoundingClientRect().top;
   if (was) { const o = $(`[data-id="${was}"]`); $(".fold", o)?.remove(); $(".row", o)?.setAttribute("aria-expanded", "false"); }
@@ -725,7 +725,12 @@ addEventListener("keydown", (e) => {
 new IntersectionObserver((es) => { if (es[0].isIntersecting && shown < all.length) draw(false); }, { rootMargin: "900px" }).observe($("#more"));
 addEventListener("scroll", () => { const down = scrollY > 320 ? "1" : "0"; $(".totop").dataset.on = down; }, { passive: true });
 document.querySelectorAll(".totop, .home").forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); }));
-addEventListener("hashchange", () => { fromHash(); $("#q").value = f.q; change(); });
+addEventListener("hashchange", () => {
+  if (location.hash === "#alerts") { toHash(); return openAlerts(); }
+  fromHash();
+  $("#q").value = f.q;
+  change();
+});
 
 // ---------------------------------------------------------------- start
 

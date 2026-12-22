@@ -19,50 +19,48 @@
   <nav class="nav" aria-label="Pages">
     <a href="/">Internships</a>
     <a href="/resume/" aria-current="true">Resume</a>
+    <a href="/#alerts">Alerts</a>
   </nav>
 </header>
 
 <main class="wrap">
-  <div class="sec-h"><h1>Resume check</h1></div>
-
   <section class="start" id="start">
-    <p>See where recruiters look on your resume, and what one recruiter would find missing.</p>
-    <p><label class="btn go">Open your resume<input class="sr" type="file" accept="application/pdf,.pdf"></label> <button type="button" class="btn" id="sample">Try a sample</button></p>
-    <p class="quiet">PDF only. It is read in your browser and never uploaded.</p>
+    <div>
+      <h1>See your resume the way a recruiter does</h1>
+      <p>Where their eyes go in the first few seconds, and what one recruiter would say is missing for the role you want.</p>
+      <label class="zone"><b>Choose your resume</b><span>or drop the PDF anywhere on this page</span><input class="sr" type="file" accept="application/pdf,.pdf"></label>
+      <p class="quiet">It is read in your browser and never uploaded. <button type="button" class="link" id="sample">Try a sample instead</button></p>
+      <p class="say" id="say" role="status" hidden></p>
+    </div>
+    <img src="sample.webp" alt="A sample resume with red where recruiters look longest and blue where they glance" width="900" height="1165">
   </section>
-  <p class="say" id="say" role="status" hidden></p>
 
   <div class="work" id="work" hidden>
     <section class="paper" aria-label="Your resume">
       <div class="tools">
-        <div class="times" id="times" role="group" aria-label="How long the recruiter looks">
-          <button type="button" class="btn" data-s="7.4">7 s</button><button type="button" class="btn" data-s="20">20 s</button><button type="button" class="btn" data-s="60">60 s</button>
+        <div class="switch" id="times" role="group" aria-label="How long the recruiter looks">
+          <button type="button" data-s="7.4">7 s</button><button type="button" data-s="20">20 s</button><button type="button" data-s="60">60 s</button>
         </div>
-        <button type="button" class="btn" id="play">Play one scan</button>
+        <button type="button" class="btn" id="play">Watch a scan</button>
         <button type="button" class="btn" id="hide">Hide colors</button>
-        <label class="btn">Open another<input class="sr" type="file" accept="application/pdf,.pdf"></label>
+        <label class="btn other">New file<input class="sr" type="file" accept="application/pdf,.pdf"></label>
       </div>
+      <div class="desk" id="desk"><div id="sheet"></div></div>
       <ul class="key"><li><i class="long"></i>Longest look</li><li><i class="glance"></i>Quick glance</li><li><i></i>Skipped</li></ul>
-      <div id="sheet"></div>
     </section>
 
-    <section class="results" id="results" aria-label="Results" tabindex="-1">
-      <div class="choose">
-        <div class="times" id="level" role="group" aria-label="Kind of job">
-          <button type="button" class="btn" data-level="intern">Internship</button><button type="button" class="btn" data-level="job">Full-time</button>
-        </div>
-        <label class="role">Role <select id="role"></select></label>
-        <p class="quiet" id="level-note">His full-time lists ask for more, so gaps are normal for a student. For any internship he also wants to see you working with others and taking direction.</p>
+    <section class="score" id="results" aria-label="Score" tabindex="-1">
+      <button type="button" class="role" id="role" popovertarget="roles" aria-label="Change role"><span id="role-name"></span></button>
+      <div class="menu" id="roles" popover role="group" aria-label="Roles">
+        <div class="switch" id="level" role="group" aria-label="Kind of job"><button type="button" data-level="intern">Internship</button><button type="button" data-level="job">Full-time</button></div>
+        <input class="mini" id="find-role" type="search" autocomplete="off" placeholder="Find a role" aria-label="Find a role">
+        <div id="role-list"></div>
       </div>
-      <div class="meters" id="meters"></div>
-      <p class="quiet" id="bar-note"></p>
-      <h2>What he looks for</h2>
-      <ul class="needs" id="needs"></ul>
-      <h2>Layout and wording</h2>
-      <ul class="needs" id="habits"></ul>
-      <p class="quiet" id="source"></p>
-      <p class="quiet">This looks for words, so it can miss a good sentence or credit a weak one. One recruiter's opinion, and only add what is true. The colors are a <a href="https://github.com/kalebtkim/resume-heatmap">simulation</a> fitted to eye tracking of 196 recruiters.</p>
+      <p class="quiet" id="from"></p>
+      <div id="totals"></div>
     </section>
+
+    <section class="found" id="found" aria-label="Results"></section>
   </div>
 </main>
 <div class="tip" id="tip" role="tooltip" hidden></div>

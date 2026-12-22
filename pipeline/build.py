@@ -350,6 +350,15 @@ def short_id(key):
     return out or "0"
 
 
+def news(rows, watched):
+    """New postings at companies the watcher does not ask itself, for the email alerts. The rest it sees first."""
+    known = {norm_company(c) for c in watched}
+    fresh_rows = [r for r in rows if NOW - r["seen"] < 36 * 3600 and NOW - (r["post"] or NOW) < 4 * 86400 and norm_company(r["co"]) not in known]
+    # The watcher has little memory. A run that finds more than this has just met a new source, and the US ones go first.
+    fresh_rows.sort(key=lambda r: (-r["seen"], r["cc"] not in ("US", "")))
+    return [{"k": r["k"], "t": r["t"], "co": r["co"], "loc": r["loc"], "cc": r["cc"] or "US", "url": r["url"], "post": r["post"] or r["seen"], "seen": r["seen"]} for r in fresh_rows[:4000]]
+
+
 def write_json(path, obj):
     path.write_text(json.dumps(obj, ensure_ascii=False, separators=(",", ":")), encoding="utf8")
 
@@ -425,6 +434,7 @@ def emit(records, learn=False):
     meta["catRules"] = [rx.pattern for _, rx in extract.CATEGORIES]
     if watch.exists():
         shutil.copy(watch, DATA / "watch.json")
+    write_json(DATA / "new.json", news(rows, watched))
     write_json(DATA / "meta.json", meta)
     us = [r for r in rows if r["cc"] in ("US", "")]
     pct = lambda f: f"{sum(map(bool, map(f, us))) / max(1, len(us)):.0%}"

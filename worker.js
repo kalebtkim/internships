@@ -7,7 +7,7 @@
 //   /logo/*      company logos, by web address
 //   /api/live    postings found since the listings were last built
 //   /api/check   is this one posting still open?
-//   /auth/*, /api/me, /api/mark   optional Google accounts and email alerts, in accounts.js
+//   /auth/*, /api/me   optional Google sign-in and email alerts, in accounts.js
 
 import { DurableObject } from "cloudflare:workers";
 import { accounts, unsubscribe } from "./accounts.js";
@@ -259,6 +259,7 @@ export class Watcher extends DurableObject {
                    CREATE TABLE IF NOT EXISTS closed (k TEXT PRIMARY KEY, at INTEGER);`);
     this.boards = null;       // [reader, ident, company, ...]
     this.listed = 0;          // when the board list was read
+    this.builtAt = 0;         // when the build's new postings were read
     this.hotAt = 0;
     this.restAt = 0;
     this.asked = 0;
@@ -280,7 +281,9 @@ export class Watcher extends DurableObject {
   async alarm() {
     // Booked first: whatever happens below, the next round is on.
     await this.ctx.storage.setAlarm(Date.now() + EVERY);
+    // One of these a round, to stay inside the free plan's limit
     if (Date.now() - this.listed > 15 * 60_000) await this.readBoards();
+    else if (Date.now() - this.builtAt > 10 * 60_000) await this.readBuilt();
     if (!this.boards?.length) return;
     const now = Date.now();
     const hot = this.boards.slice(0, HOT), rest = this.boards.slice(HOT);
@@ -311,6 +314,18 @@ export class Watcher extends DurableObject {
       if (r.ok) this.boards = await r.json();
       this.listed = Date.now();
     } catch { this.listed = Date.now() - 14 * 60_000; }  // try again in a minute
+  }
+
+  // Companies this does not ask itself: the build lists their new postings, and the ones added since last time are news.
+  async readBuilt() {
+    this.builtAt = Date.now();
+    try {
+      const r = await fetch((this.env.DATA_URL || DATA) + "new.json", { headers: AGENT, signal: AbortSignal.timeout(9000) });
+      if (!r.ok) return;
+      const jobs = await r.json(), last = await this.ctx.storage.get("built");
+      if (last) this.news.push(...jobs.filter((j) => j.seen > last));
+      await this.ctx.storage.put("built", Math.max(last || Math.floor(Date.now() / 1000), ...jobs.map((j) => j.seen)));
+    } catch { /* asked again in ten minutes */ }
   }
 
   async look(board) {

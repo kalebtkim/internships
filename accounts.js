@@ -1,12 +1,13 @@
-// Google sign-in, favorites that follow the account, and an email when a favorite role is posted.
+// Google sign-in, and an email when a role or company someone asked about has a new posting.
 //
 // Secrets, set in Cloudflare and never in this repo:
 //   GOOGLE_ID, GOOGLE_SECRET   the Google sign-in client. Without them the site hides accounts.
 //   RESEND_KEY                 sends the email. Without it nothing is queued.
 
 import { DurableObject } from "cloudflare:workers";
+import { alertText, fits } from "./site/alerts.js";
 import { countryOf } from "./site/places.js";
-import { ROLES, rolesOf } from "./site/roles.js";
+import { ROLES } from "./site/roles.js";
 
 const SITE = "https://intern.kalebkim.dev";
 const FROM = "Internships <alerts@kalebkim.dev>";
@@ -16,7 +17,7 @@ const SESSION = 90 * DAY;
 const GAP = 15 * 60_000;     // after one email, a person's next finds are saved up this long. The free mail plan allows 100 a day.
 const RETRY = 30 * 60_000;
 const PER_EMAIL = 20;
-const KINDS = ["saved", "applied", "hidden"];
+const MOST = 40;             // alerts one person can have
 
 const json = (value, status = 200, headers = {}) => new Response(JSON.stringify(value), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...headers } });
 const go = (to, cookies = []) => { const h = new Headers({ Location: to, "Cache-Control": "no-store" }); for (const c of cookies) h.append("Set-Cookie", c); return new Response(null, { status: 303, headers: h }); };
@@ -42,7 +43,7 @@ export async function unsubscribe(request, env, url) {
 // Everything here is behind the site password. Returns null for paths that are not its own.
 export async function accounts(request, env, url) {
   const path = url.pathname, on = !!(env.GOOGLE_ID && env.GOOGLE_SECRET);
-  if (path !== "/api/me" && path !== "/api/mark" && !path.startsWith("/auth/")) return null;
+  if (path !== "/api/me" && !path.startsWith("/auth/")) return null;
   if (!on) return path === "/api/me" ? json({ on: false, user: null }) : json({ error: "accounts are not set up" }, 503);
   const db = env.ACCOUNTS.getByName("main"), back = `${SITE}/auth/callback`;
 
@@ -72,9 +73,8 @@ export async function accounts(request, env, url) {
   if (path === "/api/me" && request.method === "DELETE") { await db.forget(user.sub); return json({ ok: true }, 200, { "Set-Cookie": cookie("in_user", "", 0) }); }
 
   let body;
-  try { const text = await request.text(); if (text.length > 1_500_000) return json({ error: "too big" }, 413); body = JSON.parse(text); } catch { return json({ error: "bad request" }, 400); }
+  try { const text = await request.text(); if (text.length > 20_000) return json({ error: "too big" }, 413); body = JSON.parse(text); } catch { return json({ error: "bad request" }, 400); }
   if (path === "/api/me" && request.method === "PUT") return json({ user: await db.choose(user.sub, body) });
-  if (path === "/api/mark" && request.method === "POST") return json({ lists: await db.mark(user.sub, body) });
   return json({ error: "not found" }, 404);
 }
 
@@ -94,11 +94,8 @@ async function whoIs(code, redirect, env) {
 
 // Why this person wants this job, or "" if they do not.
 export function wants(user, job) {
-  if (user.us && countryOf(job) !== "US") return "";
-  const role = rolesOf(job.t).find((r) => user.roles.includes(r));
-  if (role) return ROLES[role][0];
-  const text = ` ${job.t} ${job.co} `.toLowerCase().replace(/[^\p{L}\p{N}+#]+/gu, " ");
-  return user.words.find((w) => text.includes(` ${w} `)) || "";
+  const alert = user.alerts.find((a) => fits(a, job));
+  return alert && !(user.us && (job.cc || countryOf(job)) !== "US") ? alertText(alert) : "";
 }
 
 // ------------------------------------------------------------ the email
@@ -152,62 +149,46 @@ export class Accounts extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
-    this.sql.exec(`CREATE TABLE IF NOT EXISTS users (sub TEXT PRIMARY KEY, email TEXT, name TEXT, alerts INTEGER, us INTEGER, roles TEXT, words TEXT, unsub TEXT UNIQUE, mailed INTEGER);
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS people (sub TEXT PRIMARY KEY, email TEXT, name TEXT, live INTEGER, us INTEGER, alerts TEXT, unsub TEXT UNIQUE, mailed INTEGER);
                    CREATE TABLE IF NOT EXISTS sessions (h TEXT PRIMARY KEY, sub TEXT, until INTEGER);
-                   CREATE TABLE IF NOT EXISTS lists (sub TEXT, kind TEXT, id TEXT, at INTEGER, row TEXT, PRIMARY KEY (sub, kind, id));
-                   CREATE TABLE IF NOT EXISTS queue (sub TEXT, k TEXT, at INTEGER, row TEXT, sent INTEGER, PRIMARY KEY (sub, k));`);
+                   CREATE TABLE IF NOT EXISTS queue (sub TEXT, k TEXT, at INTEGER, row TEXT, sent INTEGER, PRIMARY KEY (sub, k));
+                   DROP TABLE IF EXISTS users; DROP TABLE IF EXISTS lists;`);  // from before alerts could name a company, when no one could sign in yet
   }
   rows(q, ...v) { return this.sql.exec(q, ...v).toArray(); }
 
   signIn({ sub, email, name }, h) {
-    this.sql.exec(`INSERT INTO users VALUES (?, ?, ?, 0, 1, '[]', '[]', ?, 0) ON CONFLICT (sub) DO UPDATE SET email = excluded.email, name = excluded.name`, sub, email, name, token());
+    this.sql.exec(`INSERT INTO people VALUES (?, ?, ?, 1, 1, '[]', ?, 0) ON CONFLICT (sub) DO UPDATE SET email = excluded.email, name = excluded.name`, sub, email, name, token());
     this.sql.exec("DELETE FROM sessions WHERE until < ?", Date.now());
     this.sql.exec("INSERT INTO sessions VALUES (?, ?, ?)", h, sub, Date.now() + SESSION);
   }
   signOut(h) { this.sql.exec("DELETE FROM sessions WHERE h = ?", h); }
-  forget(sub) { for (const t of ["users", "sessions", "lists", "queue"]) this.sql.exec(`DELETE FROM ${t} WHERE sub = ?`, sub); }
+  forget(sub) { for (const t of ["people", "sessions", "queue"]) this.sql.exec(`DELETE FROM ${t} WHERE sub = ?`, sub); }
 
   user(h) {
     const [s] = this.rows("SELECT sub FROM sessions WHERE h = ? AND until > ?", h, Date.now());
     return s ? this.view(s.sub) : null;
   }
   view(sub) {
-    const [u] = this.rows("SELECT * FROM users WHERE sub = ?", sub);
-    return u ? { sub, email: u.email, name: u.name, alerts: !!u.alerts, us: !!u.us, roles: JSON.parse(u.roles), words: JSON.parse(u.words), lists: this.lists(sub) } : null;
-  }
-  lists(sub) {
-    const out = { saved: {}, applied: {}, hidden: {} };
-    for (const r of this.rows("SELECT * FROM lists WHERE sub = ?", sub)) out[r.kind][r.id] = { on: r.at, r: JSON.parse(r.row) };
-    return out;
+    const [u] = this.rows("SELECT * FROM people WHERE sub = ?", sub);
+    return u ? { sub, email: u.email, name: u.name, live: !!u.live, us: !!u.us, alerts: JSON.parse(u.alerts) } : null;
   }
 
   choose(sub, b) {
-    const roles = [...new Set(Array.isArray(b.roles) ? b.roles : [])].filter((r) => Object.hasOwn(ROLES, r));
-    const words = [...new Set((Array.isArray(b.words) ? b.words : []).map((w) => String(w).toLowerCase().replace(/[^\p{L}\p{N}+#]+/gu, " ").trim().slice(0, 40)).filter(Boolean))].slice(0, 20);
-    this.sql.exec("UPDATE users SET roles = ?, words = ?, us = ?, alerts = ? WHERE sub = ?", JSON.stringify(roles), JSON.stringify(words), b.us ? 1 : 0, b.alerts ? 1 : 0, sub);
+    const alerts = new Map();
+    for (const a of Array.isArray(b.alerts) ? b.alerts : []) {
+      const role = Object.hasOwn(ROLES, a?.role) ? a.role : "", co = String(a?.co ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
+      if ((role || /[\p{L}\p{N}]/u.test(co)) && alerts.size < MOST) alerts.set(`${role}|${co.toLowerCase()}`, { role, co });
+    }
+    this.sql.exec("UPDATE people SET alerts = ?, us = ?, live = ? WHERE sub = ?", JSON.stringify([...alerts.values()]), b.us ? 1 : 0, b.live ? 1 : 0, sub);
     // What was waiting matched the old choices.
     this.sql.exec("DELETE FROM queue WHERE sub = ? AND sent = 0", sub);
     return this.view(sub);
   }
 
-  // add: { saved: { id: { on, r } }, ... }   drop: { saved: [id], ... }
-  mark(sub, { add = {}, drop = {} }) {
-    for (const kind of KINDS) {
-      for (const id of Array.isArray(drop[kind]) ? drop[kind] : []) this.sql.exec("DELETE FROM lists WHERE sub = ? AND kind = ? AND id = ?", sub, kind, String(id));
-      let room = 2000 - this.rows("SELECT count(*) AS n FROM lists WHERE sub = ? AND kind = ?", sub, kind)[0].n;
-      for (const [id, v] of Object.entries(add[kind] || {})) {
-        const row = JSON.stringify(v?.r || {});
-        if (room-- <= 0 || id.length > 20 || row.length > 6000) continue;
-        this.sql.exec("INSERT OR IGNORE INTO lists VALUES (?, ?, ?, ?, ?)", sub, kind, id, Number(v.on) || Date.now(), row);
-      }
-    }
-    return this.lists(sub);
-  }
-
   unsubscribe(key) {
-    const [u] = this.rows("SELECT sub FROM users WHERE unsub = ?", key);
+    const [u] = this.rows("SELECT sub FROM people WHERE unsub = ?", key);
     if (!u) return;
-    this.sql.exec("UPDATE users SET alerts = 0 WHERE sub = ?", u.sub);
+    this.sql.exec("UPDATE people SET live = 0 WHERE sub = ?", u.sub);
     this.sql.exec("DELETE FROM queue WHERE sub = ? AND sent = 0", u.sub);
   }
 
@@ -215,8 +196,8 @@ export class Accounts extends DurableObject {
   async found(jobs) {
     if (!this.env.RESEND_KEY) return;
     let any = false;
-    for (const u of this.rows("SELECT sub, us, roles, words FROM users WHERE alerts = 1")) {
-      const user = { us: !!u.us, roles: JSON.parse(u.roles), words: JSON.parse(u.words) };
+    for (const u of this.rows("SELECT sub, us, alerts FROM people WHERE live = 1")) {
+      const user = { us: !!u.us, alerts: JSON.parse(u.alerts) };
       for (const job of jobs) {
         const why = wants(user, job);
         if (why) { this.sql.exec("INSERT OR IGNORE INTO queue VALUES (?, ?, ?, ?, 0)", u.sub, job.k, Date.now(), JSON.stringify({ ...job, why })); any = true; }
@@ -236,7 +217,7 @@ export class Accounts extends DurableObject {
     // A posting that could not be mailed for a day is no longer news.
     this.sql.exec("UPDATE queue SET sent = 1 WHERE sent = 0 AND at < ?", now - DAY);
     const read = new Map();
-    for (const u of this.rows("SELECT * FROM users WHERE alerts = 1 AND sub IN (SELECT sub FROM queue WHERE sent = 0) ORDER BY mailed")) {
+    for (const u of this.rows("SELECT * FROM people WHERE live = 1 AND sub IN (SELECT sub FROM queue WHERE sent = 0) ORDER BY mailed")) {
       if (now - u.mailed < GAP) { next = Math.min(next, u.mailed + GAP); continue; }
       if (asks < 1) { next = now + 5000; break; }
       const waiting = this.rows("SELECT k, row FROM queue WHERE sub = ? AND sent = 0 ORDER BY at DESC, k", u.sub);
@@ -262,7 +243,7 @@ export class Accounts extends DurableObject {
       } catch (e) { console.error("email", e); }
       if (!r?.ok) { if (r) console.error("email", r.status, await r.text()); next = Math.min(next, now + RETRY); break; }  // out of quota or down: everyone else would fail too
       for (const w of waiting) this.sql.exec("UPDATE queue SET sent = 1 WHERE sub = ? AND k = ?", u.sub, w.k);
-      this.sql.exec("UPDATE users SET mailed = ? WHERE sub = ?", now, u.sub);
+      this.sql.exec("UPDATE people SET mailed = ? WHERE sub = ?", now, u.sub);
     }
     if (next < Infinity) await this.wake(next);
   }

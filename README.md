@@ -13,11 +13,13 @@ It watches about 1,400 employers' own job boards around the clock, merges that w
 
 Data files live on this repo's **"data" release**, so the site can be rebuilt without bloating git history.
 
-## Accounts and email alerts
+## Email alerts
 
-People can sign in with Google to keep saved and applied postings across devices, pick favorite roles (embedded, full stack, hardware and so on) or words, and get an email when a watched company posts a match. At most one email per person every 15 minutes; finds in between are sent together. Only the watched boards trigger emails.
+People connect their Google account, then add alerts: a role, a company, or a role at a company (hardware at Nvidia, any role at SpaceX, embedded anywhere). When a match is posted they get an email with the link, place, pay, deadline and who can apply. At most one email per person every 15 minutes; finds in between are sent together. Only the account's name and address are read, never its mail.
 
-It needs these Cloudflare secrets. Without the first two the site hides accounts; without the third no email is sent.
+Watched boards are noticed within minutes. For every other company the build publishes `new.json`, which the watcher reads every ten minutes, so those arrive after the daily rebuild.
+
+It needs these Cloudflare secrets. Without the first two nobody can connect an account; without the third no email is sent.
 
 - `GOOGLE_ID`, `GOOGLE_SECRET`: a Google OAuth web client with the redirect address `https://intern.kalebkim.dev/auth/callback`
 - `RESEND_KEY`: a [Resend](https://resend.com) key, with `kalebkim.dev` verified there. The free plan sends 100 emails a day.
@@ -41,11 +43,12 @@ It matches words, so it can miss a good sentence or credit a weak one. The score
 
 ```
 worker.js               password gate, /data proxy, /api/live, /api/check, the watcher
-accounts.js             Google sign-in, favorites, email alerts
+accounts.js             Google sign-in and email alerts
 wrangler.jsonc          route, Durable Object, cron, rate limits
 site/                   the static site (search, filters, rows)
 site/resume/            the resume check: page.js, check.js (the rules), needs.js (the lists), words.js
 site/roles.js           role types, shared by the Role filter and the email alerts
+site/alerts.js          what an alert is and which postings fit it, shared the same way
 site/places.js          which country a new find is in, shared the same way
 pipeline/bulk.py        daily read of the open dataset
 pipeline/fresh.py       readers for Greenhouse, Lever, Ashby and Workday job boards
