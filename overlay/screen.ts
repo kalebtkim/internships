@@ -52,7 +52,7 @@ export function flatAreas({ width, height, rgb }: Shot): (Box & { dark: boolean 
       if (j) visit(c - gw);
       if (j < gh - 1) visit(c + gw);
     }
-    const w = (x1 - x0 + 1) * STEP, h = (y1 - y0 + 1) * STEP;
+    const w = (x1 - x0) * STEP, h = (y1 - y0) * STEP; // stops short of whatever lies past the edge
     if (n < key.length * 0.05 || w < 280 || h < 220) continue;
     const light = (key[s] >> 10) + ((key[s] >> 5) & 31) + (key[s] & 31);
     found.push({ x: x0 * STEP, y: y0 * STEP, w, h, dark: light < 46, cells: n });
@@ -71,14 +71,45 @@ function strips(gray: Uint8Array, w: number, h: number): [number, number][] {
   };
   const out: [number, number][] = [], size = Math.max(80, h / 12);
   let from = 0;
-  for (let y = 0; y < h; y++) if (y - from > size && h - y > size / 2 && blank(y) && blank(y - 1)) { out.push([from, y]); from = y; }
+  for (let y = 0; y < h; y++) {
+    if (y - from < size || h - y < size / 2 || !blank(y)) continue;
+    let end = y;
+    while (end + 1 < h && blank(end + 1)) end++;
+    if (end - y < 2) continue;
+    const cut = (y + end) >> 1; // mid-gap, so no letter touches an edge
+    out.push([from, cut]);
+    from = cut;
+    y = end;
+  }
   out.push([from, h]);
   return out;
 }
 
+/** Blank rows added above and below each strip. */
+const PAD = 24;
+
 const DESCENDER = /[gjpqyQ,;()|[\]{}]/, ASCENDER = /[A-Z0-9bdfhkltij()|[\]{}/#&@%]/;
 /** What OCR makes of a bullet dot standing at the start of a line. */
 const BULLET = /^(?:[^\p{L}\p{N}&]|[eoc])$/u;
+
+const HEADINGS = ["education", "experience", "projects", "technical", "summary", "leadership", "activities", "extracurriculars", "employment", "certifications", "professional"];
+
+function distance(a: string, b: string): number {
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) next.push(Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)));
+    row = next;
+  }
+  return row[b.length];
+}
+
+/** Small capitals often come back slightly wrong ("EpucAaTION"), which would lose the whole section. */
+function fixHeading(text: string): string {
+  const word = text.toLowerCase().replace(/[^a-z]/g, "");
+  if (word.length < 6 || HEADINGS.includes(word)) return text;
+  return HEADINGS.find((h) => distance(word, h) <= 2) ?? text;
+}
 
 /** Words from one strip of Tesseract's TSV, in pixels of the magnified strip. */
 function parse(tsv: string): Word[] {
@@ -96,7 +127,7 @@ function parse(tsv: string): Word[] {
     const size = median(words.map((w) => w.h / ((ASCENDER.test(w.text) ? 0.7 : 0.46) + (DESCENDER.test(w.text) ? 0.21 : 0))));
     const base = median(words.map((w) => w.y + w.h - (DESCENDER.test(w.text) ? 0.21 * size : 0)));
     return words.map((w, i) => ({
-      text: i === 0 && words.length > 1 && BULLET.test(w.text) ? "•" : w.text,
+      text: i === 0 && words.length > 1 && BULLET.test(w.text) ? "•" : words.length <= 3 ? fixHeading(w.text) : w.text,
       x: w.x, w: w.w, y: base - 0.8 * size, h: size, font: "",
     }));
   });
@@ -107,22 +138,24 @@ async function readText(shot: Shot, box: Box & { dark: boolean }): Promise<Word[
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const p = ((box.y + y) * shot.width + box.x + x) * 3;
     const v = (shot.rgb[p] * 77 + shot.rgb[p + 1] * 150 + shot.rgb[p + 2] * 29) >> 8;
-    gray[y * w + x] = box.dark ? 255 - v : v;
+    // On a dark page, coloured glow behind pale text is dark in at least one channel; the text is not.
+    gray[y * w + x] = box.dark ? 255 - Math.min(shot.rgb[p], shot.rgb[p + 1], shot.rgb[p + 2]) : v;
   }
   const parts = await Promise.all(strips(gray, w, h).map(async ([from, to]) => {
-    // Screen text is about 13 pixels tall; Tesseract wants twice that.
-    const W = w * 2, H = (to - from) * 2, head = Buffer.from(`P5\n${W} ${H}\n255\n`), big = Buffer.alloc(head.length + W * H);
+    // Screen text is about 13 pixels tall; Tesseract wants twice that, and some empty space around it.
+    const W = w * 2, H = (to - from) * 2, head = Buffer.from(`P5\n${W} ${H + PAD * 2}\n255\n`);
+    const big = Buffer.alloc(head.length + W * (H + PAD * 2), gray[w >> 3]);
     head.copy(big);
     for (let y = 0; y < H; y++) {
-      const a = (from + (y >> 1)) * w, b = y & 1 && (y >> 1) + from + 1 < h ? a + w : a, o = head.length + y * W;
+      const a = (from + (y >> 1)) * w, b = y & 1 && (y >> 1) + from + 1 < h ? a + w : a, o = head.length + (y + PAD) * W;
       for (let x = 0; x < w; x++) {
         const r = Math.min(x + 1, w - 1), left = gray[a + x] + gray[b + x];
         big[o + x * 2] = left >> 1;
         big[o + x * 2 + 1] = (left + gray[a + r] + gray[b + r]) >> 2;
       }
     }
-    const tsv = await run("tesseract", ["-", "-", "--dpi", "200", "--psm", "4", "tsv"], big);
-    return parse(tsv.toString()).map((v) => ({ ...v, x: v.x / 2, y: v.y / 2 + from, w: v.w / 2, h: v.h / 2 }));
+    const tsv = await run("tesseract", ["-", "-", "--dpi", "200", "--psm", "11", "tsv"], big);
+    return parse(tsv.toString()).map((v) => ({ ...v, x: v.x / 2, y: (v.y - PAD) / 2 + from, w: v.w / 2, h: v.h / 2 }));
   }));
   return parts.flat();
 }

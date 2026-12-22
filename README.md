@@ -16,7 +16,7 @@ Needs [Node](https://nodejs.org) 22.18 or newer. The PDF is read in your browser
 ## Over any program (Linux)
 
 `npm run overlay` finds the resume on your screen, in a PDF viewer, browser or editor, and draws the heatmap on top of
-it. Clicks go through, it follows when you scroll or resize, and running it again hides it. It reads the screen locally
+it. A small bar at the bottom shows that it is on, with the score. Clicks go through, it follows when you scroll or resize, and running it again hides it. It reads the screen locally
 with OCR and saves no screenshots. It needs `grim`, `tesseract` and `quickshell`, and a compositor with layer-shell
 such as niri, Sway or Hyprland. It is tested on niri with one display. To put it on a key in niri:
 

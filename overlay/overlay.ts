@@ -101,14 +101,19 @@ if (!found) {
 const screen: Box = { x: 0, y: 0, w: first.width, h: first.height };
 for (;;) {
   if (found) draw(found);
+  else show({ message: "No resume on screen" });
   await sleep(300);
   const area = found?.box ?? screen;
   const before = await capture();
   do await sleep(350); while (!moved(before, await capture(), area));
   // Scrolled, resized or covered: clear it, wait for the screen to settle, and look again.
-  show({});
+  show({ message: "Reading your resume…" });
   await sleep(150);
   let now = await capture();
   for (let last; last = now, await sleep(250), now = await capture(), moved(last, now, screen););
+  show({}); // the bar would be read as part of the page
+  await sleep(120);
+  now = await capture();
+  show({ message: "Reading your resume…" });
   found = await findResume(now);
 }

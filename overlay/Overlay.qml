@@ -17,21 +17,17 @@ ShellRoot {
         }
     }
 
-    component Pill: Rectangle {
+    component Label: Text {
+        color: "#e8ebf0"
+        font.pixelSize: 14
+        font.weight: Font.Medium
+    }
+    component Key: Row {
+        property alias dot: dot.color
         property alias text: label.text
-        visible: text !== ""
-        width: label.width + 24
-        height: label.height + 12
-        radius: 9
-        color: "#181b21"
-        border.color: "#2b303a"
-        Text {
-            id: label
-            anchors.centerIn: parent
-            color: "#e8ebf0"
-            font.pixelSize: 14
-            font.weight: Font.Medium
-        }
+        spacing: 8
+        Rectangle { id: dot; width: 10; height: 10; radius: 5; anchors.verticalCenter: parent.verticalCenter }
+        Label { id: label; color: "#9aa3b2" }
     }
 
     PanelWindow {
@@ -45,7 +41,6 @@ ShellRoot {
         WlrLayershell.namespace: "resume-heatmap"
 
         Image {
-            id: heat
             x: root.state.box?.x ?? 0
             y: root.state.box?.y ?? 0
             width: root.state.box?.w ?? 0
@@ -54,13 +49,24 @@ ShellRoot {
             cache: false
             smooth: true
         }
-        Pill {
-            text: root.state.score !== undefined ? "Score " + root.state.score : ""
-            anchors { right: heat.right; top: heat.top; margins: 12 }
-        }
-        Pill {
-            text: root.state.message ?? ""
-            anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 60 }
+        // Shown the whole time the overlay is on, so it is clear that it is.
+        Rectangle {
+            visible: root.state.message !== undefined || root.state.score !== undefined
+            anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 20 }
+            width: bar.width + 36
+            height: 42
+            radius: 14
+            color: "#181b21"
+            border.color: "#2b303a"
+            Row {
+                id: bar
+                anchors.centerIn: parent
+                spacing: 18
+                Label { visible: root.state.message !== undefined; text: root.state.message ?? "" }
+                Label { visible: root.state.score !== undefined; text: "Score " + root.state.score }
+                Key { visible: root.state.score !== undefined; dot: "#ff2c36"; text: "Longest look" }
+                Key { visible: root.state.score !== undefined; dot: "#2f66ff"; text: "Quick glance" }
+            }
         }
     }
 }
