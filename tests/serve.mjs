@@ -4,14 +4,14 @@ import { stat as statSync } from "node:fs";
 import { join, normalize } from "node:path";
 
 const ROOT = "/home/caeroseoul/internships";
-const MIME = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".jsonl": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp" };
+const MIME = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".pdf": "application/pdf", ".css": "text/css", ".json": "application/json", ".jsonl": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp" };
 
 const server = createServer(async (req, res) => {
   let path = decodeURIComponent(req.url.split("?")[0]);
   if (path === "/api/live") return res.writeHead(200, {"content-type":"application/json"}).end(JSON.stringify({now:Date.now(),asked:Date.now(),boards:1100,jobs:[],closed:[]}));
   if (path === "/api/check") return res.writeHead(200, {"content-type":"application/json"}).end(JSON.stringify({open:null}));
   if (path.startsWith("/data/")) path = join(ROOT, "out", path.slice(6));
-  else path = join(ROOT, "site", path === "/" ? "index.html" : path);
+  else path = join(ROOT, "site", path.endsWith("/") ? path + "index.html" : path);
   path = normalize(path);
   if (!path.startsWith(ROOT)) return res.writeHead(403).end();
   try {

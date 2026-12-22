@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0e0e11">
+<meta name="robots" content="noindex">
+<title>Resume check - Kaleb Kim</title>
+<link rel="icon" href="../img/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="../img/favicon-32.png" sizes="32x32">
+<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="resume.css">
+</head>
+<body>
+<a class="skip" href="#results">Skip to the results</a>
+
+<header class="bar">
+  <a class="home" href="/" aria-label="Internships"><img class="cube" src="../img/mark-light.svg" alt="" width="24" height="24"></a>
+  <nav class="nav" aria-label="Pages">
+    <a href="/">Internships</a>
+    <a href="/resume/" aria-current="true">Resume</a>
+  </nav>
+</header>
+
+<main class="wrap">
+  <div class="sec-h"><h1>Resume check</h1></div>
+
+  <section class="start" id="start">
+    <p>See where recruiters look on your resume, and what one recruiter would find missing.</p>
+    <p><label class="btn go">Open your resume<input class="sr" type="file" accept="application/pdf,.pdf"></label> <button type="button" class="btn" id="sample">Try a sample</button></p>
+    <p class="quiet">PDF only. It is read in your browser and never uploaded.</p>
+  </section>
+  <p class="say" id="say" role="status" hidden></p>
+
+  <div class="work" id="work" hidden>
+    <section class="paper" aria-label="Your resume">
+      <div class="tools">
+        <div class="times" id="times" role="group" aria-label="How long the recruiter looks">
+          <button type="button" class="btn" data-s="7.4">7 s</button><button type="button" class="btn" data-s="20">20 s</button><button type="button" class="btn" data-s="60">60 s</button>
+        </div>
+        <button type="button" class="btn" id="play">Play one scan</button>
+        <button type="button" class="btn" id="hide">Hide colors</button>
+        <label class="btn">Open another<input class="sr" type="file" accept="application/pdf,.pdf"></label>
+      </div>
+      <ul class="key"><li><i class="long"></i>Longest look</li><li><i class="glance"></i>Quick glance</li><li><i></i>Skipped</li></ul>
+      <div id="sheet"></div>
+    </section>
+
+    <section class="results" id="results" aria-label="Results" tabindex="-1">
+      <label class="role">Internship <select id="role"></select></label>
+      <div class="meters" id="meters"></div>
+      <p class="quiet" id="bar-note"></p>
+      <h2>What he looks for</h2>
+      <ul class="needs" id="needs"></ul>
+      <h2>Layout and wording</h2>
+      <ul class="needs" id="habits"></ul>
+      <p class="quiet" id="source"></p>
+      <p class="quiet">This looks for words, so it can miss a good sentence or credit a weak one. One recruiter's opinion, and only add what is true. The colors are a <a href="https://github.com/kalebtkim/resume-heatmap">simulation</a> fitted to eye tracking of 196 recruiters.</p>
+    </section>
+  </div>
+</main>
+<div class="tip" id="tip" role="tooltip" hidden></div>
+<noscript><p class="wrap">This page needs JavaScript to read your resume.</p></noscript>
+<script src="page.js" type="module"></script>
+</body>
+</html>

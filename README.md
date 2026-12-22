@@ -22,6 +22,15 @@ It needs these Cloudflare secrets. Without the first two the site hides accounts
 - `GOOGLE_ID`, `GOOGLE_SECRET`: a Google OAuth web client with the redirect address `https://intern.kalebkim.dev/auth/callback`
 - `RESEND_KEY`: a [Resend](https://resend.com) key, with `kalebkim.dev` verified there. The free plan sends 100 emails a day.
 
+## Resume check
+
+`/resume/` opens a PDF resume in the browser (nothing is uploaded) and shows two things side by side:
+
+- **Where recruiters look**, as a heatmap. `site/resume/heatmap.js` is built from [resume-heatmap](https://github.com/kalebtkim/resume-heatmap), which explains the model and how accurate it is. To update it, run `npm run build:lib` there and copy `dist-lib/heatmap.js` here.
+- **What one recruiter would find missing** for 24 kinds of internship. The lists in `site/resume/needs.js` are copied from the requirement panels in [Headless Headhunter](https://www.youtube.com/@HeadlessHeadhunter)'s videos, each linked to its source. By his rule a skill only counts inside a bullet under a job or project, not in a skills list or beside a title.
+
+It matches words, so it can miss a good sentence or credit a weak one. The score is the share of his list that is shown, and how much of it the simulated recruiters land on. It is not a prediction of getting hired.
+
 ## Passwords and deploy
 
 - The password is a Cloudflare secret named `SITE_PASSWORD`. It is never in this repo. Changing it signs everyone out.
@@ -35,6 +44,7 @@ worker.js               password gate, /data proxy, /api/live, /api/check, the w
 accounts.js             Google sign-in, favorites, email alerts
 wrangler.jsonc          route, Durable Object, cron, rate limits
 site/                   the static site (search, filters, rows)
+site/resume/            the resume check: page.js, check.js (the rules), needs.js (the lists), pdf.js
 site/roles.js           role types, shared by the Role filter and the email alerts
 site/places.js          which country a new find is in, shared the same way
 pipeline/bulk.py        daily read of the open dataset
@@ -55,6 +65,7 @@ python3 -m py_compile pipeline/*.py
 python3 tests/test_extract.py
 python3 tests/test_refresh.py
 node tests/test_accounts.mjs
+node tests/test_resume.mjs
 node tests/serve.mjs          # serves site/ + out/ at http://localhost:8931
 ```
 
