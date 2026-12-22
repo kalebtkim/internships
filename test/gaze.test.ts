@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { heatmap, seenAt, SKIPPED, summarise } from "../src/heat.ts";
 import { layoutFromFile } from "../src/pdf-node.ts";
@@ -63,6 +64,6 @@ test("sections add up to all the time, with experience first", () => {
 test("a PDF without text gives nothing to scan, and the command says so", async () => {
   assert.equal(empty.words, 0);
   assert.deepEqual(simulate(empty, { seconds: 7.4 }), []);
-  const run = promisify(execFile)(process.execPath, [file("../cli.ts").pathname, file("fixtures/no-text.pdf").pathname]);
+  const run = promisify(execFile)(process.execPath, ["../cli.ts", "fixtures/no-text.pdf"].map((p) => fileURLToPath(file(p))));
   await assert.rejects(run, (e: { code: number; stderr: string }) => e.code === 1 && /no text/.test(e.stderr));
 });

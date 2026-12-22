@@ -11,7 +11,7 @@ npm run dev                          # open the overlay
 npm run scan -- resume.pdf 7.4       # or print how many recruiters look at each line
 ```
 
-The PDF is read in your browser and never uploaded. It needs real text, not a scan.
+Needs [Node](https://nodejs.org) 22.18 or newer. The PDF is read in your browser and never uploaded. It needs real text, not a scan.
 
 ## How it works
 
