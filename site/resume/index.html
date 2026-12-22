@@ -47,7 +47,13 @@
     </section>
 
     <section class="results" id="results" aria-label="Results" tabindex="-1">
-      <label class="role">Internship <select id="role"></select></label>
+      <div class="choose">
+        <div class="times" id="level" role="group" aria-label="Kind of job">
+          <button type="button" class="btn" data-level="intern">Internship</button><button type="button" class="btn" data-level="job">Full-time</button>
+        </div>
+        <label class="role">Role <select id="role"></select></label>
+        <p class="quiet" id="level-note">His full-time lists ask for more, so gaps are normal for a student. For any internship he also wants to see you working with others and taking direction.</p>
+      </div>
       <div class="meters" id="meters"></div>
       <p class="quiet" id="bar-note"></p>
       <h2>What he looks for</h2>

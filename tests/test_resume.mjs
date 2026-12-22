@@ -58,6 +58,28 @@ const state = (layout, role, say, part) => get(layout, role, say).parts.find((p)
   assert.deepEqual(get(r, "scientist", "SQL").parts.find((p) => p.name === "Machine learning").lines.map((i) => r.lines[i].text), ["Trained a model using machine", "learning on sensor data"]);
 }
 
+// hardware words, and the ordinary words that look like them
+{
+  const covered = (role, say, text) => get(resume(school, job(text)), role, say).covered;
+  assert.equal(covered("jSilicon", "RTL", "Wrote RTL for an ASIC and its clock circuit"), 1);
+  assert.equal(covered("jSilicon", "CDC", "Closed static timing, clock domain crossing and RDC checks with UPF"), 1);
+  assert.equal(covered("jSilicon", "CDC", "Read a CDC report on STAs"), 1 / 4);
+  assert.equal(covered("jHardware", "Microcontrollers", "Read an IMU over I²C on an STM32"), 1);
+  assert.equal(covered("jHardware", "PCB", "Laid out a four-layer board in KiCad"), 1);
+  assert.equal(covered("jFpga", "FPGA", "Built a VHDL filter on an FPGA"), 1);
+  assert.equal(covered("jControls", "Acceptance", "Sat with staff who track body fat"), 0);
+  assert.equal(covered("jPower", "ETAP", "Washington, D.C. office"), 0);
+  assert.equal(covered("mechatronics", "C++", "Drove a rover with ROS 2 in C++ and Python"), 1);
+  assert.equal(covered("mechatronics", "C++", "Studied rosters in Python"), 1 / 3);
+  // one-word traps found by running real resumes
+  assert.equal(covered("jCloud", "Nice", "Modeled a plate with four clearance holes"), 0);
+  assert.equal(covered("jNetwork", "Networking", "Cut parts on the CNC router"), 0);
+  assert.equal(covered("jAnalog", "Analog", "Wrote a complementary filter"), 0);
+  assert.equal(covered("jProduct", "Presenting", "Used three communication protocols"), 0);
+  assert.equal(covered("jBattery", "Master", "Built it"), 0);
+  assert.equal(covered("jFpga", "Works", "Ran a cross-functional review"), 1);
+}
+
 // totals: extra credit and questions are left out, and nothing is noticed that is not there
 {
   const r = resume(school, job("Wrote C for an RTOS on Linux with bash, an LLM and an FPGA with two engineers", "Took direction from my mentor"));
@@ -77,9 +99,10 @@ const state = (layout, role, say, part) => get(layout, role, say).parts.find((p)
   assert.deepEqual(bad(resume(school, ["experience", "Experience", [["text", "a", 40, 200], ["text", "b", 40, 214], ["text", "c", 40, 228]]], ["skills", "Skills", [["text", "d", 300, 200], ["text", "e", 300, 214], ["text", "f", 300, 228]]])), ["Use one column"]);
 }
 
-// every role has a real list and a search to link to
+// every role has a real list, and a search to link to if it names one
 for (const [key, r] of Object.entries(NEEDS)) {
-  assert.ok(ROLES[r.search], key);
+  assert.ok(!r.search || ROLES[r.search], key);
+  assert.ok(r.level === "intern" || r.level === "job", key);
   assert.ok(r.needs.every((n) => n.ask || n.parts.length && n.parts.every((p) => p.find instanceof RegExp)), key);
 }
 console.log("resume check ok");

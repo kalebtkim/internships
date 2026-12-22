@@ -18,9 +18,18 @@ const viewer = new Viewer($("#sheet"), async (data) => {
 });
 let seconds = 20;
 
-const groups = Map.groupBy(Object.entries(NEEDS), ([, r]) => r.group);
-$("#role").innerHTML = [...groups].map(([g, rs]) => `<optgroup label="${g}">${rs.map(([k, r]) => `<option value="${k}">${r.name}</option>`).join("")}</optgroup>`).join("");
-try { const last = localStorage.getItem("resume-role"); if (NEEDS[last]) $("#role").value = last; } catch { /* private window */ }
+/** Lists the roles of one kind. Keeps the role when it has a list there too, or else the same field. */
+function pick(level, key) {
+  const from = NEEDS[key], roles = Object.entries(NEEDS).filter(([, r]) => r.level === level);
+  const same = roles.find(([k]) => k === key) ?? roles.find(([, r]) => r.name === from?.name) ?? roles.find(([, r]) => r.group === from?.group) ?? roles[0];
+  $("#role").innerHTML = [...Map.groupBy(roles, ([, r]) => r.group)].map(([g, rs]) => `<optgroup label="${g}">${rs.map(([k, r]) => `<option value="${k}">${r.name}</option>`).join("")}</optgroup>`).join("");
+  $("#role").value = same[0];
+  document.querySelectorAll("#level button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.level === level));
+  $("#level-note").hidden = level === "intern";
+}
+let last;
+try { last = localStorage.getItem("resume-role"); } catch { /* private window */ }
+pick(NEEDS[last]?.level ?? "intern", last);
 
 // ---------------------------------------------------------------- results
 
@@ -56,7 +65,7 @@ function results() {
   $("#bar-note").innerHTML = `The red line is ${pct(PASS)}. He wants to <a href="${watch("NRb8pm2rI44", 999)}">find that much of the list in the first 20 seconds</a>.`;
   $("#needs").innerHTML = found.map(needHTML).join("");
   $("#habits").innerHTML = habits(viewer.layout).map(habitHTML).join("");
-  $("#source").innerHTML = `List from <a href="${watch(role.video, role.at)}">this Headless Headhunter video</a>, his newest for this role. He has shown one for it in ${role.videos} ${role.videos === 1 ? "video, so treat it as a rough guide" : "videos"}. <a href="/#role=${role.search}">See open internships like this</a>.`;
+  $("#source").innerHTML = `List from <a href="${watch(role.video, role.at)}">this Headless Headhunter video</a>, his newest for this role. He has shown one for it in ${role.videos} ${role.videos === 1 ? "video, so treat it as a rough guide" : "videos"}.${role.search ? ` <a href="/#role=${role.search}">See open internships like this</a>.` : ""}`;
 }
 
 function show() {
@@ -106,10 +115,12 @@ addEventListener("drop", (e) => { e.preventDefault(); document.body.classList.re
 
 // ---------------------------------------------------------------- controls
 
-$("#role").addEventListener("change", () => {
+function chosen() {
   try { localStorage.setItem("resume-role", $("#role").value); } catch { /* private window: kept for this visit only */ }
   results();
-});
+}
+$("#role").addEventListener("change", chosen);
+$("#level").addEventListener("click", (e) => { const { level } = e.target.dataset; if (level) { pick(level, $("#role").value); chosen(); } });
 $("#times").addEventListener("click", (e) => { const s = e.target.dataset.s; if (s) { seconds = +s; show(); } });
 $("#hide").addEventListener("click", () => colors(document.body.classList.contains("bare")));
 $("#play").addEventListener("click", () => {
