@@ -1,7 +1,9 @@
-"""Hourly pull: ask employers' own job boards what is open right now.
+"""Ask employers' own job boards what is open right now.
 
-Only public job-board endpoints that need no login are used. A board that answers completely is
-the truth for that board: postings it no longer lists are removed. A board that errors changes nothing.
+Only public job-board endpoints that need no login are used. A Greenhouse, Ashby or Lever board that answers
+lists everything it has, so postings it no longer lists are closed. Workday only lists what the employer tagged
+as an internship, which many forget to do, so a posting missing there is merely in doubt (see build.py).
+A board that errors changes nothing.
 """
 
 import collections
@@ -22,6 +24,8 @@ from extract import IS_INTERN, NOT_INTERN
 UA = "internship-index/1.0 (+https://github.com/kalebtkim/internships)"
 HOST_LIMIT = {"boards-api.greenhouse.io": 12, "api.ashbyhq.com": 6, "api.lever.co": 1, "api.eu.lever.co": 1}
 PAUSE = {"api.lever.co": 1.0, "api.eu.lever.co": 1.0}  # their robots.txt asks for one second
+# Boards asked at once, per platform. Each has its own queue, so a slow one never holds up the rest.
+WORKERS = {"workday": 8, "greenhouse": 12, "ashby": 6, "lever": 1, "lever-eu": 1}
 _slots = collections.defaultdict(lambda: threading.Semaphore(2))
 for _h, _n in HOST_LIMIT.items():
     _slots[_h] = threading.Semaphore(_n)
@@ -146,15 +150,31 @@ def workday(board, known, max_new=60):
     host, site = board.split("/", 1)
     tenant = host.split(".")[0]
     base = f"https://{host}/wday/cxs/{tenant}/{site}"
-    facet = FACETS[f"workday:{board}"] = _facet(getj(f"{base}/jobs", {"appliedFacets": {}, "limit": 1, "offset": 0, "searchText": ""}).get("facets"))
+
+    # Asked once: Workday refuses whoever asks too much, and asking again at once only prolongs that.
+    # A refused board is simply due sooner on the next run.
+    def listing(query, page=0, limit=20):
+        return getj(f"{base}/jobs", {**query, "limit": limit, "offset": page * 20}, tries=1)
+
+    tagged = lambda f: {"appliedFacets": {f[0]: [f[1]]}, "searchText": ""}
+    # The filter that means "intern" hardly ever changes, so it is only looked up again when it finds nothing
+    facet, first = FACETS.get(f"workday:{board}"), None
+    if facet:
+        try:
+            first = listing(tagged(facet))
+        except Gone:
+            pass
+    if not first or not first["total"]:
+        facet, first = _facet(listing({"appliedFacets": {}, "searchText": ""}, limit=1).get("facets")), None
+        FACETS[f"workday:{board}"] = facet
     if not facet:
-        # Without an intern facet the search is fuzzy, so it can add postings but never prove one closed
+        # Without an intern facet the search is fuzzy, so it can add postings but says nothing about the rest
         query, complete, pages = {"appliedFacets": {}, "searchText": "intern"}, False, 3
     else:
-        query, complete, pages = {"appliedFacets": {facet[0]: [facet[1]]}, "searchText": ""}, True, 25
+        query, complete, pages = tagged(facet), True, 25
     posts, total = [], None
     for page in range(pages):
-        r = getj(f"{base}/jobs", {**query, "limit": 20, "offset": page * 20})
+        r = first if first and page == 0 else listing(query, page)
         total = r["total"] if page == 0 else total
         posts += r["jobPostings"]
         if len(r["jobPostings"]) < 20 or len(posts) >= total:
@@ -169,7 +189,10 @@ def workday(board, known, max_new=60):
         live.add(key)
         if key in known or len(out) >= max_new:
             continue
-        d = getj(base + p["externalPath"])
+        try:
+            d = getj(base + p["externalPath"], tries=1)
+        except (urllib.error.URLError, TimeoutError, ConnectionError, Gone):
+            continue      # still new next time
         i = d["jobPostingInfo"]
         places = [i.get("location")] + (i.get("additionalLocations") or [])
         out.append({"key": key, "source": "workday", "title": i["title"], "company": (d.get("hiringOrganization") or {}).get("name"), "location": " | ".join(x for x in places if x), "description": i.get("jobDescription"),
@@ -249,15 +272,18 @@ def poll(boards, known, deadline):
             return b, f"{type(e).__name__}: {str(e)[:80]}", None
 
     results, errors = [], collections.Counter()
-    with cf.ThreadPoolExecutor(32) as ex:
-        for b, status, r in ex.map(one, boards):
-            if status == "ok":
-                ok += 1
-                results.append((b, *r))
-            elif status == "gone":
-                gone += 1
-            else:
-                bad += 1
-                errors[f"{b.split(':')[0]} {status[:60]}"] += 1
+    pools = {kind: cf.ThreadPoolExecutor(n) for kind, n in WORKERS.items()}
+    for done in cf.as_completed([pools[b.split(":")[0]].submit(one, b) for b in boards]):
+        b, status, r = done.result()
+        if status == "ok":
+            ok += 1
+            results.append((b, *r))
+        elif status == "gone":
+            gone += 1
+        else:
+            bad += 1
+            errors[f"{b.split(':')[0]} {status[:60]}"] += 1
+    for pool in pools.values():
+        pool.shutdown()
     print(f"boards ok={ok} gone={gone} failed={bad}", dict(errors.most_common(8)))
     return results

@@ -31,6 +31,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 DATA = ROOT / "out"
 STATE = ROOT / "work" / "records.jsonl.gz"
 FACETS = ROOT / "work" / "facets.json"
+POLLED = ROOT / "work" / "polled.json"   # board -> when it last answered
 NOW = int(time.time())
 MAX_AGE = 365 * 86400
 VERSION = hashlib.md5((ROOT / "pipeline" / "extract.py").read_bytes()).hexdigest()[:8]
@@ -105,7 +106,7 @@ def from_bulk(path, old):
                 continue
             was = old.get(r["k"], {})
             r["seen"] = was.get("seen") or (NOW if old else r["post"] or NOW)
-            for f in ("live", "chk", "board"):
+            for f in ("live", "chk", "board", "doubt"):
                 if was.get(f):
                     r[f] = was[f]
             out[r["k"]] = r
@@ -133,15 +134,20 @@ def refresh(records, minutes):
     every = [b for b in set(hot) | set(count) if hot[b] or count[b] >= 4]
     turn = int(NOW // 3600) % 6
     rest = [b for b in count if b not in set(every) and int(hashlib.md5(b.encode()).hexdigest(), 16) % 6 == turn]
-    every.sort(key=lambda b: -(hot[b] * 3 + count[b]))
+    # There is rarely time for all of them. Whoever has waited longest goes first, sooner the more it tends to have.
+    polled = json.loads(POLLED.read_text()) if POLLED.exists() else {}
+    worth = lambda b: hot[b] * 3 + count[b]
+    queue = sorted(every + rest, key=lambda b: -(NOW - polled.get(b, NOW - 86400)) * (1 + min(worth(b), 9)))
+    every.sort(key=lambda b: -worth(b))
     print(f"polling {len(every)} hot + {len(rest)} of {len(count)} boards")
     by_board = collections.defaultdict(set)
     for k, r in records.items():
         by_board[r["board"]].add(k)
-    added = closed = 0
+    added = closed = doubted = 0
     if FACETS.exists():
         fresh.FACETS.update(json.loads(FACETS.read_text()))
-    for board, live, new in fresh.poll(every + rest, set(records), time.time() + minutes * 60):
+    for board, live, new in fresh.poll(queue, set(records), time.time() + minutes * 60):
+        polled[board] = NOW
         for j in new:
             j["board"] = board
             j["company"] = names.get(board) or j.get("company") or board.split(":")[1].split("/")[0].split(".")[0].replace("-", " ").title()
@@ -154,11 +160,18 @@ def refresh(records, minutes):
             continue
         for k in live & set(records):
             records[k]["live"] = NOW
+            records[k].pop("doubt", None)
         for k in by_board[board] - live:
-            del records[k]
-            closed += 1
+            if not board.startswith("workday:"):
+                del records[k]
+                closed += 1
+            elif records[k].pop("live", None):
+                # It was tagged as an internship and now is not: verify() asks its own page
+                records[k]["doubt"] = 1
+                doubted += 1
     FACETS.write_text(json.dumps(fresh.FACETS))
-    print(f"live boards: +{added} new, -{closed} closed")
+    POLLED.write_text(json.dumps(polled))
+    print(f"live boards: +{added} new, -{closed} closed, {doubted} in doubt")
     # What the 30-second watcher on Cloudflare should ask, best first. Very large boards stay with this job.
     watch = []
     for b in every:
@@ -172,8 +185,8 @@ def refresh(records, minutes):
 
 def verify(records, limit, minutes):
     """Ask, posting by posting, about the ones no live board vouches for. Oldest answer first."""
-    due = [r for r in records.values() if NOW - max(r.get("live") or 0, r.get("chk") or 0, r.get("tried") or 0) > 20 * 3600 and r["url"] and r["src"] not in ("smartrecruiters",)]
-    due.sort(key=lambda r: (r["cc"] != "US", max(r.get("chk") or 0, r.get("tried") or 0), -(r["post"] or 0)))
+    due = [r for r in records.values() if r["url"] and (r.get("doubt") or NOW - max(r.get("live") or 0, r.get("chk") or 0, r.get("tried") or 0) > 20 * 3600 and r["src"] not in ("smartrecruiters",))]
+    due.sort(key=lambda r: (not r.get("doubt"), r["cc"] != "US", max(r.get("chk") or 0, r.get("tried") or 0), -(r["post"] or 0)))
     picked, per_host = [], collections.Counter()
     for r in due:
         host = re.sub(r"^https?://([^/]+).*", r"\1", r["url"])
@@ -203,6 +216,7 @@ def verify(records, limit, minutes):
             records[k]["tried"] = NOW
             if answer is True:
                 records[k]["chk"] = NOW
+                records[k].pop("doubt", None)
             elif answer is False:
                 del records[k]
     print(f"checked {len(picked)} of {len(due)} due: {dict(tally)}")

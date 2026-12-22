@@ -217,7 +217,7 @@ async function isOpen(target) {
 const EVERY = 10_000;
 const PER_TICK = 44;    // the free plan allows 50 requests each time it wakes
 const HOT = 60;         // the first boards on the list, asked every 30 seconds
-const HOT_TICK = 20;    // everything else takes turns with what is left, about every 7 minutes
+const HOT_TICK = 20;    // everything else takes turns with what is left, about every 9 minutes
 const KEEP = 36 * 3600_000;
 const INTERN = /\b(interns?|internships?|co-?ops?|externs?|externships?|summer (?:analyst|associate)|student (?:engineer|researcher|trainee))\b/i;
 const NOT_INTERN = /\bintern(?:ship)?s?\s*(?:&|and|\/)?\s*(?:program|recruit\w*|early careers?|talent)?\s*(?:manager|coordinator|director|recruiter|supervisor|specialist|advisor|lead)\b|\b(?:manager|director|coordinator|head|recruiter)\b\s*(?:of|for|,)\s*(?:\w+\s){0,2}(?:interns|internships|intern(?:ship)? program\w*)\b/i;
@@ -243,9 +243,10 @@ const READERS = {
     const cut = board.indexOf("/"), host = board.slice(0, cut), site = board.slice(cut + 1);
     const r = await ask(`https://${host}/wday/cxs/${host.split(".")[0]}/${site}/jobs`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ appliedFacets: { [parameter]: [id] }, limit: 20, offset: 0, searchText: "" }) });
     if (!r.ok) throw new Error(r.status);
-    const { jobPostings, total } = await r.json();
+    const { jobPostings } = await r.json();
     // The list is newest first, so page one is enough to see anything new. It carries no exact time.
-    return { whole: total <= 20, jobs: jobPostings.filter((j) => j.externalPath && !NOT_INTERN.test(j.title)).map((j) => ({ k: `workday:${host}${j.externalPath}`, t: j.title, loc: j.locationsText, url: `https://${host}/${site}${j.externalPath}`, today: /today/i.test(j.postedOn || "") })) };
+    // Never whole: a posting can lose its intern tag and stay open, so only pipeline/build.py closes these.
+    return { whole: false, jobs: jobPostings.filter((j) => j.externalPath && !NOT_INTERN.test(j.title)).map((j) => ({ k: `workday:${host}${j.externalPath}`, t: j.title, loc: j.locationsText, url: `https://${host}/${site}${j.externalPath}`, today: /today/i.test(j.postedOn || "") })) };
   },
 };
 

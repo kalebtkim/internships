@@ -2,20 +2,20 @@
 
 An internship search engine, served at `intern.kalebkim.dev` behind a password.
 
-It watches 1,100 employers' own job boards around the clock, merges that with a daily read of the open [Stapply job dataset](https://github.com/kalil0321/ats-scrapers) (112 sources), and turns every posting into searchable facts: field, class year or degree, pay, deadline, season, state, remote, skills, major, visa and clearance rules, GPA, hours and extras. Duplicate postings are merged, and each one is checked against its source so closed jobs fall out.
+It watches about 1,400 employers' own job boards around the clock, merges that with a daily read of the open [Stapply job dataset](https://github.com/kalil0321/ats-scrapers) (112 sources), and turns every posting into searchable facts: field, class year or degree, pay, deadline, season, state, remote, skills, major, visa and clearance rules, GPA, hours and extras. Duplicate postings are merged, and each one is checked against its source so closed jobs fall out.
 
 ## How it runs
 
-- **Every 10 seconds** a Cloudflare Durable Object asks 44 job boards whether anything new has appeared. The first 60 boards on the list come round every 30 seconds, the rest about every 7 minutes. 44 is what the free plan's limit of 50 requests per wake-up leaves room for.
+- **Every 10 seconds** a Cloudflare Durable Object asks 44 job boards whether anything new has appeared. The first 60 boards on the list come round every 30 seconds, the rest about every 9 minutes. 44 is what the free plan's limit of 50 requests per wake-up leaves room for.
 - **Every 10 minutes** a GitHub Actions run refreshes from those boards, re-checks a rotating slice of postings for closure, and republishes the data.
-- **Once a day** (around 14:40 UTC) the full open dataset is read again and the whole index is rebuilt.
+- **Once a day** (around 15:40 UTC) the full open dataset is read again and the whole index is rebuilt.
 - Nothing needs to be left on at home: the refresher is GitHub Actions, the watcher is Cloudflare.
 
 Data files live on this repo's **"data" release**, so the site can be rebuilt without bloating git history.
 
 ## Accounts and email alerts
 
-People can sign in with Google to keep saved and applied postings across devices, pick favorite roles (embedded, full stack, hardware and so on) or words, and get an email when a watched company posts a match. At most one email per person every 15 minutes; finds in between are sent together. Only the 1,100 watched boards trigger emails.
+People can sign in with Google to keep saved and applied postings across devices, pick favorite roles (embedded, full stack, hardware and so on) or words, and get an email when a watched company posts a match. At most one email per person every 15 minutes; finds in between are sent together. Only the watched boards trigger emails.
 
 It needs these Cloudflare secrets. Without the first two the site hides accounts; without the third no email is sent.
 
@@ -53,6 +53,7 @@ tests/                  extractor tests and a local preview server
 ```sh
 python3 -m py_compile pipeline/*.py
 python3 tests/test_extract.py
+python3 tests/test_refresh.py
 node tests/test_accounts.mjs
 node tests/serve.mjs          # serves site/ + out/ at http://localhost:8931
 ```
