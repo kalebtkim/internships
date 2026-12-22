@@ -23,7 +23,7 @@ build.FACETS_SEED.write_text(json.dumps({SEEDED: ["workerSubType", "x", 1]}))
 
 
 def row(k, board, **more):
-    return {"k": k, "board": board, "src": board.split(":")[0], "co": "Acme", "url": f"https://x/{k}", "cc": "US", "post": build.NOW, **more}
+    return {"k": k, "board": board, "src": board.split(":")[0], "co": "Acme", "t": "Intern", "cat": "", "url": f"https://x/{k}", "cc": "US", "post": build.NOW, **more}
 
 
 def records():
@@ -61,6 +61,20 @@ build.refresh(recs, 1)
 assert set(recs) == {"wd-tagged", "wd-untagged", "wd-left", "gh-open", "other"}, set(recs)   # only Greenhouse may close by silence
 assert SEEDED in fresh.FACETS   # a new machine starts from the filters already known
 assert recs["wd-left"].get("doubt") and not recs["wd-untagged"].get("doubt") and not recs["wd-tagged"].get("doubt")
+
+# one board spelled two ways is asked once; the fast places go to boards hiring for the wanted roles, not the biggest
+LOUD, CHIP, CHIP2 = "greenhouse:loud", "workday:chip.wd1.myworkdayjobs.com/Jobs", "workday:chip.wd1.myworkdayjobs.com/jobs"
+fresh.FACETS[CHIP2] = ["workerSubType", "x", 1]
+two = {r["k"]: r for r in [row(f"l{i}", LOUD, t="Pharmacy Intern") for i in range(9)] + [row(f"c{i}", CHIP if i % 2 else CHIP2, t="FPGA Intern") for i in range(4)] + [row("a", "greenhouse:aero", t="Avionics Intern")]}
+kept = fresh.boards_from_lists, fresh.poll
+fresh.boards_from_lists = lambda: (collections.Counter({LOUD: 5, CHIP: 1, CHIP2: 1, "greenhouse:aero": 1}), {CHIP: "Chip"})
+fresh.poll = lambda boards, known, deadline: asked.append(list(boards)) or []
+build.refresh(two, 1)
+assert sorted(asked[-1]) == sorted([LOUD, CHIP2, "greenhouse:aero"]), asked[-1]
+assert [w[2] for w in json.loads((tmp / "work" / "watch.json").read_text())][0] == "Chip"
+assert [w[1] for w in json.loads((tmp / "work" / "watch.json").read_text())][1:] == ["aero", "loud"]
+fresh.boards_from_lists, fresh.poll = kept
+build.POLLED.write_text(json.dumps({WD: build.NOW, GH: build.NOW}))
 
 # doubt is settled by the posting's own page; no answer settles nothing
 for answer, kept, doubt in ((None, True, True), (True, True, False), (False, False, False)):

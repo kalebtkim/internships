@@ -32,6 +32,11 @@ DATA = ROOT / "out"
 STATE = ROOT / "work" / "records.jsonl.gz"
 FACETS = ROOT / "work" / "facets.json"
 FACETS_SEED = ROOT / "pipeline" / "facets.json"   # for a machine that has no work/ yet
+# The watcher on Cloudflare asks its first boards most often. Those go to whoever hires most for these roles in the US.
+FAST = re.compile(r"software|\bswe\b|\bsde\b|full[- ]?stack|front[- ]?end|back[- ]?end|\bdeveloper\b|embedded|firmware|hardware|electrical|electronic|circuit|analog|"
+                  r"\bfpga\b|\basic\b|\bvlsi\b|\brtl\b|\bsoc\b|design verification|physical design|silicon|semiconductor|\b[cg]pu\b|robot|mechatronic|autonom|perception|"
+                  r"machine learning|deep learning|computer vision|artificial intelligence|\bml\b|\bai\b|aerospace|aerodynamic|aeronautic|avionics|propulsion|flight|spacecraft|satellite|rocket", re.I)
+FAST_FIELDS = {"Software", "Hardware & electrical", "Robotics & automation", "Aerospace & defense"}
 POLLED = ROOT / "work" / "polled.json"   # board -> when it last answered
 NOW = int(time.time())
 MAX_AGE = 365 * 86400
@@ -121,15 +126,33 @@ def from_bulk(path, old):
     return out
 
 
+def one_spelling(boards):
+    """Workday and Ashby ignore case in a board's name, so links spell the same one in several ways. Board -> the spelling to use."""
+    spelled = collections.defaultdict(set)
+    for b in boards:
+        if b.startswith(("workday:", "ashby:")):
+            spelled[b.lower()].add(b)
+    return {b: min(same, key=lambda s: (not fresh.FACETS.get(s), s)) for same in spelled.values() for b in same}
+
+
 def refresh(records, minutes):
-    hot, names = fresh.boards_from_lists()
+    for known in (FACETS_SEED, FACETS):
+        if known.exists():
+            fresh.FACETS.update(json.loads(known.read_text()))
+    listed, listed_names = fresh.boards_from_lists()
+    same = one_spelling(set(listed) | {r["board"] for r in records.values()})
+    hot, names = collections.Counter(), {same.get(b, b): n for b, n in listed_names.items()}
+    for b, n in listed.items():
+        hot[same.get(b, b)] += n
     directory = fresh.greenhouse_directory()
-    count = collections.Counter()
+    count, wished = collections.Counter(), collections.Counter()
     for r in records.values():
         if r["src"] == "greenhouse" and not r["board"] and r["co"].lower() in directory:
             r["board"] = "greenhouse:" + directory[r["co"].lower()]
         if r["board"]:
+            r["board"] = same.get(r["board"], r["board"])
             count[r["board"]] += 1
+            wished[r["board"]] += r["cc"] in ("US", "") and (r["cat"] in FAST_FIELDS or bool(FAST.search(r["t"])))
             names.setdefault(r["board"], r["co"])
     # Boards the lists point at, or with several internships, every run. The rest take turns.
     every = [b for b in set(hot) | set(count) if hot[b] or count[b] >= 4]
@@ -145,9 +168,6 @@ def refresh(records, minutes):
     for k, r in records.items():
         by_board[r["board"]].add(k)
     added = closed = doubted = 0
-    for known in (FACETS_SEED, FACETS):
-        if known.exists():
-            fresh.FACETS.update(json.loads(known.read_text()))
     for board, live, new in fresh.poll(queue, set(records), time.time() + minutes * 60):
         polled[board] = NOW
         for j in new:
@@ -174,9 +194,9 @@ def refresh(records, minutes):
     FACETS.write_text(json.dumps(fresh.FACETS))
     POLLED.write_text(json.dumps(polled))
     print(f"live boards: +{added} new, -{closed} closed, {doubted} in doubt")
-    # What the 30-second watcher on Cloudflare should ask, best first. Very large boards stay with this job.
+    # What the watcher on Cloudflare should ask, best first. Very large boards stay with this job.
     watch = []
-    for b in every:
+    for b in sorted(every, key=lambda b: (-wished[b], -worth(b))):
         kind, ident = b.split(":", 1)
         if fresh.SIZE.get(b, 0) > 2_500_000 or kind == "workday" and not fresh.FACETS.get(b) or kind.startswith("lever"):
             continue

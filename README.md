@@ -6,7 +6,7 @@ It watches about 1,400 employers' own job boards around the clock, merges that w
 
 ## How it runs
 
-- **Every 10 seconds** a Cloudflare Durable Object asks 44 job boards whether anything new has appeared. The first 60 boards on the list come round every 30 seconds, the rest about every 9 minutes. 44 is what the free plan's limit of 50 requests per wake-up leaves room for.
+- **Every 10 seconds** a Cloudflare Durable Object asks 44 job boards whether anything new has appeared. The first 100 boards on the list come round every 40 seconds, the rest about every 12 minutes. Those 100 are the employers with the most US internships in software, hardware, embedded, chips, robotics, AI and aerospace (`FAST` in `pipeline/build.py`). 44 is what the free plan's limit of 50 requests per wake-up leaves room for.
 - **Every 10 minutes** a GitHub Actions run refreshes from those boards, re-checks a rotating slice of postings for closure, and republishes the data.
 - **Once a day** (around 15:40 UTC) the full open dataset is read again and the whole index is rebuilt.
 - Nothing needs to be left on at home: the refresher is GitHub Actions, the watcher is Cloudflare.

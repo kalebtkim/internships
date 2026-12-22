@@ -216,8 +216,8 @@ async function isOpen(target) {
 
 const EVERY = 10_000;
 const PER_TICK = 44;    // the free plan allows 50 requests each time it wakes
-const HOT = 60;         // the first boards on the list, asked every 30 seconds
-const HOT_TICK = 20;    // everything else takes turns with what is left, about every 9 minutes
+const HOT = 100;        // the first boards on the list, asked every 40 seconds
+const HOT_TICK = 25;    // everything else takes turns with what is left, about every 12 minutes
 const KEEP = 36 * 3600_000;
 const INTERN = /\b(interns?|internships?|co-?ops?|externs?|externships?|summer (?:analyst|associate)|student (?:engineer|researcher|trainee))\b/i;
 const NOT_INTERN = /\bintern(?:ship)?s?\s*(?:&|and|\/)?\s*(?:program|recruit\w*|early careers?|talent)?\s*(?:manager|coordinator|director|recruiter|supervisor|specialist|advisor|lead)\b|\b(?:manager|director|coordinator|head|recruiter)\b\s*(?:of|for|,)\s*(?:\w+\s){0,2}(?:interns|internships|intern(?:ship)? program\w*)\b/i;
