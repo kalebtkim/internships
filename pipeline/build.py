@@ -82,6 +82,20 @@ def _epoch(value):
         return None
 
 
+def earliest(a, b):
+    """The older of two dates given for one posting: an employer's system moves the date forward when a posting is edited
+    or listed again, never back. When both name the same day, the one that has the hour."""
+    if not a or not b:
+        return a or b
+    first, last = sorted((a, b))
+    return last if first % 86400 == 0 and last - first < 86400 else first
+
+
+def dated(r):
+    """When this was posted, or None. Whatever its date says now, it was there when it was first seen."""
+    return min(r["post"], r["seen"]) if r["post"] else None
+
+
 def from_bulk(path, old):
     """Only postings whose text changed are read again, so a normal day touches a few percent of rows."""
     out, errors, total, reused = {}, collections.Counter(), 0, 0
@@ -112,7 +126,8 @@ def from_bulk(path, old):
                 continue
             was = old.get(r["k"], {})
             r["seen"] = was.get("seen") or (NOW if old else r["post"] or NOW)
-            for f in ("live", "chk", "board", "doubt"):
+            r["post"] = earliest(r["post"], was.get("post"))
+            for f in ("live", "chk", "board", "doubt", "ask"):
                 if was.get(f):
                     r[f] = was[f]
             out[r["k"]] = r
@@ -191,6 +206,16 @@ def refresh(records, minutes):
                 # It was tagged as an internship and now is not: verify() asks its own page
                 records[k]["doubt"] = 1
                 doubted += 1
+    # Days are counted where the employer is, so for most of them the day turns over around 8:00 UTC
+    today = (NOW - 8 * 3600) // 86400
+    for k, (days, exact) in fresh.AGES.items():
+        r = records.get(k)
+        if r and not r["post"]:
+            day = (today - days) * 86400
+            if exact:
+                r["post"] = day
+            else:
+                r["seen"] = min(r["seen"], day)    # "30+ days ago": no date, but it was open by then
     FACETS.write_text(json.dumps(fresh.FACETS))
     POLLED.write_text(json.dumps(polled))
     print(f"live boards: +{added} new, -{closed} closed, {doubted} in doubt")
@@ -206,9 +231,10 @@ def refresh(records, minutes):
 
 
 def verify(records, limit, minutes):
-    """Ask, posting by posting, about the ones no live board vouches for. Oldest answer first."""
-    due = [r for r in records.values() if r["url"] and (r.get("doubt") or NOW - max(r.get("live") or 0, r.get("chk") or 0, r.get("tried") or 0) > 20 * 3600 and r["src"] not in ("smartrecruiters",))]
-    due.sort(key=lambda r: (not r.get("doubt"), r["cc"] != "US", max(r.get("chk") or 0, r.get("tried") or 0), -(r["post"] or 0)))
+    """Ask, posting by posting, about the ones that came without a date or that no live board vouches for. Oldest answer first."""
+    undated = lambda r: not r["post"] and NOW >= (r.get("ask") or 0)
+    due = [r for r in records.values() if r["url"] and (r.get("doubt") or (undated(r) or NOW - max(r.get("live") or 0, r.get("chk") or 0, r.get("tried") or 0) > 20 * 3600) and r["src"] not in ("smartrecruiters",))]
+    due.sort(key=lambda r: (not r.get("doubt"), r["cc"] not in ("US", ""), not undated(r), max(r.get("chk") or 0, r.get("tried") or 0), -(r["post"] or r["seen"])))
     picked, per_host = [], collections.Counter()
     for r in due:
         host = re.sub(r"^https?://([^/]+).*", r"\1", r["url"])
@@ -223,19 +249,26 @@ def verify(records, limit, minutes):
     def one(item):
         k, url, host = item
         if time.time() > stop:
-            return k, "late"
+            return k, "late", None
         with fresh._slots["check:" + host]:
             try:
-                return k, check.is_open(url)
+                return k, *check.look(url)
             except Exception:
-                return k, None
+                return k, None, None
 
     with cf.ThreadPoolExecutor(40) as ex:
-        for k, answer in ex.map(one, picked):
+        for k, answer, posted in ex.map(one, picked):
             tally[str(answer)] += 1
             if answer == "late":
                 continue
-            records[k]["tried"] = NOW
+            r = records[k]
+            r["tried"] = NOW
+            if posted and posted <= NOW:
+                tally["dated"] += not r["post"]
+                r["post"] = earliest(r["post"], posted)
+            elif not r["post"]:
+                # A page that opened without a date will hardly have one tomorrow. One that did not open might.
+                r["ask"] = NOW + (7 if answer else 1) * 86400
             if answer is True:
                 records[k]["chk"] = NOW
                 records[k].pop("doubt", None)
@@ -287,8 +320,9 @@ def group(records):
         main["places"] = places[:80]
         main["n"] = len(places)
         main["st"] = sorted({s for r in rows for s in r["st"]})
-        dated = [r["post"] for r in rows if r["post"]]
-        main["post"] = max(dated) if dated else None
+        # The date of the posting this row links to. A copy on another site is often dated later, so it only counts when the employer gives none.
+        own = [r for r in rows if RANK[r["src"]] == RANK[main["src"]]]
+        main["post"] = max((dated(r) for r in own if r["post"]), default=None) or max((dated(r) for r in rows if r["post"]), default=None)
         main["seen"] = min(r["seen"] for r in rows)
         main["ok"] = max(max(r.get("live") or 0, r.get("chk") or 0, r.get("ok") or 0) for r in rows)
         for field in ("pay", "hr", "dl", "gpa", "wk"):
@@ -330,7 +364,7 @@ def merge_reposts(rows):
             for r, rw in first:
                 if rw and len(cw & rw) / len(cw | rw) >= 0.8 and (not c["st"] or not r["st"] or set(c["st"]) & set(r["st"])) and (not c["term"] or not r["term"] or set(c["term"]) & set(r["term"])):
                     gone.add(id(c))
-                    for field in ("pay", "hr", "dl", "gpa", "wk"):
+                    for field in ("pay", "hr", "dl", "gpa", "wk", "post"):
                         r[field] = r.get(field) or c.get(field)
                     break
     return [r for r in rows if id(r) not in gone]
@@ -356,7 +390,7 @@ def news(rows, watched):
     fresh_rows = [r for r in rows if NOW - r["seen"] < 36 * 3600 and NOW - (r["post"] or NOW) < 4 * 86400 and norm_company(r["co"]) not in known]
     # The watcher has little memory. A run that finds more than this has just met a new source, and the US ones go first.
     fresh_rows.sort(key=lambda r: (-r["seen"], r["cc"] not in ("US", "")))
-    return [{"k": r["k"], "t": r["t"], "co": r["co"], "loc": r["loc"], "cc": r["cc"] or "US", "url": r["url"], "post": r["post"] or r["seen"], "seen": r["seen"]} for r in fresh_rows[:4000]]
+    return [{"k": r["k"], "t": r["t"], "co": r["co"], "loc": r["loc"], "cc": r["cc"] or "US", "url": r["url"], "post": r["post"], "seen": r["seen"]} for r in fresh_rows[:4000]]
 
 
 def write_json(path, obj):

@@ -79,7 +79,7 @@ await fire();
 assert.equal(mail.length, 1);
 
 // the next find waits its turn, a refused email is retried, then sent once
-await box.found([job("5", "Systems Intern", { co: "NVIDIA Corporation" })]);
+await box.found([job("5", "Systems Intern", { co: "NVIDIA Corporation", post: null })]);
 await fire();
 assert.equal(mail.length, 1);
 assert.ok(alarm > clock);
@@ -88,6 +88,7 @@ assert.ok(alarm > clock);
 clock = alarm; mailStatus = 200; await fire();
 assert.equal(mail.length, 2);
 assert.match(mail[1].text, /Matched: Any role at NVIDIA Corporation/);
+assert.match(mail[1].text, /Posted: Date not given/);
 
 // opening the unsubscribe link changes nothing; pressing the button does, for that person alone
 const link = new URL(mail[1].headers["List-Unsubscribe"].slice(1, -1));

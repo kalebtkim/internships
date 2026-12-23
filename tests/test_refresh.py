@@ -79,7 +79,7 @@ build.POLLED.write_text(json.dumps({WD: build.NOW, GH: build.NOW}))
 # doubt is settled by the posting's own page; no answer settles nothing
 for answer, kept, doubt in ((None, True, True), (True, True, False), (False, False, False)):
     r = {"wd-left": dict(recs["wd-left"])}
-    check.is_open = lambda url, a=answer: a
+    check.look = lambda url, a=answer: (a, None)
     build.verify(r, 10, 1)
     assert ("wd-left" in r) == kept and bool(r.get("wd-left", {}).get("doubt")) == doubt, answer
 
@@ -107,6 +107,19 @@ for facet, n in ((["workerSubType", "new", 1], 1), (["workerSubType", "old", 1],
     fresh.FACETS[WD] = facet
     assert fresh.workday(WD.split(":", 1)[1], {key}) == ({key}, []) and len(calls) == n, (facet, len(calls))
     assert fresh.FACETS[WD][1] == "new"
+
+# a Workday board says how old each posting is, which dates the ones that came without a date
+listed = {"/job/nine": "Posted 9 Days Ago", "/job/now": "Posted Today", "/job/day": "Posted Yesterday", "/job/old": "Posted 30+ Days Ago", "/job/has": "Posted Today", "/job/mum": None}
+fresh.getj = lambda url, data=None, **kw: {"total": len(listed), "jobPostings": [{"title": "Pharmacy Intern", "externalPath": p, "postedOn": on} for p, on in listed.items()]}
+fresh.AGES.clear()
+wd = {k: row(k, WD, post=None, seen=build.NOW) for k in ("workday:acme.wd1.myworkdayjobs.com" + p for p in listed)}
+named = {k.rsplit("/", 1)[1]: r for k, r in wd.items()}
+named["has"]["post"] = 86400
+fresh.poll = lambda boards, known, deadline: [(WD, *fresh.workday(WD.split(":", 1)[1], known))]
+build.refresh(wd, 1)
+today = (build.NOW - 8 * 3600) // 86400 * 86400
+assert {n: r["post"] for n, r in named.items()} == {"nine": today - 9 * 86400, "now": today, "day": today - 86400, "old": None, "has": 86400, "mum": None}
+assert named["old"]["seen"] == today - 30 * 86400 and named["mum"]["seen"] == build.NOW
 # what the email alerts hear about: new, not old, and not from a company the watcher already asks
 def fresh_row(k, co, seen=0, post=0, cc="US"):
     return {"k": k, "t": "Intern", "co": co, "loc": "", "cc": cc, "url": "u", "seen": build.NOW - seen, "post": post and build.NOW - post}
@@ -114,7 +127,57 @@ def fresh_row(k, co, seen=0, post=0, cc="US"):
 
 DAY = 86400
 got = build.news([fresh_row("new", "Apple"), fresh_row("dated", "Apple", 60, DAY, ""), fresh_row("known", "Apple", 2 * DAY), fresh_row("stale", "Apple", 60, 9 * DAY), fresh_row("watched", "Nvidia Corp")], ["NVIDIA"])
-assert [j["k"] for j in got] == ["new", "dated"] and got[0]["post"] == build.NOW and got[1]["cc"] == "US", got
+assert [j["k"] for j in got] == ["new", "dated"] and not got[0]["post"] and got[1]["cc"] == "US", got
 crowd = build.news([fresh_row(f"x{i}", "Apple", 60, cc="DE") for i in range(4000)] + [fresh_row("us", "Apple", 60), fresh_row("newest", "Apple", 0, cc="DE")], [])
 assert len(crowd) == 4000 and [j["k"] for j in crowd[:2]] == ["newest", "us"]
+
+# when a posting's own page says it was posted
+DEC14 = 1797206400
+for page, want in (
+    ('<meta itemprop="datePosted" content="Mon Dec 14 08:00:00 UTC 2026">', DEC14),
+    ('{"@type":"JobPosting","datePosted":"2026-12-14"}', DEC14),
+    ('{"datePosted":"2026-12-14 00:00:00"}', DEC14),
+    (r'\"datePosted\":\"2026-12-14\" ... "datePosted":"2026-12-14T09:30:00+01:00"', DEC14 + 8 * 3600 + 1800),
+    ("<b>Posted Date</b> <i>12/14/2026</i>", DEC14),
+    ("<b>Date:</b><i> Monday, December 14, 2026 </i>", DEC14),
+    ("<p>Date 1</p><p>Advertised: 14-Dec-2026</p>", DEC14),
+    ("<b>Date de publication</b><i>14/12/2026</i>", DEC14),
+    ("<b>Posted Date</b><i>09/06/2026</i>", None),                                  # June or September
+    ("<b>Start Date</b><i>12/14/2026</i><p>Posted to the Dec 14, 2026 team</p>", None),
+    ('"datePosted":"2026-12-14" "datePosted":"2026-11-02"', None),                  # other jobs on the page
+    ('"datePosted":"soon" "datePosted":"2026-13-40"', None),
+):
+    assert check.posted(page) == want, (page, check.posted(page))
+
+# a date only ever moves back, but the hour of the same day is kept
+assert build.earliest(None, 5) == 5 and build.earliest(5, None) == 5 and build.earliest(None, None) is None
+assert build.earliest(DEC14, DEC14 + 9 * DAY) == DEC14 == build.earliest(DEC14 + 9 * DAY, DEC14)
+assert build.earliest(DEC14, DEC14 + 3600) == DEC14 + 3600 and build.earliest(DEC14 + 3600, DEC14 + DAY) == DEC14 + 3600
+
+# a posting without a date is asked about even when its board just listed it, and not again until it is due
+NINE = build.NOW - 9 * DAY
+asks = []
+for answer, post, ask in (((True, NINE), NINE, None), ((True, None), None, 7), ((None, None), None, 1), ((True, build.NOW + DAY), None, 7)):
+    check.look = lambda url, a=answer: asks.append(url) or a
+    r = {"a": row("a", WD, post=None, seen=build.NOW, live=build.NOW)}
+    build.verify(r, 10, 1)
+    assert r["a"]["post"] == post and r["a"].get("ask") == (ask and build.NOW + ask * DAY), (answer, r)
+    n = len(asks)
+    build.verify(r, 10, 1)
+    assert len(asks) == n, answer
+
+
+# the date a row shows: the employer's, not a copy's, and never later than when it was first seen
+def shown(*rows):
+    base = {"st": [], "loc": "", "dl": None, "lv": [1], "ug": 0, "why": "", "term": [], "seen": build.NOW}
+    out = build.group({r["k"]: {**base, **r} for r in rows})
+    assert len(out) == 1, out
+    return out[0]["post"]
+
+
+own, copy = lambda **m: row("own", GH, **m), lambda **m: row("copy", "phenom:x", url="https://x/copy", **m)
+assert shown(own(post=NINE), copy(post=build.NOW)) == NINE
+assert shown(own(post=None), copy(post=NINE)) == NINE
+assert shown(own(post=None)) is None
+assert shown(own(post=build.NOW, seen=NINE)) == NINE
 print("all pass")

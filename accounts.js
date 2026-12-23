@@ -142,10 +142,14 @@ export function facts(text) {
   ].filter(([, v]) => v);
 }
 
+// Midnight UTC stands for a day without an hour.
+const posted = (t) => !t ? "Date not given" : t % 86400 === 0 ? new Date(t * 1000).toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric" })
+  : `${new Date(t * 1000).toLocaleString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} ET`;
+
 export function letter(jobs, more, unsub) {
   const one = jobs[0], n = jobs.length + more;
   const subject = (n === 1 ? `${one.t} at ${one.co}` : `${n} new internships, including ${one.t} at ${one.co}`).replace(/\s+/g, " ").slice(0, 180);
-  const lines = (j) => [["Company", j.co], ["Place", j.loc || "Not given"], ["Posted", new Date(j.post * 1000).toLocaleString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) + " ET"], ...j.facts, ["Matched", j.why]];
+  const lines = (j) => [["Company", j.co], ["Place", j.loc || "Not given"], ["Posted", posted(j.post)], ...j.facts, ["Matched", j.why]];
   const html = `<div style="max-width:600px;margin:0 auto;font:15px/1.55 'Segoe UI',system-ui,Arial,sans-serif;color:#1b1b20">${jobs.map((j) => `
 <div style="padding:18px 0;border-bottom:1px solid #d9d6cf"><div style="font-size:19px"><a href="${esc(j.url)}" style="color:#1b1b20">${esc(j.t)}</a></div>
 <table role="presentation" style="margin:8px 0 14px;border-collapse:collapse;font-size:14px">${lines(j).map(([k, v]) => `<tr><td style="padding:2px 14px 2px 0;color:#6b6964;vertical-align:top;white-space:nowrap">${k}</td><td style="padding:2px 0">${esc(v)}</td></tr>`).join("")}</table>

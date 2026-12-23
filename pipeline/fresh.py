@@ -34,6 +34,7 @@ for _h, _n in HOST_LIMIT.items():
 
 FACETS = {}  # "workday:host/site" -> [parameter, id, count]: which filter means "intern" on that career site
 SIZE = {}    # board -> bytes it answered with
+AGES = {}    # posting -> (days since it was posted, whether that is exact), as its Workday board lists it
 
 
 class Gone(Exception):
@@ -92,7 +93,7 @@ def greenhouse(slug, known):
         d = getj(f"https://boards-api.greenhouse.io/v1/boards/{slug}/jobs/{j['id']}?pay_transparency=true")
         rng = (d.get("pay_input_ranges") or [None])[0]
         out.append({"key": key, "source": "greenhouse", "title": j["title"], "company": j.get("company_name"), "location": (j.get("location") or {}).get("name"), "description": d.get("content"),
-                    "posted_at": j.get("first_published") or j.get("updated_at"), "url": j["absolute_url"], "application_deadline": j.get("application_deadline"),
+                    "posted_at": j.get("first_published"), "url": j["absolute_url"], "application_deadline": j.get("application_deadline"),
                     "department": ", ".join(x["name"] for x in d.get("departments") or []),
                     **({"salary_min": rng["min_cents"] / 100, "salary_max": rng["max_cents"] / 100, "salary_currency": rng["currency_type"]} if rng and rng.get("min_cents") else {})})
     return {f"greenhouse:{j['id']}" for j in hits}, out
@@ -188,6 +189,8 @@ def workday(board, known, max_new=60):
             continue
         key = f"workday:{host}{p['externalPath']}"
         live.add(key)
+        if m := re.search(r"(today)|(yesterday)|(\d+)(\+?) days? ago", p.get("postedOn") or "", re.I):
+            AGES[key] = 0 if m[1] else 1 if m[2] else int(m[3]), not m[4]
         if key in known or len(out) >= max_new:
             continue
         try:

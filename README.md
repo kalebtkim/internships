@@ -11,6 +11,15 @@ It watches about 1,400 employers' own job boards around the clock, merges that w
 - **Once a day** (around 15:40 UTC) the full open dataset is read again and the whole index is rebuilt.
 - Nothing needs to be left on at home: the refresher is GitHub Actions, the watcher is Cloudflare.
 
+## Posting dates
+
+A job board's "posted 13 hours ago" is often the day it was edited or listed again. The date shown here is the oldest one there is evidence for:
+
+1. The date the employer's own system gives, not a copy's on another site.
+2. If the listing came without one, the age Workday boards list ("Posted 9 Days Ago"), or the date on the posting's own page: `datePosted`, Workday's `startDate`, or a labelled "Posted date".
+3. If that date later moves forward, the earlier one is kept. It is also never later than the day the posting was first seen here.
+4. If the employer gives no date anywhere, the row says when it was *found*, and "Posted in the last..." leaves it out.
+
 Data files live on this repo's **"data" release**, so the site can be rebuilt without bloating git history.
 
 ## Email alerts
@@ -54,7 +63,7 @@ pipeline/bulk.py        daily read of the open dataset
 pipeline/fresh.py       readers for Greenhouse, Lever, Ashby and Workday job boards
 pipeline/build.py       extraction, dedupe, verification, the columnar data files
 pipeline/extract.py     text facts: year, degree, pay, deadline, term, visa, clearance, skills
-pipeline/check.py       is this posting still open? (worker.js has the same rules)
+pipeline/check.py       is this posting still open, and when was it posted? (worker.js has the same rules for the first)
 pipeline/sites.py       which website, and so which logo, belongs to which company
 pipeline/sites.json     what it has found; an empty value shows a letter instead
 pipeline/publish.sh     put out/ on the "data" release

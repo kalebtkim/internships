@@ -46,8 +46,8 @@ async function getJSON(url, init) {
   return r.json();
 }
 
-// A posting dated only by day gets the hour we first saw it, when that was the same day.
-const when = (post, seen) => !post ? seen : post % DAY === 0 && seen > post && seen < post + 2 * DAY ? seen : post;
+// A posting dated only by day gets the hour we first saw it, when that was the same day (which ends at 8:00 UTC on the west coast).
+const when = (post, seen) => !post ? seen : post % DAY === 0 && seen > post && seen < post + DAY + 8 * HOUR ? seen : post;
 
 const UNDERGRAD = 0b11110;
 const ALIAS = { swe: "software engineer", sde: "software", ee: "electrical", hw: "hardware", sw: "software", ml: "machine learning", ai: "artificial intelligence", ds: "data scien", pm: "product manag", ux: "design ux", cs: "computer science", ce: "computer engineering", ece: "computer engineering", me: "mechanical", aero: "aerospace", nyc: "new york", sf: "san francisco", la: "los angeles", dc: "district of columbia", ib: "investment bank", hr: "human resources", dv: "verification", embedded: "embedded", fw: "firmware" };
@@ -111,7 +111,13 @@ function ago(t) {
   if (s < 60 * DAY) { const d = Math.round(s / DAY); return d === 1 ? "yesterday" : `${d} days ago`; }
   return `${Math.round(s / (30 * DAY))} months ago`;
 }
-const postedText = (r) => r.post && r.at === r.post && r.post % DAY === 0 ? (now() - r.post < 1.6 * DAY ? "today" : ago(r.post + DAY / 2)) : ago(r.at);
+// Without a date from the employer, all that is known is a day it was already open. It may be much older.
+function postedText(r) {
+  if (!r.post) return `found ${ago(r.seen)}`;
+  if (r.at !== r.post || r.post % DAY) return ago(r.at);
+  const days = Math.floor((now() - new Date().getTimezoneOffset() * 60) / DAY) - r.post / DAY;
+  return days < 1 ? "today" : ago(now() - days * DAY);
+}
 const dayMs = (iso) => Date.parse(`${iso}T23:59:59`) / 1000;
 const dateText = (t, opts = { month: "short", day: "numeric" }) => new Date(t * 1000).toLocaleDateString("en-US", new Date(t * 1000).getFullYear() === new Date().getFullYear() ? opts : { ...opts, year: "numeric" });
 function closes(r) {
@@ -175,7 +181,7 @@ const any = (list, test) => !list.length || list.some(test);
 function tests() {
   const t = now(), mask = f.lv.reduce((m, i) => m | 1 << i, 0), wantsUg = mask & UNDERGRAD;
   return {
-    posted: (r) => !f.posted || t - r.at <= f.posted,
+    posted: (r) => !f.posted || !!r.post && t - r.at <= f.posted,
     lv: (r) => !mask || !!(r.lv & mask) || (!f.lvOnly && ((wantsUg && r.ug) || (!r.lv && !r.ug))),
     cat: (r) => any(f.cat, (c) => r.cat === c),
     role: (r) => any(f.role, (x) => r.role.includes(x)),
@@ -417,7 +423,7 @@ function rowHTML(r, terms) {
   const note = shut ? `<span class="note bad">Closed</span>` : r.fresh ? `<span class="note">Just found</span>` : lastVisit && r.seen > lastVisit ? `<span class="note">New to you</span>` : "";
   const open = openId === r.id;
   return `<li class="job${shut ? " shut" : ""}" data-id="${r.id}">
-<button type="button" class="row" aria-expanded="${open}">${logo(r)}<span class="ttl"><span>${lit(r.t, terms)}</span>${note}</span><span class="when${now() - r.at < DAY ? " new" : ""}">${postedText(r)}</span>
+<button type="button" class="row" aria-expanded="${open}">${logo(r)}<span class="ttl"><span>${lit(r.t, terms)}</span>${note}</span><span class="when${r.post && now() - r.at < DAY ? " new" : ""}">${postedText(r)}</span>
 <span class="sub"><b>${lit(r.co, terms)}</b>${r.loc ? `<span class="place">${lit(placeText(r.loc), terms)}</span>` : ""}${r.n > 1 ? ` and ${num(r.n - 1)} more` : ""}</span><span class="end${days >= 0 && days < 7 ? " soon" : ""}">${c}</span>
 ${facts ? `<span class="facts">${facts}</span>` : ""}</button>${open ? `<div class="fold"><div class="body"></div></div>` : ""}</li>`;
 }
@@ -468,7 +474,7 @@ async function fill(li, r) {
 ${spec("Who can apply", `${esc(levelText(r)) || "The posting doesn't say"}${d?.why ? `<span class="quote">From the posting: ${esc(d.why)}</span>` : ""}`, !!d?.why)}
 ${spec("Pay", per || (has(r, "unpaid") ? "Unpaid or for credit" : "Not stated"))}
 ${spec("Deadline", r.dl ? dateText(dayMs(r.dl), { weekday: "short", month: "short", day: "numeric" }) : has(r, "rolling") ? "Rolling" : "Not stated")}
-${spec("Posted", r.post ? (r.post % DAY ? new Date(r.post * 1000).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : dateText(r.post + DAY / 2)) : `Date not given, first seen ${dateText(r.seen)}`)}
+${spec("Posted", r.post ? (r.post % DAY ? new Date(r.post * 1000).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : dateText(r.post + DAY / 2)) : `The employer gives no date<span class="quote">It was already open ${dateText(r.seen)} and may be older</span>`)}
 ${spec("Last confirmed open", r.ok ? ago(r.ok) : "")}
 ${spec("Season", esc(r.term.join(", ")))}
 ${spec("Field", esc(meta.cats[r.cat]))}

@@ -231,7 +231,7 @@ const READERS = {
     if (r.status === 304) return null;
     if (!r.ok) throw new Error(r.status);
     const { jobs } = await r.json();
-    return { etag: r.headers.get("ETag"), whole: true, jobs: jobs.filter((j) => wanted(j.title)).map((j) => ({ k: `greenhouse:${j.id}`, t: j.title, loc: j.location?.name, url: j.absolute_url, post: Date.parse(j.first_published || j.updated_at) })) };
+    return { etag: r.headers.get("ETag"), whole: true, jobs: jobs.filter((j) => wanted(j.title)).map((j) => ({ k: `greenhouse:${j.id}`, t: j.title, loc: j.location?.name, url: j.absolute_url, post: Date.parse(j.first_published) })) };
   },
   async ashby([, slug], etag) {
     const r = await ask(`https://api.ashbyhq.com/posting-api/job-board/${slug}`, etag ? { headers: { "If-None-Match": etag } } : {});
