@@ -56,9 +56,10 @@ form { width: min(340px, 100%); }
 h1 { font-size: 30px; font-weight: 200; margin: 0 0 22px; }
 label { display: block; margin-bottom: 6px; font-size: 13px; color: #9c9a94; }
 input, button { font: inherit; width: 100%; min-height: 46px; padding: 8px 14px; border-radius: 0; }
-input { color: inherit; font-size: 16px; background: #1b1b20; border: 1px solid #2c2c33; }
-button { margin-top: 12px; border: 1px solid #e7e4dd; background: #e7e4dd; color: #16161a; font-weight: 400; cursor: pointer; }
+input { color: inherit; font-size: 16px; background: #24242b; border: 0; }
+button { margin-top: 12px; border: 0; background: #e7e4dd; color: #16161a; font-weight: 400; cursor: pointer; }
 :focus-visible { outline: 2px solid #9a6bff; outline-offset: 3px; }
+input:focus { outline: 0; background: #30303a; }
 p { margin: 12px 0 0; color: #f08d86; }
 </style>
 </head>
