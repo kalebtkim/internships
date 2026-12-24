@@ -14,7 +14,7 @@ const secs = (n) => `${n} ${n === 1 ? "second" : "seconds"}`;
 
 const root = $("#portfolio-mode");
 const frame = $("#p-frame"), shot = $("#p-shot"), heat = $("#p-heat"), marks = $("#p-marks"), sheet = $("#p-sheet"), desk = $("#p-desk");
-let seconds = 7, view = "glance", page = null, picture = null, features = null, height = SCREEN.height, width = SCREEN.width;
+let seconds = 7, view = "glance", page = null, picture = null, features = null, siteFeatures = null, height = SCREEN.height, width = SCREEN.width;
 
 const say = (text, busy = false) => { const el = $("#p-say"); el.hidden = !text; el.textContent = text; el.classList.toggle("busy", busy); };
 
@@ -50,7 +50,7 @@ function draw() {
   const first = Math.min(height, picture ? width * (SCREEN.height / SCREEN.width) * 1.0 : SCREEN.height);   // how much of the top the glance maps cover
   if (view === "visit") paint(heat, visitGrid(height), width * scale, height * scale);
   else {
-    paint(heat, density(seconds, picture && seconds > 1 ? features : null), width * scale, first * scale);
+    paint(heat, density(seconds, seconds > 1 ? (picture ? features : siteFeatures) : null), width * scale, first * scale);
     heat.style.height = `${first * scale}px`;
   }
   root.classList.toggle("visit", view === "visit");
@@ -76,12 +76,13 @@ const weightsText = (sets) => Object.entries(sets).map(([k, w]) => `${k} (${Obje
 const SOURCE_FILE = "https://github.com/kalebtkim/internships/blob/main/research/reviewer/SOURCES.md";
 
 function siteResults() {
-  const r = reviewSite(page, { seconds, grid: density(seconds, null) }), err = reachError(seconds), o = siteOverall(r.parts, { visibility: err });
+  const r = reviewSite(page, { seconds, grid: density(seconds, seconds > 1 ? siteFeatures : null) }), err = reachError(seconds), o = siteOverall(r.parts, { visibility: err });
   const g = Object.entries(r.groups);
   $("#p-results").innerHTML = `
     <h2 class="what">${esc(page.title || new URL(page.url).hostname)}</h2>
     ${hero(o, "Overall for this portfolio")}
     <div class="nums">${cell("Visibility", r.parts.visibility, `chance a viewer looks at your name, your code and a way to reach you in the first ${secs(seconds)}, give or take ${points(err)}`)}${cell("Standards", r.parts.standards, "of the page checks pass, each from Lighthouse or WCAG")}${cell("Evidence", r.parts.evidence, "of the two things employers said they read are here")}</div>
+    <p class="quiet sub">${siteFeatures && seconds > 1 ? "Visibility also reads your screenshot's contrast and edges." : `Visibility is estimated from where things sit, so a page that does not fill the screen, like one narrow column, is under-estimated. <label class="link">Add a screenshot<input class="sr" type="file" accept="image/*" data-for="site"></label> of the top of this page and it also reads the page's contrast and edges, which tested more accurate at 3 and 7 seconds.`}</p>
     ${r.nojs ? `<p class="quiet sub">This page has almost no text until its scripts run, and nothing here runs them. The preview and the checks may be missing most of it.</p>` : ""}
     <h2>Where eyes land<span>${seconds} s</span></h2>
     <ul class="cardlist">${g.map(([k, x]) => `<li${x.found && x.reach >= 0.5 ? "" : ' class="half"'}><h3>${esc(x.label)}</h3><p>${x.found ? `${x.found} on the page. About ${pct(Math.max(0, x.reach - err))} to ${pct(Math.min(1, x.reach + err))} of viewers look at one of them in ${secs(seconds)}.` : "Not found on the page."}</p>${x.found ? `<div class="bits"><button type="button" class="bit yes" data-mark="${k}">Show me where</button></div>` : ""}<p class="src">${sourceLink(SITE_SOURCES[x.sourceId])} and ${sourceLink(SITE_SOURCES.ueyes)}</p></li>`).join("")}</ul>
@@ -131,7 +132,7 @@ async function runSite(url) {
   if (reply.error) return say(reply.error);
   say("Laying the page out", true);
   const cleaned = clean(reply.html, reply.url);
-  open("site"); view = "glance"; picture = null; features = null; width = SCREEN.width;
+  open("site"); view = "glance"; picture = null; features = null; siteFeatures = null; width = SCREEN.width;
   page = { ...(await show(frame, cleaned)), url: reply.url };
   height = page.height; say("");
   fit(); siteResults();
@@ -145,19 +146,32 @@ async function runGithub(user) {
   if (!data) return say(`There is no GitHub user called ${user}.`);
   say(""); open("github"); page = null; picture = null; githubResults(user, data);
 }
-async function runShot(file) {
-  if (!file) return;
-  say("Reading your screenshot", true);
+/** A screenshot's features, from the top screenful of the picture. null if it cannot be read as an image. */
+async function readShot(file) {
   const url = URL.createObjectURL(file), img = new Image();
-  try { img.src = url; await img.decode(); } catch { return say("That could not be read as an image. Choose a PNG or JPG screenshot."); }
+  try { img.src = url; await img.decode(); } catch { return null; }
   const { width: w, height: h } = scaleFor(img.naturalWidth, img.naturalHeight), canvas = document.createElement("canvas");
   canvas.width = w; canvas.height = h;
   const ctx = canvas.getContext("2d", { willReadFrequently: true }); ctx.imageSmoothingQuality = "high"; ctx.drawImage(img, 0, 0, w, h);
   // A screenshot of a whole long page is not one screenful. The model learned on screenfuls (height at most 1.11 times the width), so it reads the top of the picture.
   const top = Math.min(h, Math.round(w * 0.625));
-  features = featuresFromPixels(ctx.getImageData(0, 0, w, top).data, w, top);
-  shot.src = url; width = img.naturalWidth; height = img.naturalHeight; picture = { top: top / h };
-  open("shot"); view = "glance"; page = null; say("");
+  return { url, img, top: top / h, features: featuresFromPixels(ctx.getImageData(0, 0, w, top).data, w, top) };
+}
+/** A screenshot of the page already open: it sharpens the visibility estimate and changes nothing else. */
+async function addSiteShot(file) {
+  const shotData = await readShot(file);
+  if (!shotData) return say("That could not be read as an image. Choose a PNG or JPG screenshot.");
+  say(""); siteFeatures = shotData.features; draw(); siteResults();
+}
+async function runShot(file) {
+  if (!file) return;
+  say("Reading your screenshot", true);
+  const read = await readShot(file);
+  if (!read) return say("That could not be read as an image. Choose a PNG or JPG screenshot.");
+  const { url, img } = read;
+  features = read.features;
+  shot.src = url; width = img.naturalWidth; height = img.naturalHeight; picture = { top: read.top };
+  open("shot"); view = "glance"; page = null; siteFeatures = null; say("");
   await new Promise((r) => requestAnimationFrame(r)); fit();
   $("#p-results").innerHTML = `<h2 class="what">Your screenshot</h2>
     <p>The colours show where viewers' eyes land in the first ${secs(seconds)}. They combine where things sit on a page with this screenshot's own contrast, edges, brightness and colour.</p>
@@ -171,14 +185,14 @@ $("#p-form").addEventListener("submit", (e) => {
   if (!t) return say("Type a web address such as kalebkim.dev, or a GitHub name such as github.com/you.");
   return t.kind === "github" ? runGithub(t.user) : runSite(t.url);
 });
-root.addEventListener("change", (e) => { const input = e.target; if (input.matches("input[type=file]")) { runShot(input.files[0]); input.value = ""; } });
+root.addEventListener("change", (e) => { const input = e.target; if (input.matches("input[type=file]")) { (input.dataset.for === "site" ? addSiteShot : runShot)(input.files[0]); input.value = ""; } });
 $("#p-times").addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b || (!page && !picture)) return;
   if (b.dataset.s === "visit") view = "visit"; else { view = "glance"; seconds = +b.dataset.s; if (page) siteResults(); }
   draw();
 });
 $("#p-hide").addEventListener("click", () => { const off = root.classList.toggle("bare"); $("#p-hide").textContent = off ? "Show colors" : "Hide colors"; });
-$("#p-again").addEventListener("click", () => { $("#p-start").hidden = false; $("#p-work").hidden = true; page = null; picture = null; $("#p-url").focus(); });
+$("#p-again").addEventListener("click", () => { $("#p-start").hidden = false; $("#p-work").hidden = true; page = null; picture = null; siteFeatures = null; $("#p-url").focus(); });
 root.addEventListener("click", (e) => {
   const b = e.target.closest("[data-mark]"); if (!b || !page) return;
   const scale = sheet.clientWidth / width, r = reviewSite(page, { seconds }).groups[b.dataset.mark];

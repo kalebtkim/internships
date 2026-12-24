@@ -51,6 +51,7 @@ export async function fetchPage(href, get = fetch) {
       u = next;
       continue;
     }
+    if (r.status >= 520 && r.status <= 530) return { error: "That address does not lead to a working site." };
     if (!r.ok) return { error: `The site answered ${r.status}.` };
     if (!/html/i.test(r.headers.get("content-type") ?? "")) return { error: "That address is not a web page." };
     return { url: u.href, status: r.status, ...(await read(r)) };

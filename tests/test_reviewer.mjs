@@ -171,6 +171,7 @@ const page = (over = {}) => ({
   assert.match((await fetchPage("https://a.dev/", async () => new Response("", { status: 302, headers: { location: "/again" } }))).error, /too many/);
   assert.match((await fetchPage("https://a.dev/", async () => new Response("{}", { headers: { "content-type": "application/json" } }))).error, /not a web page/);
   assert.match((await fetchPage("https://a.dev/", async () => new Response("", { status: 404 }))).error, /404/);
+  assert.match((await fetchPage("https://a.dev/", async () => new Response("", { status: 530 }))).error, /working site/);
   assert.match((await fetchPage("https://a.dev/", async () => { throw new Error("timeout"); })).error, /did not answer/);
   const big = await fetchPage("https://a.dev/", async () => html("x".repeat(2_500_000)));
   assert.equal(big.truncated, true); assert.equal(big.html.length, 2_000_000);
