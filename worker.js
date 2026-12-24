@@ -9,7 +9,7 @@
 //   /api/check   is this one posting still open?
 //   /api/page    one web page's HTML, for the portfolio reviewer (pagefetch.js)
 //   /api/vitals  load speed from PageSpeed Insights, only if the secret PSI_KEY is set (vitals.js)
-//   /api/posting a job posting, pasted or linked, read into the skills it asks for by Workers AI (posting.js)
+//   /api/posting a pasted job posting, read into the skills it asks for by Workers AI (posting.js)
 //   /resume/     moved to /reviewer/
 //   /auth/*, /api/me   optional Google sign-in and email alerts, in accounts.js
 

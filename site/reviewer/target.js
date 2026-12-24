@@ -5,7 +5,7 @@
 // No page code here, so it can be tested.
 
 import { skillFind } from "./skills.js";
-import { SKILLS as FIELD_SKILLS, TITLES as FIELD_TITLES } from "./fields.js";
+import { SKILLS as FIELD_SKILLS, SPLIT, TITLES as FIELD_TITLES } from "./fields.js";
 
 /** How much a skill counts: what the posting calls required, or only preferred. */
 export const WEIGHT = { required: 1, preferred: 0.5 };
@@ -32,8 +32,11 @@ export const FIELDS = Object.keys(FIELD_TITLES);
 /** A pattern for the kinds of job a field's roles are posted under (a plain title, see plainTitle), or null for a field it does not know. */
 export const fieldTitles = (field) => (FIELD_TITLES[field] ? new RegExp(FIELD_TITLES[field]) : null);
 
+/** The field a role chosen from the list belongs to: its group, except that kinds of role cut out of a group (IT support) have a field of their own. */
+export const roleField = (role) => SPLIT[role.group]?.[role.search] ?? role.group;
+
 /** The title patterns for a role chosen from the list: the words of its name, and the field's kinds of job. */
-export const roleTitles = (role) => ({ titles: titleFind(termsOf(role.name)), field: fieldTitles(role.group) });
+export const roleTitles = (role) => ({ titles: titleFind(termsOf(role.name)), field: fieldTitles(roleField(role)) });
 
 /** The skills of a field: those its roles' lists name, at the highest share any gives each, with `own` (a role's own list, [{ key, find, weight }]) kept where it is higher. */
 export function fieldSkills(field, own = []) {

@@ -166,7 +166,7 @@ export const WEIGHTS = {
 };
 
 /** parts: requirements, visibility, clarity in 0..1, degree 0..1 or null when postings name no majors, relevance 0..1 or null with no work to judge. Returns 0..1. */
-export const overall = (parts) => blend(parts, WEIGHTS);
+export const overall = (parts, error = {}) => blend(parts, WEIGHTS, error);
 
 /** How much a degree counts: a named degree fully, any other degree half, none found not at all. */
 export const degreeScore = (fit) => (fit?.state === "match" ? 1 : fit?.state === "other" ? 0.5 : fit?.state === "none" ? 0 : null);

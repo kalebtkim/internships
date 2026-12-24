@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { check, clarity, degreeFit, degreeScore, habits, overall, totals, worth } from "../site/reviewer/check.js";
 import { entries, relevance } from "../site/reviewer/relevance.js";
 import { quality } from "../site/reviewer/quality.js";
-import { FIELDS, fieldSkills, fieldTitles, plainTitle, postingAsked, postingNeeds, postingRole, roleScore, roleTitles, termsOf, textFit, titleFind } from "../site/reviewer/target.js";
+import { FIELDS, fieldSkills, fieldTitles, plainTitle, postingAsked, postingNeeds, postingRole, roleField, roleScore, roleTitles, termsOf, textFit, titleFind } from "../site/reviewer/target.js";
 import { skillFind } from "../site/reviewer/skills.js";
 import { review as reviewSite } from "../site/reviewer/portfolio.js";
 import { review as reviewGithub } from "../site/reviewer/github.js";
@@ -91,7 +91,9 @@ const POSTING = { title: "Embedded Software Intern", company: "Acme", level: "in
   assert.ok(newOn > newOff, "the same two kinds of work, in the other order, score less");
   // each entry: title and bullets
   const titleOnly = relevance(resume(job("Embedded Intern", "Answered phones")), { titles, skills }).entries[0];
-  near(titleOnly.score, 0.4, 1e-12, "a title in the field is 40% of an entry");
+  near(titleOnly.score, 0.4 + 0.6 * 0.5, 1e-12, "a title in the field is 40% of an entry, and its bullets count for at least half even when they name no tool");
+  const noTitleNoSkill = relevance(resume(job("Cashier", "Answered phones")), { titles, skills }).entries[0];
+  assert.equal(noTitleNoSkill.score, 0, "without a title in the field, bullets that name no skill score nothing");
   const bulletsOnly = relevance(resume(job("Cashier", "Ported an RTOS", "Wrote a Python flasher")), { titles, skills }).entries[0];
   near(bulletsOnly.score, 0.6, 1e-12, "bullets that all name main skills are the other 60%");
   assert.deepEqual(bulletsOnly.hits.length, 2);
@@ -117,11 +119,18 @@ const POSTING = { title: "Embedded Software Intern", company: "Acme", level: "in
 
 // ---- a role's field: what its roles are called and what they ask for
 {
-  assert.deepEqual(FIELDS.slice(0, 3), ["Software", "Hardware", "Engineering"]);
+  assert.deepEqual(FIELDS.slice(0, 3), ["Software", "IT and support", "Hardware"]);
   const softwareTitles = fieldTitles("Software");
   for (const t of ["Backend Engineer", "Software Engineering Intern", "DevOps Engineer"]) assert.ok(softwareTitles.test(plainTitle(t)), t);
   for (const t of ["Cashier", "Teaching Assistant", "Northline Freight"]) assert.equal(softwareTitles.test(plainTitle(t)), false, t);
   assert.equal(fieldTitles("Nonsense"), null);
+  // help desk and administration work is its own field, not software
+  const itTitles = fieldTitles("IT and support");
+  for (const t of ["IT Support Intern", "Help Desk Technician", "Systems Administrator"]) assert.ok(itTitles.test(plainTitle(t)) && !softwareTitles.test(plainTitle(t)), t);
+  assert.equal(roleField({ group: "Software", search: "it" }), "IT and support");
+  assert.equal(roleField({ group: "Software", search: "backend" }), "Software");
+  assert.equal(roleField({ group: "Hardware", search: "it" }), "Hardware", "only the cut-out kinds of role move");
+  assert.equal(relevance(resume(school, job("IT Support Intern May 2026", "Reset passwords in Active Directory")), { ...roleTitles({ name: "Software engineer", group: "Software", search: "software" }), skills: fieldSkills("Software", []), min: 25 }).entries[0].title, false, "an IT job is not a software job");
   assert.equal(plainTitle("C++ Developer, (Intern)"), "c++ developer intern ");
   // a field adds the skills only a few fields ask for; a skill every field asks for stays out, unless the role's own list has it
   const generic = fieldSkills("Software", []).map((s) => s.key);
@@ -137,6 +146,12 @@ const POSTING = { title: "Embedded Software Intern", company: "Acme", level: "in
   const cashier = resume(school, job("Cashier Jun. 2025 Aug. 2025", "Handled cash and helped customers", "Opened and closed the store", "Trained two new hires"));
   const software = (layout) => relevance(layout, { ...roleTitles({ name: "Software engineer", group: "Software" }), skills: fieldSkills("Software", [{ key: "Python", find: skillFind("Python"), weight: 58 }]), min: 25 });
   assert.ok(software(backend).score > 0.6, `${software(backend).score}`);
+  const sw = software(backend);
+  assert.ok(sw.low <= sw.score && sw.score <= sw.high);
+  const partly = software(resume(school, job("Cashier Jun. 2025", "Handled cash", "Opened the store", "Used Python at home", "Closed up")));
+  assert.ok(partly.low < partly.score && partly.score < partly.high, "the cutoff for full marks is a judgement, so a score it decides comes with the results under a stricter and a looser one");
+  // a job titled in the field is about it even if its bullets name no tool
+  assert.ok(sw.entries[0].title && sw.entries[0].score >= 0.7, `${sw.entries[0].score}`);
   assert.ok(software(cashier).score < 0.05, `${software(cashier).score}`);
   // a company name that looks like a field's word is not a job in the field
   const freight = resume(school, ["experience", "Experience", [["role", "Barista Jun. 2025"], ["role", "Northline Freight Cafe"], ["text", "Made drinks"]]]);

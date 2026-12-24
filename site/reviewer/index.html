@@ -33,11 +33,11 @@
 </div>
 <div class="posting" id="posting" popover role="group" aria-label="Judge against a job posting">
   <form id="posting-form">
-    <label for="posting-text">Judge against a specific job posting. Paste the job description, or a link to the posting.</label>
-    <textarea id="posting-text" rows="6" spellcheck="false" placeholder="Paste the whole posting, including its requirements, or a link such as https://boards.greenhouse.io/company/jobs/123"></textarea>
+    <label for="posting-text">Judge against a specific job posting. Open the posting, copy its description and paste it here.</label>
+    <textarea id="posting-text" rows="6" spellcheck="false" placeholder="Paste the whole posting, including its requirements and preferred qualifications"></textarea>
     <div class="row"><button class="btn go" id="posting-go" type="submit">Read the posting</button><button class="btn" id="posting-clear" type="button" hidden>Go back to a listed role</button></div>
     <p class="say" id="posting-say" role="status" hidden></p>
-    <p class="quiet">Your resume or portfolio is then judged against what this posting asks for, and for how much of your work is about that job. The text is read by an AI model (Cloudflare Workers AI) and not stored. Links work for Greenhouse, Lever, Ashby and Workday; for other sites, paste the text.</p>
+    <p class="quiet">Your resume or portfolio is then judged against what this posting asks for, and for how much of your work is about that job. The text is read by an AI model (Cloudflare Workers AI) and not stored.</p>
   </form>
   <div id="posting-read" hidden></div>
 </div>

@@ -10,14 +10,19 @@ import { writeFileSync } from "node:fs";
 import { TITLES } from "./titles.mjs";
 import { LISTS, NAMES } from "../../site/reviewer/asked.js";
 
-const groups = [...new Set(TITLES.map((t) => t.group))];
-const titles = Object.fromEntries(groups.map((g) => [g, TITLES.filter((t) => t.group === g).map((t) => `(?:${t.is.source})`).join("|")]));
+// Help desk and systems or network administration are posted under "Software" in titles.mjs, but a resume of IT support work is not about
+// building software. SPLIT names the fields that are cut out of a group, by the role's `search` key.
+const SPLIT = { Software: { it: "IT and support" } };
+const fieldKey = (group, search) => SPLIT[group]?.[search] ?? group;
+
+const groups = [...new Set(TITLES.map((t) => fieldKey(t.group, t.search)))];
+const titles = Object.fromEntries(groups.map((g) => [g, TITLES.filter((t) => fieldKey(t.group, t.search) === g).map((t) => `(?:${t.is.source})`).join("|")]));
 
 const skills = {};
 for (const [, a] of Object.entries(LISTS)) {
   const role = a[5];
   if (!role) continue;
-  const flat = a[2], seen = (skills[role[1]] ??= new Map());
+  const flat = a[2], seen = (skills[fieldKey(role[1], role[3])] ??= new Map());
   for (let i = 0; i < flat.length; i += 2) seen.set(NAMES[flat[i]], Math.max(seen.get(NAMES[flat[i]]) ?? 0, flat[i + 1]));
 }
 // A skill that many fields ask for (Python, Excel, troubleshooting, project management) says nothing about which field a job is in, so only skills
@@ -28,8 +33,10 @@ for (const m of Object.values(skills)) for (const [name, share] of m) if (share 
 const top = Object.fromEntries(Object.entries(skills).map(([g, m]) => [g, [...m].filter(([n, share]) => share >= SHARE && spread.get(n) <= SPREAD).sort((a, b) => b[1] - a[1])]));
 
 const out = `// Made by research/requirements/fields.mjs from titles.mjs and asked.js. Do not edit by hand.
+// SPLIT: group -> role search key -> the field a role of that kind belongs to instead of its group.
 // TITLES: field (a role's group) -> a pattern for job titles in it, matched against a lower case title with punctuation turned into spaces.
 // SKILLS: field -> [skill, the highest % of postings naming it in any of the field's roles], most named first.
+export const SPLIT = ${JSON.stringify(SPLIT)};
 export const TITLES = ${JSON.stringify(titles)};
 export const SKILLS = ${JSON.stringify(top)};
 `;

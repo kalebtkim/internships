@@ -1,5 +1,5 @@
 // The box where someone gives a job posting, shared by the resume and the portfolio side: what is read from it is kept here and both sides ask for it.
-// The text (or link) goes to /api/posting, which has an AI model pick out what it asks for; the visitor can then remove anything it got wrong.
+// The pasted text goes to /api/posting, which has an AI model pick out what it asks for; the visitor can then remove anything it got wrong.
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -43,8 +43,9 @@ function draw() {
 $("#posting-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const text = $("#posting-text").value.trim();
-  if (!text) return say("Paste the posting, or a link to it.");
-  say(/^https?:\/\/\S+$/i.test(text) ? "Fetching the posting" : "Reading the posting", true);
+  if (!text) return say("Paste the posting's text.");
+  if (/^https?:\/\/\S+$/i.test(text)) return say("That is a link. Open the posting, copy its description and paste the text here.");
+  say("Reading the posting", true);
   $("#posting-go").disabled = true;
   let reply;
   try {
