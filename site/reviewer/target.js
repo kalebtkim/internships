@@ -35,6 +35,12 @@ export const fieldTitles = (field) => (FIELD_TITLES[field] ? new RegExp(FIELD_TI
 /** The field a role chosen from the list belongs to: its group, except that kinds of role cut out of a group (IT support) have a field of their own. */
 export const roleField = (role) => SPLIT[role.group]?.[role.search] ?? role.group;
 
+/** A pattern for the kinds of job in every field but this one, so a title can be told apart from one that says nothing either way. */
+export function otherTitles(field) {
+  const rest = Object.entries(FIELD_TITLES).filter(([name]) => name !== field).map(([, source]) => `(?:${source})`);
+  return rest.length ? new RegExp(rest.join("|")) : null;
+}
+
 /** The title patterns for a role chosen from the list: the words of its name, and the field's kinds of job. */
 export const roleTitles = (role) => ({ titles: titleFind(termsOf(role.name)), field: fieldTitles(roleField(role)) });
 

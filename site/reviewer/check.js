@@ -71,16 +71,23 @@ export function totals(results, scans) {
     r.seen = r.any ? seen(r.parts.flatMap((p) => p.lines)) : mean(r.parts.map((p) => seen(p.lines)));
   }
   const scored = results.filter((r) => r.scored);
+  // credit: how much of a skill counts, 0..1, where the page judged where it sits (score.js); else it counts if it is anywhere on the page.
+  // visible: of the skills that count, how much is noticed, so a skill that is missing is held against Requirements once and not again here.
+  const credit = (r) => r.credit ?? r.present, share = (r) => r.share ?? 1;
+  const visible = (rs) => { const total = rs.reduce((a, r) => a + share(r) * credit(r), 0); return total ? rs.reduce((a, r) => a + share(r) * credit(r) * r.seen, 0) / total : 0; };
   // A job posting names exactly what it wants, so its list is out of its whole weight, not out of what a typical posting names.
   if (scored.length && scored.every((r) => r.label)) {
     const whole = scored.reduce((a, r) => a + r.share, 0), of = (f) => scored.reduce((a, r) => a + r.share * f(r), 0) / whole;
-    return { covered: of((r) => r.covered), present: of((r) => r.present), noticed: of((r) => r.seen), typical: scored.length };
+    return { covered: of((r) => r.covered), present: of((r) => r.present), noticed: of((r) => r.seen), credited: of(credit), visible: visible(scored), typical: scored.length };
   }
   if (scored.length && scored.every((r) => r.share != null)) {
-    const typical = typicalShare(scored), of = (f) => Math.min(1, scored.reduce((a, r) => a + r.share * f(r), 0) / typical);
-    return { covered: of((r) => r.covered), present: of((r) => r.present), noticed: of((r) => r.seen), typical: Math.max(1, Math.round(scored.reduce((a, r) => a + r.share, 0) / 100)) };
+    const typical = typicalShare(scored), n = Math.max(1, Math.round(scored.reduce((a, r) => a + r.share, 0) / 100)), of = (f) => Math.min(1, scored.reduce((a, r) => a + r.share * f(r), 0) / typical);
+    // What counts is the best a typical posting's worth of the list: the N skills worth most to this resume, N being how many a posting names. Long lists of
+    // skills each worth little (listed, or under unrelated jobs) therefore cannot add up to the same as a few that are really shown.
+    const best = scored.map((r) => r.share * credit(r)).sort((a, b) => b - a).slice(0, n).reduce((a, b) => a + b, 0) / typical;
+    return { covered: of((r) => r.covered), present: of((r) => r.present), noticed: of((r) => r.seen), credited: Math.min(1, best), visible: visible(scored), typical: n };
   }
-  return { covered: mean(scored.map((r) => r.covered)), present: mean(scored.map((r) => r.present)), noticed: mean(scored.map((r) => r.seen)), typical: null };
+  return { covered: mean(scored.map((r) => r.covered)), present: mean(scored.map((r) => r.present)), noticed: mean(scored.map((r) => r.seen)), credited: mean(scored.map(credit)), visible: visible(scored), typical: null };
 }
 
 /** How many points of that score one more skill is worth: its share of what a typical posting names. */
@@ -151,21 +158,21 @@ export const clarity = (checks) => (checks.length ? checks.filter((h) => h.ok).l
 
 /**
  * How the overall score is built: Requirements and Visibility say how well the resume fits the role; Clarity, the degree and relevance can only
- * hold it back (see blend.js). Relevance is how much of the resume's work is about the role (relevance.js), so a resume that names the right
- * skills in work that is about something else cannot score like one whose work is the role.
+ * hold it back (see blend.js). relevanceGate is how much of the resume's work is about the role (relevance.js) put on a scale where a typical
+ * resume for the role is 1 and one that is not about it at all is 0 (score.js), so a resume that names the right skills in work that is about
+ * something else cannot score like one whose work is the role.
  */
 export const WEIGHTS = {
-  "the usual": { fit: { requirements: 0.55, visibility: 0.45 }, polish: { clarity: 0.25, degree: 0.15, relevance: 0.5 } },
-  "what you say matters most": { fit: { requirements: 0.75, visibility: 0.25 }, polish: { clarity: 0.25, degree: 0.15, relevance: 0.5 } },
-  "being seen matters most": { fit: { requirements: 0.35, visibility: 0.65 }, polish: { clarity: 0.25, degree: 0.15, relevance: 0.5 } },
-  "a clean resume matters most": { fit: { requirements: 0.55, visibility: 0.45 }, polish: { clarity: 0.45, degree: 0.15, relevance: 0.5 } },
-  "the degree is a filter": { fit: { requirements: 0.55, visibility: 0.45 }, polish: { clarity: 0.25, degree: 0.35, relevance: 0.5 } },
-  "polish hardly matters": { fit: { requirements: 0.55, visibility: 0.45 }, polish: { clarity: 0.10, degree: 0.05, relevance: 0.5 } },
-  "the work must be about the role": { fit: { requirements: 0.55, visibility: 0.45 }, polish: { clarity: 0.25, degree: 0.15, relevance: 0.75 } },
-  "relevance counts for less": { fit: { requirements: 0.55, visibility: 0.45 }, polish: { clarity: 0.25, degree: 0.15, relevance: 0.25 } },
+  "the usual": { fit: { requirements: 0.55, visibility: 0.45 }, polish: { clarity: 0.25, degree: 0.15, relevanceGate: 1 } },
+  "what you say matters most": { fit: { requirements: 0.75, visibility: 0.25 }, polish: { clarity: 0.25, degree: 0.15, relevanceGate: 1 } },
+  "being seen matters most": { fit: { requirements: 0.35, visibility: 0.65 }, polish: { clarity: 0.25, degree: 0.15, relevanceGate: 1 } },
+  "a clean resume matters most": { fit: { requirements: 0.55, visibility: 0.45 }, polish: { clarity: 0.45, degree: 0.15, relevanceGate: 1 } },
+  "the degree is a filter": { fit: { requirements: 0.55, visibility: 0.45 }, polish: { clarity: 0.25, degree: 0.35, relevanceGate: 1 } },
+  "polish hardly matters": { fit: { requirements: 0.55, visibility: 0.45 }, polish: { clarity: 0.10, degree: 0.05, relevanceGate: 1 } },
+  "relevance counts for less": { fit: { requirements: 0.55, visibility: 0.45 }, polish: { clarity: 0.25, degree: 0.15, relevanceGate: 0.5 } },
 };
 
-/** parts: requirements, visibility, clarity in 0..1, degree 0..1 or null when postings name no majors, relevance 0..1 or null with no work to judge. Returns 0..1. */
+/** parts: requirements, visibility, clarity in 0..1, degree 0..1 or null when postings name no majors, relevanceGate 0..1 or null with no work to judge. Returns 0..1. */
 export const overall = (parts, error = {}) => blend(parts, WEIGHTS, error);
 
 /** How much a degree counts: a named degree fully, any other degree half, none found not at all. */

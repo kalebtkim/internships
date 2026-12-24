@@ -86,8 +86,8 @@ const state = (layout, role, say, part) => get(layout, role, say).parts.find((p)
 {
   const r = resume(school, job("Wrote C for an RTOS on Linux with bash, an LLM and an FPGA with two engineers", "Took direction from my mentor"));
   const found = check(r, NEEDS.embedded), all = [r.lines.map((_, line) => ({ line }))];
-  assert.deepEqual(totals(found, all), { covered: 1, present: 1, noticed: 1, typical: null });
-  assert.deepEqual(totals(found, [[{ line: 0 }]]), { covered: 1, present: 1, noticed: 0, typical: null });
+  assert.deepEqual(totals(found, all), { covered: 1, present: 1, noticed: 1, credited: 1, visible: 1, typical: null });
+  assert.deepEqual(totals(found, [[{ line: 0 }]]), { covered: 1, present: 1, noticed: 0, credited: 1, visible: 0, typical: null });
   assert.equal(found.filter((x) => !x.scored).length, 1);
 }
 

@@ -2,7 +2,7 @@
 
 import { Viewer } from "./heatmap.js";
 import { check, clarity, degreeFit, degreeScore, habits, mostRead, overall, totals, WEIGHTS, worth } from "./check.js";
-import { relevance } from "./relevance.js";
+import { scoreParts } from "./score.js";
 import { quality, WEIGHTS as QUALITY_WEIGHTS } from "./quality.js";
 import { fieldSkills, postingAsked, postingRole, roleField, roleTitles } from "./target.js";
 import { onPosting, posting } from "./posting-panel.js";
@@ -77,17 +77,17 @@ let built = null;           // nor does how well the resume is built
 const strength = () => (built ??= quality(viewer.layout));
 /** The four parts of the overall score for one role. Requirements and visibility are the postings' list where there is one. */
 function partsOf(key, found = asked(key) ? askedFound(key) : check(viewer.layout, NEEDS[key])) {
-  const a = asked(key), t = totals(found, viewer.scans);
+  const a = asked(key);
   neat ??= clarity(habits(viewer.layout));
   // Relevance asks about the role's whole field: for a role from the list, the skills of every role in its group that at least a quarter of postings name;
   // for a posting, its own skills (a required one counts in full, a preferred one half) and, if it names a field, that field's.
   // His list counts each of its skills the same.
   const own = a ? a.parts.map((p) => ({ key: p.name, find: p.find, weight: p.share })) : NEEDS[key].needs.filter((n) => !n.extra && !n.ask).flatMap((n) => n.parts.map((p) => ({ key: p.name, find: p.find, weight: 1 })));
-  const rel = relevance(viewer.layout, key === "posting" ? { titles: ROLES[key].titles, field: ROLES[key].field, skills: fieldSkills(ROLES[key].posting.group, own), min: 25 } : { ...roleTitles(ROLES[key]), skills: fieldSkills(roleField(ROLES[key]), own), min: 25 });
-  return { requirements: a ? t.present : t.covered, bullets: t.covered, visibility: t.noticed, clarity: neat, degree: a ? degreeScore(degreeFit(viewer.layout, a)) : null, relevance: rel ? rel.score : null, relMargin: rel ? (rel.high - rel.low) / 2 : 0, rel };
+  const field = key === "posting" ? { titles: ROLES[key].titles, field: ROLES[key].field, fieldName: ROLES[key].posting.group } : { ...roleTitles(ROLES[key]), fieldName: roleField(ROLES[key]) };
+  return scoreParts(viewer.layout, viewer.scans, { found, own, ...field, list: !!a, degree: a ? degreeScore(degreeFit(viewer.layout, a)) : null, clarity: neat });
 }
 const scoreOf = (key) => {
-  if (!scores.has(key)) { const parts = partsOf(key); scores.set(key, { parts, ...overall(parts, { relevance: parts.relMargin }) }); }
+  if (!scores.has(key)) { const parts = partsOf(key); scores.set(key, { parts, ...overall(parts, { relevanceGate: parts.relMargin }) }); }
   return scores.get(key).score;
 };
 
@@ -171,9 +171,9 @@ function relevanceHTML(rel) {
   if (!rel) return "";
   const text = (ids) => ids.map((i) => viewer.layout.lines[i].text).join(" ");
   const items = rel.entries.map((e) => {
-    const name = e.head.length ? text(e.head) : "Bullets with no title line", verdict = e.score >= 0.67 ? "About this role." : e.score >= 0.34 ? "Partly about this role." : "Not much about this role.";
-    const why = [e.title === true && "Its title is in the field.", e.title === false && "Its title is not in the field.", `${pct(e.lines)} of its bullet lines name one of the role's main skills.`].filter(Boolean).join(" ");
-    return `<li${e.score >= 0.67 ? "" : ` class="half"`}><h3>${esc(name.length > 80 ? `${name.slice(0, 79)}…` : name)}</h3><p>${verdict} ${why}</p>${e.hits.length ? `<div class="bits"><button type="button" class="bit yes" data-lines="${e.hits}">Show those lines</button></div>` : ""}</li>`;
+    const name = e.head.length ? text(e.head) : "Bullets with no title line", verdict = !e.known ? "Not counted." : e.score >= 0.67 ? "About this role." : e.score >= 0.34 ? "Partly about this role." : "Not much about this role.";
+    const why = !e.known ? "Nothing in it says what field it is in: its title is not a kind of job and its lines name none of the role's skills. Name the tools or the field and it will count." : [e.title === true && "Its title is in the field.", e.title === false && "Its title is not in the field.", `${pct(e.lines)} of its lines name a skill of the role's field.`].filter(Boolean).join(" ");
+    return `<li${e.known && e.score >= 0.67 ? "" : ` class="half"`}><h3>${esc(name.length > 80 ? `${name.slice(0, 79)}…` : name)}</h3><p>${verdict} ${why}</p>${e.hits.length ? `<div class="bits"><button type="button" class="bit yes" data-lines="${e.hits}">Show those lines</button></div>` : ""}</li>`;
   });
   return block("Is your work about this role?", rel.entries.length, `<p class="fine">Naming the right skills does not help much if the jobs and projects they sit in are about something else. Each is judged on its title and on its bullets, and the newest count most.${rel.score < 0.4 ? " Most of your work here is about something else, which holds the overall score down. If a job or project does involve this field, say so in its title line and bullets." : ""}</p>${cards(items)}`);
 }
@@ -204,12 +204,12 @@ function results() {
     <div class="nums four">${["requirements", "visibility", "relevance", "clarity"].map((k) => `<div><b></b><h3></h3><span></span><i></i></div>`).join("")}</div><p class="quiet sub"></p>
     <div class="quality"><b></b><div><h3>Resume quality</h3><span>how well it is built, whatever the job: bullets, tools named, contact and sections, length and layout</span><p class="qrange"></p></div></div>`;
   scores.delete(role);
-  const parts = partsOf(role, found), whole = overall(parts, { relevance: parts.relMargin });
+  const parts = partsOf(role, found), whole = overall(parts, { relevanceGate: parts.relMargin });
   scores.set(role, { parts, ...whole });
   $(".overall b").textContent = pct(whole.score);
   $(".overall span").textContent = `Fit for ${r.name}`;
   $(".range").textContent = `Likely range ${pct(whole.low)} to ${pct(whole.high)}. A judgement, not a measurement.`;
-  const cells = [["requirements", "Requirements", post ? "of what postings ask for is on your resume" : "of his list is on your resume"], ["visibility", "Visibility", `of it gets noticed in ${Math.round(seconds)} seconds`], ["relevance", "Relevance", parts.relevance == null ? "no jobs or projects found to judge" : "of your work is about this role"], ["clarity", "Clarity", "of the layout and wording checks pass"]];
+  const cells = [["requirements", "Requirements", post ? "of what postings ask for is on your resume" : "of his list is on your resume"], ["visibility", "Visibility", `of the skills you show get noticed in ${Math.round(seconds)} seconds`], ["relevance", "Relevance", parts.relevance == null ? "no jobs or projects found to judge" : "of your work is about this role"], ["clarity", "Clarity", "of the layout and wording checks pass"]];
   document.querySelectorAll(".nums > div").forEach((el, i) => {
     const [k, name, what] = cells[i];
     el.querySelector("b").textContent = parts[k] == null ? "–" : pct(parts[k]); el.querySelector("h3").textContent = name; el.querySelector("span").textContent = what; el.querySelector("i").style.width = parts[k] == null ? "0" : pct(parts[k]);
@@ -217,8 +217,7 @@ function results() {
   const strong = strength();
   $(".quality b").textContent = pct(strong.score);
   $(".qrange").textContent = `Likely range ${pct(strong.low)} to ${pct(strong.high)}. Does not depend on the role.`;
-  $(".sub").textContent = a?.posting ? `Requirements is the weighted share of the posting's skills that appear anywhere on the page; ${pct(parts.bullets)} of that sits in a bullet, which is where he says a skill counts.`
-    : post ? `Requirements counts a skill anywhere on the page and weights it by how many postings name it; ${pct(parts.bullets)} of that sits in a bullet, which is where he says a skill counts.` : "";
+  $(".sub").textContent = post ? `Requirements gives a skill full credit in a bullet under a job about this role, less under a job about something else, and half when it is only in a skills list${a?.posting ? "" : ", weighted by how many postings name it"}. An applicant tracking system looking anywhere on the page would find ${pct(parts.listed)} of the list; ${pct(parts.bullets)} of it is in a bullet at all.` : "";
 
   const reads = post && gaps.length ? mostRead(viewer.layout, viewer.scans, 2) : [];
   const degrees = a ? cards([educationHTML(a, degreeFit(viewer.layout, a))].filter(Boolean)) : "";
@@ -243,9 +242,9 @@ function results() {
     + onetHTML(role)
     + `<details><summary>How the scores work</summary>
       <p class="quiet">The counts of what postings ask for were made on ${builtOn()} and are redone every few months (research/requirements/rebuild.sh).</p>
-      <p class="quiet"><b>Requirements</b> ${a?.posting ? `is the share of the posting's skills that are on your resume. A required skill counts in full and a preferred one half, and it is out of everything the posting lists, so a resume that shows every required skill but no preferred one scores below 100%. The list was read by an AI model and checked against the posting's text.` : post ? `is how much of what postings ask for is on your resume, out of what a typical posting names: about ${parts.typical} of the ${found.length} skills listed, the most-named first. Showing that much scores 100%, because nobody needs every skill and a posting that names Python rarely names all the other languages. Each skill counts as many points as the share of postings that name it. Read it as how much of the usual wording you cover, not as a chance of an interview.` : "is the share of his list for this role that you show in a bullet."}</p>
-      <p class="quiet"><b>Visibility</b> is the share of those skills that sit on lines the simulated recruiters read in the time you chose. <b>Clarity</b> is the share of the layout and wording checks that pass, nearly all from his videos.</p>
-      <p class="quiet"><b>Fit</b>, the big number, is how well the resume fits the role, Requirements (55%) and Visibility (45%), held back by up to a quarter for layout and wording problems, by up to half when little of your work is about the role (Relevance), and by up to 15% for ${parts.degree == null ? "a degree the postings do not name (not used here: these postings name no degrees)" : "a degree the postings do not name"}. A clean layout cannot make up for missing what the role asks for. The parts are measured. How much each counts is my judgement: no study has linked any of these to interviews or offers. The range is the lowest and highest overall under ${Object.keys(WEIGHTS).length} ways of weighing them: ${Object.keys(WEIGHTS).join("; ")}. Subjectivity is large, so read the range, not the middle.</p>
+      <p class="quiet"><b>Requirements</b> ${a?.posting ? `is the share of the posting's skills that are on your resume. A required skill counts in full and a preferred one half, and it is out of everything the posting lists, so a resume that shows every required skill but no preferred one scores below 100%. The list was read by an AI model and checked against the posting's text.` : post ? `is how much of what postings ask for is on your resume, out of what a typical posting names: about ${parts.typical} of the ${found.length} skills listed, the most-named first. Showing that much scores 100%, because nobody needs every skill and a posting that names Python rarely names all the other languages. Each skill counts as many points as the share of postings that name it. Read it as how much of the usual wording you cover, not as a chance of an interview.` : "is the share of his list for this role that you show in a bullet."}${post ? ` Where a skill sits matters: in a bullet under a job or project that is about the role it counts in full; under one about something else it counts 20% plus the rest in proportion to how much that job is about the role; only in a skills list it counts half, scaled down again when the work behind the list is not about the role. And only the best few count: a typical posting names about ${parts.typical} of the skills, so that many of the skills worth most to your resume are measured against the same number of the most-named ones. So listing every skill under an unrelated job, or in a long skills list, does not score like doing the work.` : ""}</p>
+      <p class="quiet"><b>Visibility</b> is, of the skills that count, the share the simulated recruiters would see on the lines they read in the time you chose, so a missing skill is held against Requirements and not twice. <b>Clarity</b> is the share of the layout and wording checks that pass, nearly all from his videos.</p>
+      <p class="quiet"><b>Fit</b>, the big number, is how well the resume fits the role, Requirements (55%) and Visibility (45%), held back by up to a quarter for layout and wording problems, in proportion to how little of your work is about the role (Relevance, on a scale where a resume plainly about the role counts as 70% and one below 15% as none, so a resume whose work is not about the role at all cannot score), and by up to 15% for ${parts.degree == null ? "a degree the postings do not name (not used here: these postings name no degrees)" : "a degree the postings do not name"}. A clean layout cannot make up for missing what the role asks for. The parts are measured. How much each counts is my judgement: no study has linked any of these to interviews or offers. The range is the lowest and highest overall under ${Object.keys(WEIGHTS).length} ways of weighing them: ${Object.keys(WEIGHTS).join("; ")}. Subjectivity is large, so read the range, not the middle.</p>
       <p class="quiet"><b>Relevance</b> asks whether the jobs and projects the skills sit in are about the role. Each one is scored on whether its title names the role's field and on how many of its lines name a skill of the role's field; the newest count most. A job whose title is in the field counts for at least half on its bullets even if they name no tool. So a resume that names Python and Git inside a cashier's bullets scores well on Requirements and poorly here. How many lines earn full marks (a third) is my judgement, so Relevance is also worked out with a stricter and a looser cutoff and the range on Fit covers both.</p>
       <p class="quiet"><b>Resume quality</b> does not depend on the role. It blends five parts: layout and wording (from his videos), impact (bullets with numbers and bullets that open with what you did), specificity (bullets that name a tool), the basics (contact line, education, work, skills) and length. Only the layout and wording part comes from his videos. The rest is common resume advice, not measured against interviews or offers, so the page shows a range under ${Object.keys(QUALITY_WEIGHTS).length} ways of weighing them: ${Object.keys(QUALITY_WEIGHTS).join("; ")}.</p>
       <p class="quiet">It looks for words, so it can miss a good sentence or credit a weak one. This is one recruiter's opinion, and only add what is true.</p>

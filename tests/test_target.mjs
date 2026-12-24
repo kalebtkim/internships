@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { check, clarity, degreeFit, degreeScore, habits, overall, totals, worth } from "../site/reviewer/check.js";
 import { entries, relevance } from "../site/reviewer/relevance.js";
 import { quality } from "../site/reviewer/quality.js";
+import { credit, gate, scoreParts } from "../site/reviewer/score.js";
 import { FIELDS, fieldSkills, fieldTitles, plainTitle, postingAsked, postingNeeds, postingRole, roleField, roleScore, roleTitles, termsOf, textFit, titleFind } from "../site/reviewer/target.js";
 import { skillFind } from "../site/reviewer/skills.js";
 import { review as reviewSite } from "../site/reviewer/portfolio.js";
@@ -60,26 +61,28 @@ const POSTING = { title: "Embedded Software Intern", company: "Acme", level: "in
   assert.deepEqual([none.covered, none.present], [0, 0]);
 }
 
-// ---- relevance: the same skills in work that is about something else
+// ---- the same skills in work that is about something else
 {
-  const relevant = resume(school, job("Firmware Intern May 2026 Aug. 2026", "Debugged SPI faults on an RTOS with a logic analyzer", "Wrote Python scripts to test the boot path"));
-  const stuffed = resume(school, job("Cashier Jun. 2025 Aug. 2025", "Handled cash and helped customers find items", "Opened and closed the store", "Used Python, Linux, an RTOS and debugging tools at home"));
+  const relevant = resume(school, job("Firmware Intern May 2026 Aug. 2026", "Debugged SPI faults on an RTOS with a logic analyzer", "Wrote Python scripts to test the boot path"), ["skills", "Skills", [["text", "Python, Linux, RTOS"]]]);
+  const stuffed = resume(school, job("Cashier Jun. 2025 Aug. 2025", "Handled cash and helped customers find items", "Opened and closed the store", "Used Python, Linux, an RTOS and debugging tools at home"), ["skills", "Skills", [["text", "Python, Linux, RTOS, Debugging, C, Rust, Go, Java, Docker, Kubernetes, SQL, Git"]]]);
+  const vague = resume(school, job("Software Intern Jun. 2025 Aug. 2025", "Responsible for helping with the website", "Worked on various tasks for the team"), ["skills", "Skills", [["text", "Python, RTOS"]]]);
   const needs = postingNeeds(POSTING), role = postingRole(POSTING);
-  const skills = needs.map((n) => ({ find: n.parts[0].find, weight: n.share }));
+  const own = needs.map((n) => ({ key: n.say, find: n.parts[0].find, weight: n.share }));
   const rate = (layout) => {
-    const found = check(layout, { needs });
-    const t = totals(found, []), rel = relevance(layout, { titles: role.titles, skills });
-    const parts = { requirements: t.present, visibility: 0.6, clarity: clarity(habits(layout)), degree: degreeScore(degreeFit(layout, postingAsked(POSTING))), relevance: rel.score };
-    return { parts, rel, ...overall(parts), noRelevance: overall({ ...parts, relevance: null }).score };
+    const found = check(layout, { needs }), reading = [layout.lines.map((_, line) => ({ line }))];
+    const parts = scoreParts(layout, reading, { found, own, titles: role.titles, field: role.field, fieldName: POSTING.group, list: true, clarity: clarity(habits(layout)), degree: degreeScore(degreeFit(layout, postingAsked(POSTING))) });
+    return { parts, ...overall(parts, { relevanceGate: parts.relMargin }) };
   };
-  const good = rate(relevant), bad = rate(stuffed);
-  assert.ok(bad.parts.requirements >= good.parts.requirements, "the stuffed resume names as many of the skills, so Requirements alone cannot tell them apart");
-  assert.ok(good.parts.relevance > 0.9, `${good.parts.relevance}`);
-  assert.ok(bad.parts.relevance < 0.45, `${bad.parts.relevance}`);
-  assert.equal(bad.rel.entries[0].title, false);
-  assert.ok(good.score > bad.score + 0.15, `${good.score} should beat ${bad.score} clearly`);
-  assert.ok(bad.score < bad.noRelevance - 0.15, "relevance is what holds the stuffed resume back");
-  near(good.score, good.noRelevance, 0.05, "a resume whose work is the role loses almost nothing");
+  const good = rate(relevant), bad = rate(stuffed), weak = rate(vague);
+  assert.ok(good.parts.requirements > 0.9, `${good.parts.requirements}`);
+  assert.ok(bad.parts.requirements < 0.5 && bad.parts.requirements < good.parts.requirements - 0.4, `naming everything under a cashier's job and in a list is not doing the work: ${bad.parts.requirements}`);
+  assert.ok(bad.parts.listed > 0.9, "an applicant tracking system would still find every skill");
+  assert.ok(good.parts.relevance > 0.9 && good.parts.relevanceGate === 1, `${good.parts.relevance}`);
+  assert.ok(bad.parts.relevance < 0.45 && bad.parts.relevanceGate < 0.5, `${bad.parts.relevance}`);
+  assert.ok(good.score > 0.7, `${good.score}`);
+  assert.ok(bad.score < 0.3, `${bad.score}`);
+  assert.ok(weak.score >= bad.score, `a weak resume in the right field (${weak.score}) is not worse than a stuffed one from another (${bad.score})`);
+  assert.ok(good.score > weak.score + 0.3);
   assert.ok(bad.low <= bad.score && bad.score <= bad.high);
 }
 {
@@ -235,4 +238,44 @@ const POSTING = { title: "Embedded Software Intern", company: "Acme", level: "in
 assert.equal(roleScore({ skills: null, field: true }), null);
 assert.equal(roleScore({ skills: 0.5, field: null }), 0.5);
 assert.equal(textFit("Rust and C++", { ...POSTING, required: [], preferred: [] }).skills, null);
+// ---- an entry that says nothing about its field is not counted against the resume
+{
+  const titles = titleFind(["embedded"]), skills = [{ find: /\bRTOS\b/, weight: 50 }], others = fieldTitles("Office and service");
+  const intern = job("Embedded Intern May 2026", "Ported an RTOS to a board", "Answered phones");
+  const both = relevance(resume(intern, project("Study Planner", "Made a planner for finals week")), { titles, skills, others });
+  assert.equal(both.entries[1].known, false, "no field in its title, none of the skills in its lines");
+  near(both.score, relevance(resume(intern), { titles, skills, others }).score, 1e-12, "so it does not change the average");
+  assert.equal(relevance(resume(project("Study Planner", "Made a planner")), { titles, skills, others }), null, "all unknown: nothing to judge");
+  const till = relevance(resume(intern, job("Cashier Jun. 2025", "Handled cash")), { titles, skills, others });
+  assert.equal(till.entries[1].known, true, "a cashier is a kind of job in another field");
+  assert.ok(till.score < both.score, "and counts against it");
+  assert.equal(relevance(resume(job("Cashier", "Handled cash")), { titles: null, skills, others }).entries[0].known, true);
+}
+
+// ---- where a skill sits, and what is counted
+{
+  near(gate(0.15), 0, 1e-12, "as unrelated as resumes get"); near(gate(0.7), 1, 1e-12, "what a resume plainly about the role scores");
+  near(gate(0.425), 0.5, 1e-12, "in proportion between"); assert.equal(gate(0), 0); assert.equal(gate(1), 1);
+  const found = [{ parts: [{ state: "shown", lines: [3] }] }, { parts: [{ state: "listed", lines: [] }] }, { parts: [{ state: "missing", lines: [] }] },
+    { any: true, parts: [{ state: "missing", lines: [] }, { state: "shown", lines: [3] }] }, { parts: [{ state: "shown", lines: [3] }, { state: "missing", lines: [] }] }];
+  const rel = { score: 0.5, entries: [{ head: [2], body: [3], score: 0.5 }] };
+  credit(found, rel, 0.5);
+  assert.deepEqual(found.map((r) => r.credit), [0.2 + 0.8 * 0.5, 0.5 * (0.3 + 0.7 * 0.5), 0, 0.2 + 0.8 * 0.5, (0.2 + 0.8 * 0.5) / 2].map((v) => v), "bullet under a job half about the role; list scaled by how much of the work is about the role; any-of takes the best, a bundle the mean");
+  credit(found, rel, 0);
+  assert.equal(found[1].credit, 0, "where lists do not count");
+  credit(found, null);
+  assert.equal(found[0].credit, 1, "without a view of the work, a bullet counts in full");
+  // only the best few skills count, so many skills worth little do not add up to a few that are shown
+  // shares 60, 40, 30 and the rest 5 each add to 235: a typical posting names 2 of them, and the two named by most are worth 100
+  const list = (credits) => credits.map((c, i) => ({ scored: true, share: [60, 40, 30][i] ?? 5, credit: c, covered: 0, present: 1, seen: 0, parts: [{ lines: [] }] }));
+  const spread = totals(list(Array(24).fill(0.1)), []), few = totals(list([1, 1, 1, ...Array(21).fill(0)]), []);
+  assert.ok(spread.credited < 0.2, `${spread.credited}`);
+  assert.ok(few.credited > 0.9, `${few.credited}`);
+  assert.ok(spread.typical >= 1);
+  // visibility is of what counts: missing skills are not held against it a second time
+  const seenAll = [Array.from({ length: 30 }, (_, line) => ({ line }))];
+  const some = list([1, 1, 0, 0]).map((r) => ({ ...r, parts: [{ lines: [0] }] }));
+  assert.equal(totals(some, seenAll).visible, 1);
+  assert.equal(totals(list([0, 0]), seenAll).visible, 0);
+}
 console.log("target ok");
