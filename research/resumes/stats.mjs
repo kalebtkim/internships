@@ -4,9 +4,9 @@ import { readFileSync } from "node:fs";
 import { OWN } from "./bench.mjs";
 const rows = new Map();
 for (const l of readFileSync(process.argv[2], "utf8").trim().split("\n")) { const r = JSON.parse(l); if (!rows.has(r.file)) rows.set(r.file, r); }
-const all = [...rows.values()], ok = all.filter((r) => !r.error);
+const all = [...rows.values()], ok = all.filter((r) => !r.error && r.english);
 const pc = (a, ps = [0.1, 0.25, 0.5, 0.75, 0.9]) => { a = [...a].sort((x, y) => x - y); return a.length ? ps.map((p) => +a[Math.min(a.length - 1, Math.floor(a.length * p))].toFixed(2)) : []; };
-console.log(`${all.length} resumes, ${all.length - ok.length} unreadable (no text), ${ok.filter((r) => r.entries === 0).length} with no work entries found`);
+console.log(`${all.length} resumes, ${all.filter((r) => r.error).length} unreadable (no text), ${all.filter((r) => !r.error && !r.english).length} not in English (left out), ${ok.filter((r) => r.entries === 0).length} with no work entries found`);
 console.log("pages", JSON.stringify(Object.fromEntries([1, 2, 3, 4].map((p) => [p, ok.filter((r) => r.pages === p).length]))), "words p25/50/75", pc(ok.map((r) => r.words), [0.25, 0.5, 0.75]));
 console.log("quality p10/25/50/75/90", pc(ok.map((r) => r.quality)), " clarity", pc(ok.map((r) => r.clarity)));
 const labelled = ok.filter((r) => OWN[r.field]?.length);

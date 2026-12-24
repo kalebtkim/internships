@@ -10,8 +10,9 @@
 // For each field with enough resumes, scale = (the 75th percentile of Requirements over all fields' own roles) / (the 75th percentile for this field), kept
 // between 0.6 and 2.5. That equalises fields without raising or lowering the level overall. A field with too few resumes is left at 1.
 //
-// Context. The Fit and resume quality that real resumes got (median, 75th and 90th percentile), per field for Fit, so the page can say what a typical
-// resume scores. These come from the scores as they were when bench.mjs ran, so run bench.mjs and this script twice after a change.
+// Context. The Fit (per field, over the roles of that field) and resume quality that real resumes got, as 21 percentile points, so the page can say how
+// many real resumes a score beats. These come from the scores as they were when bench.mjs ran, so run bench.mjs and this script twice after a change.
+// Only resumes in English count (bench.mjs isEnglish): the public sets hold many CVs in other languages.
 //
 // The resumes are a convenience sample (a public set of resumes of mostly experienced people, labelled by their own title lines). The numbers say how
 // the scoring behaves on them, not on every resume.
@@ -20,7 +21,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { OWN } from "./bench.mjs";
 
 const rows = new Map();
-for (const l of readFileSync(process.argv[2], "utf8").trim().split("\n")) { const r = JSON.parse(l); if (!rows.has(r.file) && !r.error) rows.set(r.file, r); }
+for (const l of readFileSync(process.argv[2], "utf8").trim().split("\n")) { const r = JSON.parse(l); if (!rows.has(r.file) && !r.error && r.english) rows.set(r.file, r); }
 const labelled = [...rows.values()].filter((r) => OWN[r.field]?.length);
 const pct = (a, p) => { a = [...a].sort((x, y) => x - y); return a.length ? a[Math.min(a.length - 1, Math.floor(a.length * p))] : 0; };
 
@@ -30,7 +31,8 @@ for (const r of labelled) for (const [role, v] of Object.entries(r.roles)) {
   if (v.rel != null) (mine ? own : other).push(v.rel);
   if (mine) { (byField[r.field] ??= []).push(v.raw); (fitBy[r.field] ??= []).push(v.fit); }
 }
-const spread = (a) => ({ n: a.length, p50: +pct(a, 0.5).toFixed(2), p75: +pct(a, 0.75).toFixed(2), p90: +pct(a, 0.9).toFixed(2) });
+// 21 points, the 0th, 5th ... 100th percentile, so the page can say how many real resumes a score beats
+const spread = (a) => ({ q: Array.from({ length: 21 }, (_, i) => +pct(a, Math.min(0.9999, i / 20)).toFixed(3)) });
 const fit = {};
 for (const [f, vals] of Object.entries(fitBy)) { const n = labelled.filter((r) => r.field === f).length; if (n >= 15) fit[f] = { resumes: n, ...spread(vals) }; }
 const everyone = [...rows.values()].map((r) => r.quality);

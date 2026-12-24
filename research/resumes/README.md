@@ -9,4 +9,4 @@ node research/resumes/tune.mjs DIR                             # AUC of Relevanc
 node research/resumes/calibrate.mjs scores.jsonl               # writes site/reviewer/calibration.js; run bench and this twice after changing the scoring
 ```
 
-Sources used: `d4rk3r/resumes-raw-pdf` on Hugging Face (MIT, 1940 PDFs; a random 480 under 400 KB), `SudhakarKuma/IITB-Campus-Placement-Resumes` and `justinabrahms/junior-dev-resumes` on GitHub (no licence stated; read locally only, not redistributed).
+Sources used: `d4rk3r/resumes-raw-pdf` on Hugging Face (MIT, 1940 PDFs; a random 1,257 of those under 400 KB), `SudhakarKuma/IITB-Campus-Placement-Resumes` and `justinabrahms/junior-dev-resumes` on GitHub (no licence stated; read locally only, not redistributed).

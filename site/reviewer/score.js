@@ -36,6 +36,12 @@ export const gate = (relevance) => Math.min(1, Math.max(0, (relevance - GATE.low
  */
 export const requirementsScale = (field) => CALIBRATION.requirements.scale[field] ?? CALIBRATION.requirements.pooled;
 
+/**
+ * The share of real resumes that scored below `value`, from the 21 percentile points `q` (0th, 5th ... 100th), as a percent to the nearest 5. Above all
+ * but the top point it says "over 95%": the points cannot tell where in the top 5% a score is.
+ */
+export const beats = (q, value) => { const n = q.filter((v) => v < value).length * 5; return n >= 100 ? "over 95%" : `${n}%`; };
+
 const mean = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
 
 /**

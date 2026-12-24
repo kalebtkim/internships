@@ -13,7 +13,7 @@ import { simulate } from "../../packages/resume-heatmap/src/simulate.ts";
 import { clarity, habits } from "../../site/reviewer/check.js";
 import { TUNE as RELEVANCE } from "../../site/reviewer/relevance.js";
 import { LISTED_ROLES, TUNE as SCORE, scoreRole } from "../../site/reviewer/score.js";
-import { OWN, ROLES, fieldOfResume } from "./bench.mjs";
+import { OWN, ROLES, fieldOfResume, isEnglish } from "./bench.mjs";
 
 const dir = process.argv[2];
 const files = readdirSync(dir, { recursive: true }).filter((f) => f.toLowerCase().endsWith(".pdf")).sort();
@@ -21,7 +21,7 @@ const resumes = [];
 for (const f of files) {
   try {
     const layout = await layoutFromFile(join(dir, f));
-    if (!layout.words || layout.lines.length < 8) continue;
+    if (!layout.words || layout.lines.length < 8 || !isEnglish(layout)) continue;
     const field = fieldOfResume(layout);
     if (OWN[field]?.length) resumes.push({ layout, field, neat: clarity(habits(layout)) });
   } catch { /* unreadable */ }

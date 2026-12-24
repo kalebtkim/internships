@@ -3,8 +3,8 @@
 //   node research/resumes/bench.mjs <folder> [seconds=20] > scores.jsonl
 //   node research/resumes/stats.mjs scores.jsonl
 //
-// The resumes are other people's: keep them out of the repository and out of anything that is published. Output has no names, only file names, a
-// headline (the first line, cut to 60 characters) and numbers.
+// The resumes are other people's: keep them out of the repository and out of anything that is published. Output has no names, only file names and numbers
+// (file names can be names: do not publish them either).
 // The recruiters are simulated by position alone (the browser also reads where the eye is drawn from the page's picture), so Visibility is a little off.
 
 import { readdirSync, existsSync } from "node:fs";
@@ -20,6 +20,18 @@ import { entries } from "../../site/reviewer/relevance.js";
 // The roles that belong to each field, for asking whether a resume scores higher for its own field's roles than for the others'.
 export const OWN = { Software: ["software", "backend", "devops", "security"], "IT and support": [], Hardware: ["embedded", "electronics", "electrical"], Engineering: ["mechanical"], "Data and AI": ["ml", "analyst"], Business: ["finance", "supply", "marketing", "business", "i-accountant"], "Design and media": ["design"], "Office and service": ["i-retail"] };
 export const ROLES = ["software", "backend", "devops", "security", "embedded", "electronics", "electrical", "mechanical", "ml", "analyst", "finance", "supply", "marketing", "business", "design", "i-accountant", "i-retail"];
+
+const STOP = new Set("the and of to in for with a on at as by is was an from that this are be or".split(" "));
+const HEADS = /^(summary|objective|profile|experience|education|skills|projects?|work|employment|professional|technical|certifications?|awards?|career|achievements)\b/i;
+/**
+ * Whether a resume is written in English the way the reviewer reads one: some of its words are the commonest English ones and a short line starts like
+ * an English section heading. The public sets include many CVs in other languages and formats, which say nothing about a tool made for U.S. internship
+ * applications, so the calibration leaves them out.
+ */
+export function isEnglish(layout) {
+  const words = layout.lines.flatMap((l) => l.words.map((w) => w.text.toLowerCase()));
+  return words.filter((w) => STOP.has(w)).length / Math.max(1, words.length) > 0.06 && layout.lines.some((l) => l.words.length <= 6 && HEADS.test(l.text.trim()));
+}
 
 /**
  * The field a resume's work is in, judged from its title-like lines (the short ones, which in a job entry are the title and the company) and its
@@ -45,7 +57,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       const layout = await layoutFromFile(join(dir, file));
       if (!layout.words || layout.lines.length < 8) { console.log(JSON.stringify({ ...row, error: "no text" })); continue; }
       const scans = simulate(layout, { seconds: +secs }), neat = clarity(habits(layout)), q = quality(layout);
-      Object.assign(row, { words: layout.words, pages: layout.pages.length, lines: layout.lines.length, headline: layout.lines[0].text.slice(0, 60), field: fieldOfResume(layout), entries: entries(layout).length, quality: +q.score.toFixed(3), qparts: Object.fromEntries(Object.entries(q.parts).map(([k, v]) => [k, v == null ? null : +v.toFixed(3)])), clarity: +neat.toFixed(3), roles: {} });
+      Object.assign(row, { words: layout.words, pages: layout.pages.length, lines: layout.lines.length, english: isEnglish(layout), field: fieldOfResume(layout), entries: entries(layout).length, quality: +q.score.toFixed(3), qparts: Object.fromEntries(Object.entries(q.parts).map(([k, v]) => [k, v == null ? null : +v.toFixed(3)])), clarity: +neat.toFixed(3), roles: {} });
       for (const key of ROLES) {
         const p = scoreRole(layout, scans, roles, key, { clarity: neat }), o = overall(p, { relevanceGate: p.relMargin });
         row.roles[key] = { fit: +o.score.toFixed(3), req: +p.requirements.toFixed(3), raw: +p.requirementsRaw.toFixed(3), listed: p.listed == null ? null : +p.listed.toFixed(3), vis: +p.visibility.toFixed(3), rel: p.relevance == null ? null : +p.relevance.toFixed(3), gate: p.relevanceGate == null ? null : +p.relevanceGate.toFixed(3) };

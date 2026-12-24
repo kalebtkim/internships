@@ -4,7 +4,7 @@ import { check, clarity, degreeFit, degreeScore, habits, overall, totals, worth 
 import { entries, relevance } from "../site/reviewer/relevance.js";
 import { workLines } from "../site/reviewer/check.js";
 import { quality } from "../site/reviewer/quality.js";
-import { GATE, credit, gate, requirementsScale, scoreParts } from "../site/reviewer/score.js";
+import { GATE, beats, credit, gate, requirementsScale, scoreParts } from "../site/reviewer/score.js";
 import { CALIBRATION } from "../site/reviewer/calibration.js";
 import { FIELDS, fieldSkills, fieldTitles, plainTitle, postingAsked, postingNeeds, postingRole, roleField, roleScore, roleTitles, termsOf, textFit, titleFind } from "../site/reviewer/target.js";
 import { skillFind } from "../site/reviewer/skills.js";
@@ -281,6 +281,9 @@ assert.equal(textFit("Rust and C++", { ...POSTING, required: [], preferred: [] }
   // fields are scaled so they are comparable: every scale is inside its bounds, and a field that was not measured is left alone
   for (const [field, s] of Object.entries(CALIBRATION.requirements.scale)) assert.ok(s >= 0.6 && s <= 2.5, `${field} ${s}`);
   assert.equal(requirementsScale("A field nobody measured"), 1);
+  // the share of real resumes a score beats, from 21 percentile points
+  const q = Array.from({ length: 21 }, (_, i) => i / 20);
+  assert.equal(beats(q, 0), "0%"); assert.equal(beats(q, 0.5), "50%"); assert.equal(beats(q, 0.52), "55%"); assert.equal(beats(q, 5), "over 95%");
   // how many skills only listed count: as many as the work shows, and never fewer than TUNE.FREE
   {
     const mk = (state, share) => ({ share, parts: [{ state, lines: state === "shown" ? [3] : [] }] });
