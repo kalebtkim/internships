@@ -7,7 +7,8 @@ import { heatmap, seenAt, SKIPPED, summarise } from "../src/heat.ts";
 import { buildLayout } from "../src/layout.ts";
 import { layoutFromFile } from "../src/pdf-node.ts";
 import { score } from "../src/score.ts";
-import { simulate } from "../src/simulate.ts";
+import sectionModel from "../src/model/sections.json" with { type: "json" };
+import { simulate, type SectionModel } from "../src/simulate.ts";
 
 const file = (p: string) => new URL(p, import.meta.url);
 const sample = await layoutFromFile(file("../public/sample.pdf"));
@@ -76,4 +77,12 @@ test("a PDF without text gives nothing to scan, and the command says so", async 
   assert.deepEqual(simulate(empty, { seconds: 7.4 }), []);
   const run = promisify(execFile)(process.execPath, ["../cli.ts", "fixtures/no-text.pdf"].map((p) => fileURLToPath(file(p))));
   await assert.rejects(run, (e: { code: number; stderr: string }) => e.code === 1 && /no text/.test(e.stderr));
+});
+
+test("the calibration covers every kind of section, and a longer visit moves time to its section", () => {
+  const model = sectionModel as SectionModel;
+  assert.deepEqual(Object.keys(model.calibration!).sort(), Object.keys(model.types).sort());
+  const share = (calibration: SectionModel["calibration"]) => summarise(sample, simulate(sample, { seconds: 7.4, runs: 300, model: { ...model, calibration } })).sections[2].share;
+  assert.equal(sample.sections[2].type, "education");
+  assert.ok(share({ ...model.calibration, education: [1, 0] }) > share({ ...model.calibration, education: [0, 0] }) + 0.05);
 });

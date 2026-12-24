@@ -10,7 +10,8 @@ import sectionModel from "./model/sections.json" with { type: "json" };
 import reading from "./model/reading.json" with { type: "json" };
 import stopwords from "./model/stopwords.json" with { type: "json" };
 
-export type SectionModel = typeof sectionModel;
+/** `calibration` (research/calibrate.ts): per section type, [offset, slope on log time] added to the log of how long a visit lasts. */
+export type SectionModel = Omit<typeof sectionModel, "calibration"> & { calibration?: Record<string, number[]> };
 export interface Fixation { line: number; word: number; x: number; y: number; start: number; duration: number }
 export type Scan = Fixation[];
 
@@ -110,9 +111,9 @@ export function simulate(layout: Layout, options: Options): Scan[] {
     return Math.exp(t.pull + t.pullTime * logTime + step) * (pageOf(from) === pageOf(to) ? 1 : assumed.pageTurn);
   }));
   const visit = sections.map((s) => {
-    const t = model.types[studied(s.type)];
+    const type = studied(s.type), t = model.types[type], [offset, slope] = model.calibration?.[type] ?? [0, 0];
     return {
-      mean: t.dwell + t.dwellTime * logTime + model.dwellPerLogWord * Math.log(s.words / t.words),
+      mean: t.dwell + t.dwellTime * logTime + model.dwellPerLogWord * Math.log(s.words / t.words) + offset + slope * logTime,
       sd: t.dwellSd,
     };
   });

@@ -9,6 +9,7 @@
     "check": "tsc --noEmit",
     "test": "node --test test/*.test.ts",
     "scan": "node cli.ts",
+    "calibrate": "node research/calibrate.ts",
     "benchmark": "node research/benchmark.ts"
   },
   "dependencies": {

@@ -28,7 +28,15 @@ It simulates 400 recruiters, one eye fixation at a time.
 | Which section is looked at first, next, and for how long | 2,043 scans by 196 recruiters ([Pina et al. 2023](https://doi.org/10.3390/make5030038)) |
 | How the eye moves along and between lines | 180 people searching text for an answer ([OneStop](https://github.com/lacclab/OneStop-Eye-Movements)), matched on speed |
 | Which lines stand out visually | [UNISAL](https://github.com/rdroste/unisal), a neural saliency model, running in the browser |
+| Correction so each section's share of attention matches at every scan length | The same recruiters; fitted on four folds and scored on the fifth (`research/calibrate.ts`) |
 | Job titles draw more attention than bullets | [Ladders 2018](https://www.theladders.com/static/images/basicSite/pdfs/TheLadders-EyeTracking-StudyC2.pdf), which gives the ranking but no numbers |
+
+The fitted model chooses where the eye goes and how long a visit lasts, but nothing in that fit looks at the resulting
+shares, and they drifted: in scans under 5 s recruiters spent 43% of their attention on education and the model gave it 30%;
+at 10-25 s it was 3-4 points short on experience. `research/calibrate.ts` fits, for each kind of section, a correction to
+the visit length that grows or shrinks with scan length. Before it, the error was 17.1%, 8.3%, 6.8%, 5.1%, 4.9% and 5.7% in
+the six rows below. The corrections came out nearly the same in all five folds. Whether a section was looked at at all
+(the "seen" column of `npm run benchmark`) did not improve and is slightly worse over 25 s.
 
 The recruiter dataset has no gaze coordinates or viewing order, only counts per section. The first section is
 recovered from the counts: it is the one the eye left once more than it entered.
@@ -39,12 +47,12 @@ Share of attention placed in the wrong section, on recruiters the model was not 
 
 | Scan length | This model | Average of other recruiters | F-pattern map | 80% on the top third | UNISAL alone |
 | --- | --- | --- | --- | --- | --- |
-| Under 5 s | 17.1% | 14.1% | 18.1% | 18.4% | 35.4% |
-| 5-10 s | 8.3% | 8.3% | 26.6% | 22.9% | 19.5% |
-| 10-15 s | 6.8% | 4.5% | 33.2% | 29.2% | 16.3% |
-| 15-25 s | 5.1% | 3.2% | 37.0% | 32.7% | 15.4% |
-| 25-40 s | 4.9% | 4.0% | 39.1% | 34.9% | 14.0% |
-| Over 40 s | 5.7% | 4.6% | 41.0% | 36.7% | 14.7% |
+| Under 5 s | 14.5% | 14.1% | 18.1% | 18.4% | 35.4% |
+| 5-10 s | 7.8% | 8.3% | 26.6% | 22.9% | 19.5% |
+| 10-15 s | 5.0% | 4.5% | 33.2% | 29.2% | 16.3% |
+| 15-25 s | 4.0% | 3.2% | 37.0% | 32.7% | 15.4% |
+| 25-40 s | 4.2% | 4.0% | 39.1% | 34.9% | 14.0% |
+| Over 40 s | 5.3% | 4.6% | 41.0% | 36.7% | 14.7% |
 
 The F-pattern and top-third maps are my own versions of what resume heatmap sites describe, not their output.
 
@@ -69,6 +77,7 @@ scipy and scikit-learn; the saliency export also needs torch, onnx and onnxrunti
 
 ```sh
 python research/fit_sections.py      # also writes the folds the benchmark uses
+node research/calibrate.ts           # then the per-section correction; about 30 seconds
 python research/fit_reading.py       # downloads about 410 MB
 python research/export_saliency.py path/to/unisal
 ```
