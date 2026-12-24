@@ -67,8 +67,9 @@ What this does not show:
 
 ## Using it in another site
 
-`npm run build:lib` writes `dist-lib/heatmap.js`, one file with no dependencies. Bring your own copy of pdf.js. It leaves out the
-saliency model, which is 21 MB with its runtime. [intern.kalebkim.dev](https://intern.kalebkim.dev) uses it this way.
+`npm run build:lib` writes `heatmap.js`, one file with no dependencies, to `../../site/reviewer/` (this folder lives in the
+internships repo that serves [intern.kalebkim.dev](https://intern.kalebkim.dev)). Bring your own copy of pdf.js. It leaves out the
+saliency model, which is 21 MB with its runtime.
 
 ## Refitting
 

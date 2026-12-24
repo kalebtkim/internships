@@ -1,4 +1,4 @@
-// Built from https://github.com/kalebtkim/resume-heatmap with `npm run build:lib`. Change it there.
+// Built from packages/resume-heatmap with `npm run build:lib` (in that folder). Change it there.
 /** Where fewer recruiters than this looked, a spot counts as skipped and gets no colour. */
 var SKIPPED = .2;
 /** Spread of the time spent on one fixation. */

@@ -41,7 +41,7 @@ It needs these Cloudflare secrets. Without the first two nobody can connect an a
 
 A PDF resume opens in the browser (nothing is uploaded) and shows:
 
-- **Where recruiters look**, as a heatmap. `site/reviewer/heatmap.js` is built from [resume-heatmap](https://github.com/kalebtkim/resume-heatmap), which explains the model and how accurate it is. To update it, run `npm run build:lib` there and copy `dist-lib/heatmap.js` here.
+- **Where recruiters look**, as a heatmap. `site/reviewer/heatmap.js` is built from [`packages/resume-heatmap`](packages/resume-heatmap), which explains the model and how accurate it is. To update it, run `npm install` once and then `npm run build:lib` in that folder; it writes `site/reviewer/heatmap.js` directly.
 - **Four scores for the role chosen** (`check.js`):
   - **Requirements**: how much of what postings ask for is on the resume, each skill weighted by how many postings name it, out of what a typical posting names (the most-named N skills, where N is how many of the listed skills a posting names on average), so showing that much scores 100%. Shown beside how much of it sits in a bullet, which is his rule.
   - **Visibility**: the share of those skills that sit on lines the simulated recruiters read in the time chosen.
