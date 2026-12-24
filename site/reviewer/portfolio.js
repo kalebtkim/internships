@@ -9,6 +9,7 @@
 
 import { SCREEN, bestShare, mass, reach, reachError, density, positionDensity, visitShare } from "./attention.js";
 import { blend } from "./blend.js";
+import { roleScore, textFit } from "./target.js";
 
 export const SOURCES = {
   nng: { name: "Nielsen Norman Group 2018 and 2017, 120+ people, 130,000+ fixations", url: "https://www.nngroup.com/articles/scrolling-and-attention/" },
@@ -66,9 +67,10 @@ function placed(rects, grid, seconds) {
 /**
  * page: { title, lang, viewport, description, robots, words, scripts, height, headings: [{ level, text, rect }],
  *         links: [{ text, href, rect }], images: [{ alt, rect }] }   rect in px on a 1920 wide render.
- * options: { seconds: 1 | 3 | 7, grid: a density from attention.js (position only when omitted) }
+ *         text: the words on the page (optional)
+ * options: { seconds: 1 | 3 | 7, grid: a density from attention.js (position only when omitted), posting: a job posting read by target.js, to judge the page against }
  */
-export function review(page, { seconds = 7, grid = positionDensity(seconds) } = {}) {
+export function review(page, { seconds = 7, grid = positionDensity(seconds), posting = null } = {}) {
   const links = page.links.map((l) => ({ ...l, kind: kindOf(l.href) }));
   const h1 = page.headings.find((h) => h.level === 1) ?? page.headings.find((h) => h.level <= 2);
   const groups = {
@@ -98,20 +100,24 @@ export function review(page, { seconds = 7, grid = positionDensity(seconds) } = 
     { id: "profile", ok: profile.length + repos.length > 0, label: profile.length + repos.length ? "The page links to your GitHub" : "No link to your GitHub or other code host", fix: "Link your profile so they can see your recent activity.", source: SOURCES.marlow },
   ];
   const share = (cs) => cs.filter((c) => c.ok).length / cs.length;
+  // Against a posting: how much of what it asks for the page shows, and whether the page says what field the work is in (the title, description and top headings).
+  const role = posting ? textFit([page.title, page.description, page.text ?? "", ...page.headings.map((h) => h.text), ...links.map((l) => l.text)].join("\n"), posting, [page.title, page.description, ...page.headings.slice(0, 4).map((h) => h.text)].join("\n")) : null;
   return {
-    seconds, groups: seen, standards, evidence, margin,
-    parts: { visibility, standards: share(standards), evidence: share(evidence) },
+    seconds, groups: seen, standards, evidence, margin, role,
+    parts: { visibility, standards: share(standards), evidence: share(evidence), role: role ? roleScore(role) : null },
     nojs: page.words < 40 && page.scripts > 0,
     fold: { generic: generic.length },
   };
 }
 
+// role: how well the page matches a job posting. It is left out (and the others keep their weights) when no posting was given.
 export const WEIGHTS = {
-  "the usual": { fit: { visibility: 0.6, evidence: 0.4 }, polish: { standards: 0.3 } },
-  "being found and seen matters most": { fit: { visibility: 0.8, evidence: 0.2 }, polish: { standards: 0.3 } },
-  "the code matters most": { fit: { visibility: 0.3, evidence: 0.7 }, polish: { standards: 0.3 } },
-  "a clean page matters most": { fit: { visibility: 0.6, evidence: 0.4 }, polish: { standards: 0.5 } },
-  "polish hardly matters": { fit: { visibility: 0.6, evidence: 0.4 }, polish: { standards: 0.1 } },
+  "the usual": { fit: { visibility: 0.6, evidence: 0.4, role: 0.5 }, polish: { standards: 0.3 } },
+  "being found and seen matters most": { fit: { visibility: 0.8, evidence: 0.2, role: 0.3 }, polish: { standards: 0.3 } },
+  "the code matters most": { fit: { visibility: 0.3, evidence: 0.7, role: 0.3 }, polish: { standards: 0.3 } },
+  "a clean page matters most": { fit: { visibility: 0.6, evidence: 0.4, role: 0.5 }, polish: { standards: 0.5 } },
+  "polish hardly matters": { fit: { visibility: 0.6, evidence: 0.4, role: 0.5 }, polish: { standards: 0.1 } },
+  "matching the posting matters most": { fit: { visibility: 0.3, evidence: 0.2, role: 1 }, polish: { standards: 0.3 } },
 };
 /** error: the typical error of the visibility estimate (reachError), so the range covers it too. */
 export const overall = (parts, error = {}) => blend(parts, WEIGHTS, error);

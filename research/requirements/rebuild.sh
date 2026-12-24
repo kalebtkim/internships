@@ -8,7 +8,7 @@
 # onet-dir  the unzipped O*NET database CSVs, https://www.onetcenter.org/database.html (default <work-dir>/onet; skipped if missing)
 #
 # It is not a GitHub Action because the data is 4 GB. Afterwards run the tests, look at `git diff --stat site/reviewer`, and commit
-# asked.js, hisshare.js and onet.js; pushing to main deploys.
+# asked.js, hisshare.js, fields.js and onet.js; pushing to main deploys.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 work="${1:-$HOME/.cache/internship-data}"
@@ -20,6 +20,7 @@ node research/requirements/mine.mjs pick "$work"             # one posting per e
 python3 research/requirements/collect.py text "$work"        # the text of the picked rows
 node research/requirements/mine.mjs count "$work"            # writes site/reviewer/asked.js, with today's date
 node research/requirements/mine.mjs his "$work"              # writes site/reviewer/hisshare.js
+node research/requirements/fields.mjs                        # writes site/reviewer/fields.js: each field's job titles and skills, for judging relevance
 if [ -d "$onet" ]; then
   node research/requirements/onet.mjs "$onet"                # writes site/reviewer/onet.js
   node research/requirements/verify.mjs "$onet" 25           # skills postings name that O*NET never mentions

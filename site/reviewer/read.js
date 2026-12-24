@@ -49,7 +49,7 @@ export function show(frame, cleaned) {
       await new Promise((r) => requestAnimationFrame(r));
       const text = (el) => (el.textContent || el.getAttribute("aria-label") || el.getAttribute("title") || el.querySelector("img[alt]")?.getAttribute("alt") || "").replace(/\s+/g, " ").trim();
       resolve({
-        ...cleaned.facts, height,
+        ...cleaned.facts, height, text: (doc.body?.innerText ?? doc.body?.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 60000),
         headings: [...doc.querySelectorAll("h1, h2, h3")].filter((el) => visible(el, win) && text(el)).map((el) => ({ level: +el.tagName[1], text: text(el), rect: rectOf(el, win) })),
         links: [...doc.querySelectorAll("a[href]")].filter((el) => visible(el, win)).map((el) => ({ text: text(el), href: el.href, rect: rectOf(el, win) })),
         images: [...doc.querySelectorAll("img")].filter((el) => visible(el, win)).map((el) => ({ alt: el.getAttribute("alt"), rect: rectOf(el, win) })),

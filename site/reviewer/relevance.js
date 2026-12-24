@@ -1,0 +1,63 @@
+// How much of a resume's work is about the role it is judged against, apart from how many of the role's skills it names.
+//
+// Naming Python and Git somewhere does not make a resume about software. So each job and project is judged on its own, from two things:
+// whether its title line says the role's field, and how many of its lines (title and bullets) name one of the field's skills. The score is those
+// entries averaged, the newest first counting most, so a good fit in an old job cannot carry a resume whose recent work is about something else.
+// The numbers are a judgement, not measured; the page says so. No page code here, so it can be tested.
+
+import { isWork, joined, linesOf } from "./check.js";
+import { plainTitle } from "./target.js";
+
+const MAX_ENTRIES = 6;          // a resume's first entries are its newest
+const DECAY = 0.8;              // each older entry counts this much of the one above it
+const TITLE = 0.4;              // of an entry: whether its title line is in the field; the rest is its bullets
+const FULL = 0.34;             // a third of an entry's lines naming the field's skills is full marks for its bullets: plenty of good bullets name no tool
+
+const body = (l) => l.kind === "lead" || l.kind === "text";
+
+/** The jobs and projects on a resume: { head: the title lines, body: the bullet lines under them }, in the order they appear. */
+export function entries(layout) {
+  const out = [];
+  for (const section of layout.sections) {
+    if (!isWork(section)) continue;
+    let current = null, afterHead = false;
+    for (const id of section.lines) {
+      const line = layout.lines[id];
+      if (line.kind === "role") {
+        // A title line often takes two lines (the role, then the company and dates): they are one entry.
+        if (current && afterHead) current.head.push(id); else out.push(current = { head: [id], body: [] });
+        afterHead = true;
+      } else if (body(line)) {
+        if (!current) out.push(current = { head: [], body: [] });
+        current.body.push(id);
+        afterHead = false;
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * target: { titles: a pattern for the words of a title in the role's field or null, field: a pattern for the kinds of job in its field or null,
+ * skills: [{ find, weight }], min: the least weight a skill needs to count }. A title has a field's kind of job only on its first line, because
+ * the next one is usually the company ("Northline Freight" is not a freight job).
+ * Returns { score: 0..1, entries: [{ head, body, hits: the lines that name a field skill, title, lines: share of the entry's lines that do, score }] },
+ * or null when there is nothing to judge: no jobs or projects on the resume, or nothing to compare them to.
+ * A title line counts as a line: a project's stack ("Python, PostgreSQL, Docker") is often there and says what it is about.
+ */
+export function relevance(layout, { titles = null, field = null, skills = [], min = 0 }) {
+  const main = skills.filter((s) => s.weight >= min), judged = titles || field;
+  const found = entries(layout).slice(0, MAX_ENTRIES);
+  if (!found.length || (!judged && !main.length)) return null;
+  let sum = 0, total = 0;
+  const rows = found.map((e, i) => {
+    const every = [...e.head, ...e.body], text = joined(layout, every), hits = new Set(main.flatMap((s) => linesOf(text, s.find)));
+    const lines = every.length ? hits.size / every.length : 0, bullets = main.length ? Math.min(1, lines / FULL) : null;
+    const title = judged ? !!(titles?.test(plainTitle(e.head.map((id) => layout.lines[id].text).join(" "))) || field?.test(plainTitle(layout.lines[e.head[0]]?.text ?? ""))) : null;
+    const score = title == null ? bullets : bullets == null ? (title ? 1 : 0) : TITLE * (title ? 1 : 0) + (1 - TITLE) * bullets;
+    const weight = DECAY ** i;
+    sum += weight * score; total += weight;
+    return { head: e.head, body: e.body, hits: [...hits], title, lines, score };
+  });
+  return { score: sum / total, entries: rows };
+}

@@ -10,16 +10,16 @@ const CLUBS = /leadership|activit|extracurricular|involvement|organi[sz]ation|vo
 const MONTH = /\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b\.?|\b\d{1,2}\/(?:19|20)?\d{2}\b/i;
 const YEAR = /\b(?:19|20)\d{2}\b/;
 
-const isWork = (s) => WORK.has(s.type) || (s.type === "activities" && CLUBS.test(s.title));
+export const isWork = (s) => WORK.has(s.type) || (s.type === "activities" && CLUBS.test(s.title));
 
 // Lines joined into one text, so a phrase that wraps is still found, with the way back to the line numbers.
-function joined(layout, ids) {
+export function joined(layout, ids) {
   let text = "";
   const starts = [];
   for (const id of ids) { starts.push([text.length, id]); text += layout.lines[id].text + " "; }
   return { text, starts };
 }
-function linesOf({ text, starts }, pattern) {
+export function linesOf({ text, starts }, pattern) {
   const out = new Set();
   for (const m of text.matchAll(new RegExp(pattern.source, pattern.flags.replace("g", "") + "g"))) {
     const end = m.index + Math.max(m[0].length, 1);
@@ -71,6 +71,11 @@ export function totals(results, scans) {
     r.seen = r.any ? seen(r.parts.flatMap((p) => p.lines)) : mean(r.parts.map((p) => seen(p.lines)));
   }
   const scored = results.filter((r) => r.scored);
+  // A job posting names exactly what it wants, so its list is out of its whole weight, not out of what a typical posting names.
+  if (scored.length && scored.every((r) => r.label)) {
+    const whole = scored.reduce((a, r) => a + r.share, 0), of = (f) => scored.reduce((a, r) => a + r.share * f(r), 0) / whole;
+    return { covered: of((r) => r.covered), present: of((r) => r.present), noticed: of((r) => r.seen), typical: scored.length };
+  }
   if (scored.length && scored.every((r) => r.share != null)) {
     const typical = typicalShare(scored), of = (f) => Math.min(1, scored.reduce((a, r) => a + r.share * f(r), 0) / typical);
     return { covered: of((r) => r.covered), present: of((r) => r.present), noticed: of((r) => r.seen), typical: Math.max(1, Math.round(scored.reduce((a, r) => a + r.share, 0) / 100)) };
@@ -79,7 +84,12 @@ export function totals(results, scans) {
 }
 
 /** How many points of that score one more skill is worth: its share of what a typical posting names. */
-export const worth = (results, one) => { const scored = results.filter((r) => r.scored); return scored.length ? Math.round(100 * (one.share ?? 1) / (scored.every((r) => r.share != null) ? typicalShare(scored) : scored.length)) : 0; };
+export const worth = (results, one) => {
+  const scored = results.filter((r) => r.scored);
+  if (!scored.length) return 0;
+  const out = scored.every((r) => r.label) ? scored.reduce((a, r) => a + r.share, 0) : scored.every((r) => r.share != null) ? typicalShare(scored) : scored.length;
+  return Math.round(100 * (one.share ?? 1) / out);
+};
 
 /** The lines in work sections that most simulated recruiters read, most-read first: where a skill gets seen. */
 export function mostRead(layout, scans, count = 3) {
@@ -89,6 +99,9 @@ export function mostRead(layout, scans, count = 3) {
   return layout.lines.map((_, i) => i).filter(body).map((i) => [i, looks.filter((l) => l.has(i)).length / looks.length])
     .filter(([, p]) => p > 0).sort((a, b) => b[1] - a[1]).slice(0, count).map(([i, p]) => ({ line: i, seen: p, text: layout.lines[i].text }));
 }
+
+/** A bullet that opens by naming the job instead of what was done. */
+export const WEAK = /^[•◦▪●○‣∙·*–—-]?\s*(?:was |were )?(?:responsible for|worked on|worked with|helped(?: to)?|assisted (?:with|in|on)|participated in|involved in|duties included|tasked with|in charge of)\b/i;
 
 /** Layout and wording habits he brings up in video after video. lines: what to look at, when something is off. */
 export function habits(layout) {
@@ -106,18 +119,18 @@ export function habits(layout) {
   // Bullets: the lines under a job or project that are not its title line.
   const bullets = ids.filter((i) => isWork(sections[lines[i].section]) && (lines[i].kind === "text" || lines[i].kind === "lead"));
   const plain = bullets.filter((i) => !/\d/.test(lines[i].text));
-  const weak = bullets.filter((i) => /^[•◦▪●○‣∙·*–—-]?\s*(?:was |were )?(?:responsible for|worked on|worked with|helped(?: to)?|assisted (?:with|in|on)|participated in|involved in|duties included|tasked with|in charge of)\b/i.test(lines[i].text));
+  const weak = bullets.filter((i) => WEAK.test(lines[i].text));
 
   return [
-    { ok: school >= 0 && (work < 0 || school < work), good: "Education is above your work", bad: school < 0 ? "No education section found" : "Move education to the top", why: "He wants it up top for students, so he does not have to go looking for the degree.", video: "ChVzhx5307o", at: 1070, lines: school < 0 ? [] : sections[school].lines },
-    { ok: !undated.length, good: "Job dates have months", bad: "Add the month to every job date", why: "2024 to 2025 could be two years or two weeks, and he assumes the worst.", video: "7Wx7Ykxz3pA", at: 930, lines: undated },
-    { ok: beside.length < 3, good: "One column", bad: "Use one column", why: "He says no resume should have two.", video: "6mRw4DP_Sgw", at: 783, lines: [] },
-    { ok: !summary.length, good: "No summary", bad: "Cut the summary", why: "He skips it unless you are changing careers.", video: "hkE9gYZdoCo", at: 951, lines: summary },
-    { ok: !courses.length, good: "No coursework list", bad: "Cut the coursework", why: "“Relevant coursework is never relevant.”", video: "2CL1UZK34Rs", at: 805, lines: courses },
+    { id: "education-first", ok: school >= 0 && (work < 0 || school < work), good: "Education is above your work", bad: school < 0 ? "No education section found" : "Move education to the top", why: "He wants it up top for students, so he does not have to go looking for the degree.", video: "ChVzhx5307o", at: 1070, lines: school < 0 ? [] : sections[school].lines },
+    { id: "dates", ok: !undated.length, good: "Job dates have months", bad: "Add the month to every job date", why: "2024 to 2025 could be two years or two weeks, and he assumes the worst.", video: "7Wx7Ykxz3pA", at: 930, lines: undated },
+    { id: "columns", ok: beside.length < 3, good: "One column", bad: "Use one column", why: "He says no resume should have two.", video: "6mRw4DP_Sgw", at: 783, lines: [] },
+    { id: "summary", ok: !summary.length, good: "No summary", bad: "Cut the summary", why: "He skips it unless you are changing careers.", video: "hkE9gYZdoCo", at: 951, lines: summary },
+    { id: "coursework", ok: !courses.length, good: "No coursework list", bad: "Cut the coursework", why: "“Relevant coursework is never relevant.”", video: "2CL1UZK34Rs", at: 805, lines: courses },
     // The two below are common resume advice, not from his videos, so they carry no link.
-    { ok: bullets.length < 4 || plain.length / bullets.length <= 0.75, good: "Numbers in your bullets", bad: `Put a number in more bullets (${bullets.length - plain.length} of ${bullets.length} have one)`, why: "The heatmap score counts a result with a number as one of the five things a recruiter takes in. How many, how fast, how much or how often.", lines: plain.slice(0, 8) },
-    { ok: weak.length < 2, good: "Bullets say what you did", bad: "Start bullets with what you did", why: "“Responsible for” and “worked on” name the job, not your part in it. Say what you built, fixed or changed.", lines: weak },
-    { ok: percents.length < 3, good: "Few percentages", bad: `Cut some percentages (${percents.length} lines have one)`, why: "He says they mean little outside sales and management. Other advice disagrees.", video: "otsVp-6_YCs", at: 963, lines: percents },
+    { id: "numbers", ok: bullets.length < 4 || plain.length / bullets.length <= 0.75, good: "Numbers in your bullets", bad: `Put a number in more bullets (${bullets.length - plain.length} of ${bullets.length} have one)`, why: "The heatmap score counts a result with a number as one of the five things a recruiter takes in. How many, how fast, how much or how often.", lines: plain.slice(0, 8) },
+    { id: "verbs", ok: weak.length < 2, good: "Bullets say what you did", bad: "Start bullets with what you did", why: "“Responsible for” and “worked on” name the job, not your part in it. Say what you built, fixed or changed.", lines: weak },
+    { id: "percentages", ok: percents.length < 3, good: "Few percentages", bad: `Cut some percentages (${percents.length} lines have one)`, why: "He says they mean little outside sales and management. Other advice disagrees.", video: "otsVp-6_YCs", at: 963, lines: percents },
   ];
 }
 
@@ -136,17 +149,23 @@ export function degreeFit(layout, asked) {
 /** Share of the layout and wording checks that pass. */
 export const clarity = (checks) => (checks.length ? checks.filter((h) => h.ok).length / checks.length : 0);
 
-/** How the overall score is built: Requirements and Visibility say how well the resume fits the role; Clarity and the degree can only hold it back (see blend.js). */
+/**
+ * How the overall score is built: Requirements and Visibility say how well the resume fits the role; Clarity, the degree and relevance can only
+ * hold it back (see blend.js). Relevance is how much of the resume's work is about the role (relevance.js), so a resume that names the right
+ * skills in work that is about something else cannot score like one whose work is the role.
+ */
 export const WEIGHTS = {
-  "the usual": { fit: { requirements: 0.55, visibility: 0.45 }, polish: { clarity: 0.25, degree: 0.15 } },
-  "what you say matters most": { fit: { requirements: 0.75, visibility: 0.25 }, polish: { clarity: 0.25, degree: 0.15 } },
-  "being seen matters most": { fit: { requirements: 0.35, visibility: 0.65 }, polish: { clarity: 0.25, degree: 0.15 } },
-  "a clean resume matters most": { fit: { requirements: 0.55, visibility: 0.45 }, polish: { clarity: 0.45, degree: 0.15 } },
-  "the degree is a filter": { fit: { requirements: 0.55, visibility: 0.45 }, polish: { clarity: 0.25, degree: 0.35 } },
-  "polish hardly matters": { fit: { requirements: 0.55, visibility: 0.45 }, polish: { clarity: 0.10, degree: 0.05 } },
+  "the usual": { fit: { requirements: 0.55, visibility: 0.45 }, polish: { clarity: 0.25, degree: 0.15, relevance: 0.5 } },
+  "what you say matters most": { fit: { requirements: 0.75, visibility: 0.25 }, polish: { clarity: 0.25, degree: 0.15, relevance: 0.5 } },
+  "being seen matters most": { fit: { requirements: 0.35, visibility: 0.65 }, polish: { clarity: 0.25, degree: 0.15, relevance: 0.5 } },
+  "a clean resume matters most": { fit: { requirements: 0.55, visibility: 0.45 }, polish: { clarity: 0.45, degree: 0.15, relevance: 0.5 } },
+  "the degree is a filter": { fit: { requirements: 0.55, visibility: 0.45 }, polish: { clarity: 0.25, degree: 0.35, relevance: 0.5 } },
+  "polish hardly matters": { fit: { requirements: 0.55, visibility: 0.45 }, polish: { clarity: 0.10, degree: 0.05, relevance: 0.5 } },
+  "the work must be about the role": { fit: { requirements: 0.55, visibility: 0.45 }, polish: { clarity: 0.25, degree: 0.15, relevance: 0.75 } },
+  "relevance counts for less": { fit: { requirements: 0.55, visibility: 0.45 }, polish: { clarity: 0.25, degree: 0.15, relevance: 0.25 } },
 };
 
-/** parts: requirements, visibility, clarity in 0..1, degree 0..1 or null when postings name no majors. Returns 0..1. */
+/** parts: requirements, visibility, clarity in 0..1, degree 0..1 or null when postings name no majors, relevance 0..1 or null with no work to judge. Returns 0..1. */
 export const overall = (parts) => blend(parts, WEIGHTS);
 
 /** How much a degree counts: a named degree fully, any other degree half, none found not at all. */

@@ -33,9 +33,14 @@
   ],
   "triggers": { "crons": ["*/10 * * * *"] },
 
+  // Reads job postings the reviewer is given (posting.js). The posting's text goes to Workers AI and is not stored.
+  "ai": { "binding": "AI" },
+
   "ratelimits": [
     // At most 10 password tries a minute from one address.
     { "name": "LOGIN_LIMIT", "namespace_id": "1002", "simple": { "limit": 10, "period": 60 } },
-    { "name": "CHECK_LIMIT", "namespace_id": "1003", "simple": { "limit": 60, "period": 60 } }
+    { "name": "CHECK_LIMIT", "namespace_id": "1003", "simple": { "limit": 60, "period": 60 } },
+    // Reading a posting costs a model run, so fewer than the rest.
+    { "name": "POSTING_LIMIT", "namespace_id": "1004", "simple": { "limit": 10, "period": 60 } }
   ]
 }

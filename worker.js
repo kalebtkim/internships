@@ -9,12 +9,14 @@
 //   /api/check   is this one posting still open?
 //   /api/page    one web page's HTML, for the portfolio reviewer (pagefetch.js)
 //   /api/vitals  load speed from PageSpeed Insights, only if the secret PSI_KEY is set (vitals.js)
+//   /api/posting a job posting, pasted or linked, read into the skills it asks for by Workers AI (posting.js)
 //   /resume/     moved to /reviewer/
 //   /auth/*, /api/me   optional Google sign-in and email alerts, in accounts.js
 
 import { DurableObject } from "cloudflare:workers";
 import { accounts, privacy, unsubscribe } from "./accounts.js";
 import { fetchPage } from "./pagefetch.js";
+import { readPosting } from "./posting.js";
 import { fetchVitals } from "./vitals.js";
 export { Accounts } from "./accounts.js";
 
@@ -120,6 +122,14 @@ export default {
     if (url.pathname === "/api/page") {
       const { success } = await env.CHECK_LIMIT.limit({ key: `page ${request.headers.get("CF-Connecting-IP") || "unknown"}` });
       return success ? json(await fetchPage(url.searchParams.get("u") || "")) : json({ error: "That is too many in a minute. Wait a bit." }, 429);
+    }
+    if (url.pathname === "/api/posting") {
+      if (!env.AI) return json({ error: "not set up" }, 501);
+      if (request.method !== "POST") return json({ error: "use POST" }, 405);
+      if (+request.headers.get("Content-Length") > 200_000) return json({ error: "That is too long to be a job posting." }, 413);
+      const { success } = await env.POSTING_LIMIT.limit({ key: request.headers.get("CF-Connecting-IP") || "unknown" });
+      if (!success) return json({ error: "That is too many in a minute. Wait a bit." }, 429);
+      return json(await readPosting(await request.json().catch(() => ({})), env.AI));
     }
     if (url.pathname === "/api/vitals") {
       if (!env.PSI_KEY) return json({ error: "not set up" }, 501);

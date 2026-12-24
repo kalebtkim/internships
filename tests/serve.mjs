@@ -10,6 +10,10 @@ const server = createServer(async (req, res) => {
   let path = decodeURIComponent(req.url.split("?")[0]);
   if (path === "/api/live") return res.writeHead(200, {"content-type":"application/json"}).end(JSON.stringify({now:Date.now(),asked:Date.now(),boards:1100,jobs:[],closed:[]}));
   if (path === "/api/check") return res.writeHead(200, {"content-type":"application/json"}).end(JSON.stringify({open:null}));
+  // A stand-in for the posting reader, which needs Workers AI: any text gives the same software internship.
+  if (path === "/api/posting") return res.writeHead(200, {"content-type":"application/json"}).end(JSON.stringify({ title: "Software Engineer Intern", company: "Acme", level: "internship", field: "software", group: "Software", titleTerms: ["software", "web", "backend"], required: ["Python", "SQL", "Git", "Docker"], preferred: ["Kubernetes", "AWS"], majors: ["Computer science"], citizen: false, clearance: false, source: "paste", chars: 900 }));
+  // A stand-in for the page reader: one small portfolio.
+  if (path === "/api/page") return res.writeHead(200, {"content-type":"application/json"}).end(JSON.stringify({ url: "https://folio.example.org/", status: 200, html: `<!doctype html><html lang="en"><head><title>Kaleb Kim, firmware engineer</title><meta name="description" content="Embedded software projects"><meta name="viewport" content="width=device-width"></head><body style="font:20px sans-serif;margin:60px"><h1>Kaleb Kim</h1><p>I write firmware. I debugged a motor driver and ported an RTOS in C. Test scripts in Python.</p><h2>Projects</h2><p><a href="https://github.com/k/rover">Rover firmware</a></p><p><a href="mailto:k@example.org">Email me</a></p></body></html>` }));
   if (path.startsWith("/data/")) path = join(ROOT, "out", path.slice(6));
   else path = join(ROOT, "site", path.endsWith("/") ? path + "index.html" : path);
   path = normalize(path);

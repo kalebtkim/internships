@@ -2,6 +2,10 @@
 
 import { Viewer } from "./heatmap.js";
 import { check, clarity, degreeFit, degreeScore, habits, mostRead, overall, totals, WEIGHTS, worth } from "./check.js";
+import { relevance } from "./relevance.js";
+import { quality, WEIGHTS as QUALITY_WEIGHTS } from "./quality.js";
+import { fieldSkills, postingAsked, postingRole, roleTitles } from "./target.js";
+import { onPosting, posting } from "./posting-panel.js";
 import { HIS } from "./hisshare.js";
 import { NEEDS } from "./needs.js";
 import { BUILT, LISTS, NAMES } from "./asked.js";
@@ -27,29 +31,32 @@ const viewer = new Viewer($("#sheet"), async (data) => {
   return pdf.getDocument({ data }).promise;
 });
 // Every role: his list where he made one, and the roles postings alone define (keys i-… and j-… in asked.js).
-const ROLES = { ...NEEDS };
-for (const [k, v] of Object.entries(LISTS)) if (v[5]) { const [kind, group, name, search] = v[5]; ROLES[k] = { level: kind, group, name, search, videos: 0, needs: null }; }
+const LISTED = { ...NEEDS };
+for (const [k, v] of Object.entries(LISTS)) if (v[5]) { const [kind, group, name, search] = v[5]; LISTED[k] = { level: kind, group, name, search, videos: 0, needs: null }; }
+// A job posting, once read, is the first role in the list (key "posting") and the one judged.
+let ROLES = LISTED;
 let seconds = 20, role = "software", level;
 try { const last = localStorage.getItem("resume-role"); if (ROLES[last]) role = last; } catch { /* private window */ }
 
 /** What the postings behind a role ask for, as a list for check(), and the degree and majors they name. */
 function asked(key) {
+  if (key === "posting") return postingAsked(posting());
   const a = LISTS[key];
   if (!a) return null;
   const pairs = (flat) => Array.from({ length: flat.length / 2 }, (_, i) => [NAMES[flat[i * 2]], flat[i * 2 + 1]]);
   return { n: a[0], employers: a[1], parts: pairs(a[2]).map(([name, share]) => ({ name, share, find: skillFind(name) })), majors: pairs(a[3]), degrees: a[4], pooled: !!a[6], citizen: a[7]?.[0] ?? 0, clearance: a[7]?.[1] ?? 0 };
 }
 /** check() over the postings' list. Each skill is its own item, and asking for one is a share of postings, not a rule. */
-const askedFound = (key) => check(viewer.layout, { needs: asked(key).parts.map((p) => ({ say: p.name, share: p.share, parts: [{ name: p.name, find: p.find }] })) });
+const askedFound = (key) => check(viewer.layout, { needs: asked(key).parts.map((p) => ({ say: p.name, share: p.share, label: p.label, parts: [{ name: p.name, find: p.find }] })) });
 
 /** The education section against what the postings name. */
 function educationHTML(a, fit) {
   const stat = a.degrees[0] ? `${a.degrees[0]}% of the postings that name a degree ask for a bachelor's.` : "";
   if (fit.state === "none") return `<li class="half"><h3>No education section found</h3><p>${a.degrees[0] ? `${a.degrees[0]}% of the postings that name a degree ask for a bachelor's. ` : ""}Add the degree, the school and the month you finish.</p></li>`;
   if (fit.state === null) return "";
-  const named = a.majors.slice(0, 4).map(([n, p]) => `${n} ${p}%`).join(", ");
-  if (fit.state === "match") return `<li><h3>Your degree is one the postings name</h3><p>${esc(fit.hit.join(", "))}. Most named: ${esc(named)}. ${stat}</p></li>`;
-  return `<li class="half"><h3>${fit.mine.length ? `Your degree (${esc(fit.mine.join(", "))}) is not one they name most` : "Your degree is not one they name most"}</h3><p>Most named: ${esc(named)}. A different degree can still fit. Show the match in a bullet or project that does the same work.${fit.level.length ? "" : " Also say the kind of degree, such as Bachelor of Science."}</p></li>`;
+  const named = a.majors.slice(0, 4).map(([n, p]) => (a.posting ? n : `${n} ${p}%`)).join(", "), most = a.posting ? "The posting names" : "Most named";
+  if (fit.state === "match") return `<li><h3>Your degree is one the ${a.posting ? "posting names" : "postings name"}</h3><p>${esc(fit.hit.join(", "))}. ${most}: ${esc(named)}. ${stat}</p></li>`;
+  return `<li class="half"><h3>${fit.mine.length ? `Your degree (${esc(fit.mine.join(", "))}) is not one they name most` : "Your degree is not one they name most"}</h3><p>${most}: ${esc(named)}. A different degree can still fit. Show the match in a bullet or project that does the same work.${fit.level.length ? "" : " Also say the kind of degree, such as Bachelor of Science."}</p></li>`;
 }
 
 /** O*NET: the occupations behind a role, the usual education, and what workers say the job is. */
@@ -66,11 +73,18 @@ function onetHTML(key) {
 
 const scores = new Map();   // role -> its four parts and the overall, for this resume at this scan length
 let neat = null;            // clarity does not depend on the role
+let built = null;           // nor does how well the resume is built
+const strength = () => (built ??= quality(viewer.layout));
 /** The four parts of the overall score for one role. Requirements and visibility are the postings' list where there is one. */
-function partsOf(key, found = LISTS[key] ? askedFound(key) : check(viewer.layout, NEEDS[key])) {
+function partsOf(key, found = asked(key) ? askedFound(key) : check(viewer.layout, NEEDS[key])) {
   const a = asked(key), t = totals(found, viewer.scans);
   neat ??= clarity(habits(viewer.layout));
-  return { requirements: a ? t.present : t.covered, bullets: t.covered, visibility: t.noticed, clarity: neat, degree: a ? degreeScore(degreeFit(viewer.layout, a)) : null };
+  // Relevance asks about the role's whole field: for a role from the list, the skills of every role in its group that at least a quarter of postings name;
+  // for a posting, its own skills (a required one counts in full, a preferred one half) and, if it names a field, that field's.
+  // His list counts each of its skills the same.
+  const own = a ? a.parts.map((p) => ({ key: p.name, find: p.find, weight: p.share })) : NEEDS[key].needs.filter((n) => !n.extra && !n.ask).flatMap((n) => n.parts.map((p) => ({ key: p.name, find: p.find, weight: 1 })));
+  const rel = relevance(viewer.layout, key === "posting" ? { titles: ROLES[key].titles, field: ROLES[key].field, skills: fieldSkills(ROLES[key].posting.group, own), min: 25 } : { ...roleTitles(ROLES[key]), skills: fieldSkills(ROLES[key].group, own), min: 25 });
+  return { requirements: a ? t.present : t.covered, bullets: t.covered, visibility: t.noticed, clarity: neat, degree: a ? degreeScore(degreeFit(viewer.layout, a)) : null, relevance: rel ? rel.score : null, rel };
 }
 const scoreOf = (key) => {
   if (!scores.has(key)) { const parts = partsOf(key); scores.set(key, { parts, ...overall(parts) }); }
@@ -118,7 +132,7 @@ menu.addEventListener("click", (e) => {
   if (kind) { level = kind; $("#find-role").value = ""; drawRoles(); menu.scrollTop = 0; }
   if (!key) return;
   role = key;
-  try { localStorage.setItem("resume-role", role); } catch { /* private window: kept for this visit only */ }
+  if (role !== "posting") try { localStorage.setItem("resume-role", role); } catch { /* private window: kept for this visit only */ }
   menu.hidePopover();
   results();
 });
@@ -134,7 +148,7 @@ function gapHTML(r) {
   const alone = parts.length === 1, listed = parts.filter((p) => p.state === "listed");
   // His items are often bundles ("SQL, APIs, cloud and AI") that no one posting names whole, so a bundle shows each skill's share instead.
   const one = r.parts.length === 1 || r.any, rare = r.named != null && one && r.named < 10;
-  const spread = r.share != null ? `${r.share}% of the postings name it.` : r.named == null ? null : one ? `${r.named}% of the postings name ${r.parts.length === 1 ? "it" : "one of these"}.` : `Postings name: ${r.parts.map((p, i) => `${p.name} ${r.partShares[i]}%`).join(", ")}.`;
+  const spread = r.label ? `The posting lists it as ${r.label}.` : r.share != null ? `${r.share}% of the postings name it.` : r.named == null ? null : one ? `${r.named}% of the postings name ${r.parts.length === 1 ? "it" : "one of these"}.` : `Postings name: ${r.parts.map((p, i) => `${p.name} ${r.partShares[i]}%`).join(", ")}.`;
   const notes = [spread, rare && "Few postings ask for it, so it matters less than his list suggests.", r.any && !alone && "One of these is enough.", listed.length && `${alone ? "It is" : listed.length === 1 ? `${listed[0].name} is` : "The yellow ones are"} only in a skills list or a title, which recruiters skip. Use ${listed.length === 1 ? "it" : "them"} in a bullet.`, r.tip].filter(Boolean);
   return `<li${r.covered ? ` class="half"` : ""}><h3>${esc(r.say)}</h3>${alone ? "" : `<div class="bits">${parts.map(bit).join("")}</div>`}${notes.map((n) => `<p>${esc(n)}</p>`).join("")}</li>`;
 }
@@ -150,6 +164,18 @@ const cards = (items) => items.length ? `<ul class="cardlist">${items.join("")}<
 function askedHTML(found) {
   return `<div class="bits">${found.map((r) => { const p = r.parts[0], s = `<small>${r.share}%</small>`;
     return p.state === "shown" ? `<button type="button" class="bit yes" data-lines="${p.lines}">${esc(r.say)} ${s}</button>` : `<span class="bit ${p.state}">${esc(r.say)} ${s}</span>`; }).join("")}</div>`;
+}
+
+/** How much of the resume's work is about the role: each job or project, newest first, with what made its score. */
+function relevanceHTML(rel) {
+  if (!rel) return "";
+  const text = (ids) => ids.map((i) => viewer.layout.lines[i].text).join(" ");
+  const items = rel.entries.map((e) => {
+    const name = e.head.length ? text(e.head) : "Bullets with no title line", verdict = e.score >= 0.67 ? "About this role." : e.score >= 0.34 ? "Partly about this role." : "Not much about this role.";
+    const why = [e.title === true && "Its title is in the field.", e.title === false && "Its title is not in the field.", `${pct(e.lines)} of its bullet lines name one of the role's main skills.`].filter(Boolean).join(" ");
+    return `<li${e.score >= 0.67 ? "" : ` class="half"`}><h3>${esc(name.length > 80 ? `${name.slice(0, 79)}…` : name)}</h3><p>${verdict} ${why}</p>${e.hits.length ? `<div class="bits"><button type="button" class="bit yes" data-lines="${e.hits}">Show those lines</button></div>` : ""}</li>`;
+  });
+  return block("Is your work about this role?", rel.entries.length, `<p class="fine">Naming the right skills does not help much if the jobs and projects they sit in are about something else. Each is judged on its title and on its bullets, and the newest count most.${rel.score < 0.4 ? " Most of your work here is about something else, which holds the overall score down. If a job or project does involve this field, say so in its title line and bullets." : ""}</p>${cards(items)}`);
 }
 
 /** Where the sample leaves the share: at 95%, a share from n postings is within about 98/sqrt(n) points. */
@@ -170,51 +196,60 @@ function results() {
   const hisGaps = hisScored.filter((x) => x.covered < 1).sort((x, y) => x.covered - y.covered), hisHave = hisScored.filter((x) => x.covered === 1);
 
   $("#role-name").textContent = r.name;
-  const level = full ? "Full-time" : "Internship", sample = a ? `${a.n.toLocaleString()} recent US postings at ${a.employers.toLocaleString()} employers` : "";
-  $("#from").innerHTML = (a ? `${a.pooled ? `Too few ${full ? "full-time" : "internship"} postings of this kind to count on their own, so this is ${sample}, internships and full-time together` : `${level} list from ${sample}`} (the open Stapply job dataset), counted ${builtOn()}. Each share is within about ${margin(a.n)} points.${stale() ? ` <b>These counts are ${stale()} months old and postings change, so treat them as a guide.</b>` : ""}` : "")
+  const level = full ? "Full-time" : "Internship", sample = a && !a.posting ? `${a.n.toLocaleString()} recent US postings at ${a.employers.toLocaleString()} employers` : "";
+  $("#from").innerHTML = (a?.posting ? `From the posting you gave, read by an AI model${r.posting.source === "link" ? " from its link" : ""}: ${r.posting.required.length} required and ${r.posting.preferred.length} preferred skills. A required skill counts in full and a preferred one half. Check the list in the Job posting box at the top.` : a ? `${a.pooled ? `Too few ${full ? "full-time" : "internship"} postings of this kind to count on their own, so this is ${sample}, internships and full-time together` : `${level} list from ${sample}`} (the open Stapply job dataset), counted ${builtOn()}. Each share is within about ${margin(a.n)} points.${stale() ? ` <b>These counts are ${stale()} months old and postings change, so treat them as a guide.</b>` : ""}` : "")
     + (r.needs ? `${a ? " " : ""}${full ? "Full-time" : "Internship"} list from <a href="${watch(r.video, r.at)}">Headless Headhunter</a>, who has shown one in ${r.videos} ${r.videos === 1 ? "video, so treat it as a rough guide" : "videos"}${a ? ", counted separately below" : ""}.${full && !a ? " Full-time lists ask for more, so gaps are normal for a student." : ""}` : "");
   // The numbers are built once, so the bars slide between roles.
   if (!$(".overall")) $("#totals").innerHTML = `<div class="overall"><div><b></b><span></span></div><p class="range"></p></div>
-    <div class="nums">${["requirements", "visibility", "clarity"].map((k) => `<div><b></b><h3></h3><span></span><i></i></div>`).join("")}</div><p class="quiet sub"></p>`;
+    <div class="nums four">${["requirements", "visibility", "relevance", "clarity"].map((k) => `<div><b></b><h3></h3><span></span><i></i></div>`).join("")}</div><p class="quiet sub"></p>
+    <div class="quality"><b></b><div><h3>Resume quality</h3><span>how well it is built, whatever the job: bullets, tools named, contact and sections, length and layout</span><p class="qrange"></p></div></div>`;
   scores.delete(role);
   const parts = partsOf(role, found), whole = overall(parts);
   scores.set(role, { parts, ...whole });
   $(".overall b").textContent = pct(whole.score);
-  $(".overall span").textContent = `Overall for ${r.name}`;
+  $(".overall span").textContent = `Fit for ${r.name}`;
   $(".range").textContent = `Likely range ${pct(whole.low)} to ${pct(whole.high)}. A judgement, not a measurement.`;
-  const cells = [["requirements", "Requirements", post ? "of what postings ask for is on your resume" : "of his list is on your resume"], ["visibility", "Visibility", `of it gets noticed in ${Math.round(seconds)} seconds`], ["clarity", "Clarity", "of the layout and wording checks pass"]];
+  const cells = [["requirements", "Requirements", post ? "of what postings ask for is on your resume" : "of his list is on your resume"], ["visibility", "Visibility", `of it gets noticed in ${Math.round(seconds)} seconds`], ["relevance", "Relevance", parts.relevance == null ? "no jobs or projects found to judge" : "of your work is about this role"], ["clarity", "Clarity", "of the layout and wording checks pass"]];
   document.querySelectorAll(".nums > div").forEach((el, i) => {
     const [k, name, what] = cells[i];
-    el.querySelector("b").textContent = pct(parts[k]); el.querySelector("h3").textContent = name; el.querySelector("span").textContent = what; el.querySelector("i").style.width = pct(parts[k]);
+    el.querySelector("b").textContent = parts[k] == null ? "–" : pct(parts[k]); el.querySelector("h3").textContent = name; el.querySelector("span").textContent = what; el.querySelector("i").style.width = parts[k] == null ? "0" : pct(parts[k]);
   });
-  $(".sub").textContent = post ? `Requirements counts a skill anywhere on the page and weights it by how many postings name it; ${pct(parts.bullets)} of that sits in a bullet, which is where he says a skill counts.` : "";
+  const strong = strength();
+  $(".quality b").textContent = pct(strong.score);
+  $(".qrange").textContent = `Likely range ${pct(strong.low)} to ${pct(strong.high)}. Does not depend on the role.`;
+  $(".sub").textContent = a?.posting ? `Requirements is the weighted share of the posting's skills that appear anywhere on the page; ${pct(parts.bullets)} of that sits in a bullet, which is where he says a skill counts.`
+    : post ? `Requirements counts a skill anywhere on the page and weights it by how many postings name it; ${pct(parts.bullets)} of that sits in a bullet, which is where he says a skill counts.` : "";
 
   const reads = post && gaps.length ? mostRead(viewer.layout, viewer.scans, 2) : [];
   const degrees = a ? cards([educationHTML(a, degreeFit(viewer.layout, a))].filter(Boolean)) : "";
   const elig = a && (a.citizen >= 15 || a.clearance >= 15)
     ? cards([`<li class="half"><h3>Eligibility they name</h3><p>${[a.citizen >= 15 && `${a.citizen}% mention U.S. citizenship or export control`, a.clearance >= 15 && `${a.clearance}% a security clearance`].filter(Boolean).join(", ")}. A resume cannot change that, but if it applies to you, say so in one line near the top (for example "U.S. citizen").</p></li>`]) : "";
-  const first = start.length > 1 ? `<div class="start-here"><h2>Start here</h2><p>${start.map((x) => `<b>${esc(x.say)}</b>${x.share ? ` <small>${x.share}% name it, +${worth(found, x)} points</small>` : ""}`).join("; ")}.${listedOnly ? ` ${listedOnly === 1 ? "One skill is" : `${listedOnly} skills are`} only in a skills list, which recruiters skip. Move ${listedOnly === 1 ? "it" : "them"} into a bullet.` : ""} Add only what is true.</p>${reads.length ? `<p class="plain">Most recruiters read these lines first, so a true skill belongs in bullets like them: ${reads.map((x) => `<button type="button" class="bit yes" data-lines="${x.line}">${esc(x.text.length > 56 ? `${x.text.slice(0, 55)}…` : x.text)}</button>`).join(" ")}</p>` : ""}</div>` : "";
+  const first = start.length > 1 ? `<div class="start-here"><h2>Start here</h2><p>${start.map((x) => `<b>${esc(x.say)}</b>${x.label ? ` <small>${x.label}, +${worth(found, x)} points</small>` : x.share ? ` <small>${x.share}% name it, +${worth(found, x)} points</small>` : ""}`).join("; ")}.${listedOnly ? ` ${listedOnly === 1 ? "One skill is" : `${listedOnly} skills are`} only in a skills list, which recruiters skip. Move ${listedOnly === 1 ? "it" : "them"} into a bullet.` : ""} Add only what is true.</p>${reads.length ? `<p class="plain">Most recruiters read these lines first, so a true skill belongs in bullets like them: ${reads.map((x) => `<button type="button" class="bit yes" data-lines="${x.line}">${esc(x.text.length > 56 ? `${x.text.slice(0, 55)}…` : x.text)}</button>`).join(" ")}</p>` : ""}</div>` : "";
   // The postings' list can be long. The most asked for come first and the rest fold away.
   const SHOW = 12, shown = post ? gaps.slice(0, SHOW) : gaps, more = post ? gaps.slice(SHOW) : [];
   const how = post ? `<p class="fine">For each one, say what you did with it and what came of it, in a bullet under a job or project. Only add what is true.</p>` : "";
   const hisRare = hisScored.filter((x) => x.named != null && (x.parts.length === 1 || x.any) && x.named < 10);
   const hisBlock = post && his ? block("His list", hisScored.length, `<p class="fine">${hisRare.length ? `Few postings ask for ${hisRare.map((x) => `${esc(x.say)} (${x.named}%)`).join(", ")}, so his list may not match what this role asks for. ` : ""}${hisScored.length === 1 ? "One item" : `${hisScored.length} items`}, and you show ${Math.round(hisTotals.covered * hisScored.length)} of them. He wants about ${pct(PASS)}. His list is short, so read it next to what postings ask for.</p>${cards(hisGaps.map(gapHTML))}${hisHave.length ? `<ul class="have">${hisHave.map(haveHTML).join("")}</ul>` : ""}`) : "";
-  $("#found").innerHTML = first + block("Fix these", gaps.length, how + cards(shown.map(gapHTML)) + (more.length ? `<details class="more"><summary>${more.length} more, asked by fewer postings</summary>${cards(more.map(gapHTML))}</details>` : ""))
+  $("#found").innerHTML = first + block("Fix these", gaps.length, how + cards(shown.map(gapHTML)) + (more.length ? `<details class="more"><summary>${more.length} more${a?.posting ? "" : ", asked by fewer postings"}</summary>${cards(more.map(gapHTML))}</details>` : ""))
     + block("Already there", have.length, have.length ? `<ul class="have">${have.map(haveHTML).join("")}</ul>` : "")
+    + relevanceHTML(parts.rel)
     + hisBlock
     + block("Your degree", 0, degrees)
     + block("Also asked", 0, elig)
     + block("Layout and wording", fixes.length, `${cards(fixes.map(fixHTML))}${good.length ? `<p class="fine">Good: ${esc(good.map((h) => h.good.toLowerCase()).join(", "))}.</p>` : ""}`)
+    + block("How well it is built", strong.checks.filter((c) => !c.ok).length, `<p class="fine">These do not depend on the role: they are what makes a resume worth reading for any job.</p>${cards(strong.checks.filter((c) => !c.ok).map(fixHTML))}${strong.checks.some((c) => c.ok) ? `<p class="fine">Good: ${esc(strong.checks.filter((c) => c.ok).map((c) => c.good.toLowerCase()).join(", "))}.</p>` : ""}`)
     + block("Ask yourself", 0, cards(asks.map((q) => `<li class="ask"><h3>${esc(q.say)}</h3><p>${esc(q.ask)}</p></li>`)))
     + block("Nice to have", 0, extra.map((x) => `<div class="bits">${x.parts.map(bit).join("")}</div>`).join(""))
     + onetHTML(role)
     + `<details><summary>How the scores work</summary>
       <p class="quiet">The counts of what postings ask for were made on ${builtOn()} and are redone every few months (research/requirements/rebuild.sh).</p>
-      <p class="quiet"><b>Requirements</b> ${post ? `is how much of what postings ask for is on your resume, out of what a typical posting names: about ${parts.typical} of the ${found.length} skills listed, the most-named first. Showing that much scores 100%, because nobody needs every skill and a posting that names Python rarely names all the other languages. Each skill counts as many points as the share of postings that name it. Read it as how much of the usual wording you cover, not as a chance of an interview.` : "is the share of his list for this role that you show in a bullet."}</p>
+      <p class="quiet"><b>Requirements</b> ${a?.posting ? `is the share of the posting's skills that are on your resume. A required skill counts in full and a preferred one half, and it is out of everything the posting lists, so a resume that shows every required skill but no preferred one scores below 100%. The list was read by an AI model and checked against the posting's text.` : post ? `is how much of what postings ask for is on your resume, out of what a typical posting names: about ${parts.typical} of the ${found.length} skills listed, the most-named first. Showing that much scores 100%, because nobody needs every skill and a posting that names Python rarely names all the other languages. Each skill counts as many points as the share of postings that name it. Read it as how much of the usual wording you cover, not as a chance of an interview.` : "is the share of his list for this role that you show in a bullet."}</p>
       <p class="quiet"><b>Visibility</b> is the share of those skills that sit on lines the simulated recruiters read in the time you chose. <b>Clarity</b> is the share of the layout and wording checks that pass, nearly all from his videos.</p>
-      <p class="quiet"><b>Overall</b> is how well the resume fits the role, Requirements (55%) and Visibility (45%), held back by up to a quarter for layout and wording problems and by up to 15% for ${parts.degree == null ? "a degree the postings do not name (not used here: these postings name no degrees)" : "a degree the postings do not name"}. A clean layout cannot make up for missing what the role asks for. The parts are measured. How much each counts is my judgement: no study has linked any of these to interviews or offers. The range is the lowest and highest overall under six ways of weighing them: ${Object.keys(WEIGHTS).join("; ")}. Subjectivity is large, so read the range, not the middle.</p>
+      <p class="quiet"><b>Fit</b>, the big number, is how well the resume fits the role, Requirements (55%) and Visibility (45%), held back by up to a quarter for layout and wording problems, by up to half when little of your work is about the role (Relevance), and by up to 15% for ${parts.degree == null ? "a degree the postings do not name (not used here: these postings name no degrees)" : "a degree the postings do not name"}. A clean layout cannot make up for missing what the role asks for. The parts are measured. How much each counts is my judgement: no study has linked any of these to interviews or offers. The range is the lowest and highest overall under ${Object.keys(WEIGHTS).length} ways of weighing them: ${Object.keys(WEIGHTS).join("; ")}. Subjectivity is large, so read the range, not the middle.</p>
+      <p class="quiet"><b>Relevance</b> asks whether the jobs and projects the skills sit in are about the role. Each one is scored on whether its title names the role's field and on how many of its bullet lines name one of the role's main skills (the ones with at least a quarter of the top skill's weight); the newest count most. So a resume that names Python and Git inside a cashier's bullets scores well on Requirements and poorly here. The thresholds are my judgement.</p>
+      <p class="quiet"><b>Resume quality</b> does not depend on the role. It blends five parts: layout and wording (from his videos), impact (bullets with numbers and bullets that open with what you did), specificity (bullets that name a tool), the basics (contact line, education, work, skills) and length. Only the layout and wording part comes from his videos. The rest is common resume advice, not measured against interviews or offers, so the page shows a range under ${Object.keys(QUALITY_WEIGHTS).length} ways of weighing them: ${Object.keys(QUALITY_WEIGHTS).join("; ")}.</p>
       <p class="quiet">It looks for words, so it can miss a good sentence or credit a weak one. This is one recruiter's opinion, and only add what is true.</p>
-      <p class="quiet">Postings come from the open <a href="https://github.com/kalil0321/ats-scrapers">Stapply dataset</a> (CC0) and are counted by <code>research/requirements/mine.mjs</code>. A skill is listed only when enough postings name it and clearly more than postings in general do. The colors are a <a href="https://github.com/kalebtkim/resume-heatmap">simulation</a> fitted to eye tracking of 196 recruiters.</p></details>`
+      <p class="quiet">Postings come from the open <a href="https://github.com/kalil0321/ats-scrapers">Stapply dataset</a> (CC0) and are counted by <code>research/requirements/mine.mjs</code>. A skill is listed only when enough postings name it and clearly more than postings in general do. The colors are a <a href="https://github.com/kalebtkim/internships/tree/main/packages/resume-heatmap">simulation</a> fitted to eye tracking of 196 recruiters.</p></details>`
     + (r.search ? `<p class="fine"><a href="/#role=${r.search}">See open internships like this</a></p>` : "");
 }
 
@@ -240,7 +275,7 @@ async function open(read) {
   try {
     if (!await viewer.open(await read())) return;
     say("");
-    scores.clear(); neat = null;
+    scores.clear(); neat = null; built = null;
     const [first] = viewer.layout.pages;
     $("#work").style.setProperty("--shape", first.width / first.height);
     $("#start").hidden = true;
@@ -327,3 +362,21 @@ $("#sheet").addEventListener("pointermove", (e) => {
 });
 $("#sheet").addEventListener("pointerleave", () => { $("#tip").hidden = true; });
 new ResizeObserver(fit).observe($("#desk"));
+
+// ---------------------------------------------------------------- a job posting
+
+// A newly read posting becomes the role being judged. Taking a skill out of it keeps whatever role is showing.
+let before = role, shownPosting = null;
+onPosting((p) => {
+  const fresh = p && `${p.title}|${p.company}|${p.chars}` !== shownPosting;
+  shownPosting = p ? `${p.title}|${p.company}|${p.chars}` : null;
+  if (p) {
+    ROLES = { posting: postingRole(p), ...LISTED };
+    if (fresh) { if (role !== "posting") before = role; role = "posting"; }
+  } else {
+    ROLES = LISTED;
+    if (role === "posting") role = LISTED[before] ? before : "software";
+  }
+  scores.clear();
+  if (!$("#work").hidden) results();
+});

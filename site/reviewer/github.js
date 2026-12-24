@@ -5,6 +5,7 @@
 // because those employers did not trust them. Repository health is GitHub's own measure. research/reviewer/SOURCES.md has the sources.
 
 import { blend } from "./blend.js";
+import { roleScore, textFit } from "./target.js";
 
 const API = "https://api.github.com", RAW = "https://raw.githubusercontent.com";
 const NAME = /^[a-z\d](?:[a-z\d]|-(?=[a-z\d])){0,38}$/i;   // GitHub's rule for a username
@@ -63,14 +64,22 @@ export async function load(user, get = fetch) {
 const words = (t) => (t ? t.replace(/<[^>]*>|!?\[[^\]]*\]\([^)]*\)|[#>*_`|-]/g, " ").split(/\s+/).filter(Boolean).length : 0);
 const DAY = 86400000, many = (n, one, plural) => `${n} ${n === 1 ? one : plural}`;
 
+// role: how well the profile matches a job posting. It is left out (and activity is all of the fit) when no posting was given.
 export const WEIGHTS = {
-  "the usual": { fit: { activity: 1 }, polish: { repos: 0.4 } },
-  "what you did matters most": { fit: { activity: 1 }, polish: { repos: 0.2 } },
-  "how it is kept matters most": { fit: { activity: 1 }, polish: { repos: 0.7 } },
+  "the usual": { fit: { activity: 1, role: 0.8 }, polish: { repos: 0.4 } },
+  "what you did matters most": { fit: { activity: 1, role: 0.5 }, polish: { repos: 0.2 } },
+  "how it is kept matters most": { fit: { activity: 1, role: 0.8 }, polish: { repos: 0.7 } },
+  "matching the posting matters most": { fit: { activity: 0.5, role: 1 }, polish: { repos: 0.4 } },
 };
 
-/** `now` is a Date, so a test can fix the day. */
-export function review(data, now = new Date()) {
+/** All the words a profile shows about what its owner works with: bio, profile README, and each own repository's name, description, topics, language and README. */
+function profileText(data) {
+  const { profile, repos, profileReadme, detail } = data, readmes = new Map(detail.map((d) => [d.repo.name, d.readme]));
+  return [profile.bio, profileReadme, ...repos.filter((r) => !r.fork).flatMap((r) => [r.name.replace(/[-_]/g, " "), r.description, r.language, ...(r.topics ?? []), readmes.get(r.name)])].filter(Boolean).join("\n");
+}
+
+/** `now` is a Date, so a test can fix the day. posting: a job posting read by target.js, to judge the profile against. */
+export function review(data, now = new Date(), posting = null) {
   const { profile, repos, events, merged, profileReadme, detail } = data;
   const own = repos.filter((r) => !r.fork), forks = repos.length - own.length;
   const recent = events.filter((e) => now - new Date(e.created_at) <= 30 * DAY && (e.type === "PushEvent" || e.type === "PullRequestEvent"));
@@ -89,12 +98,15 @@ export function review(data, now = new Date()) {
     };
   });
   const healths = repoCards.map((r) => r.health).filter((h) => h != null);
+  // The headline for the field is the bio and the top of the profile README: what the owner says they do.
+  const role = posting ? textFit(profileText(data), posting, [profile.bio, profileReadme?.slice(0, 600)].filter(Boolean).join("\n")) : null;
   const parts = {
     activity: signals.filter((s) => s.ok).length / signals.length,
     repos: healths.length ? healths.reduce((a, b) => a + b, 0) / healths.length / 100 : null,
+    role: role ? roleScore(role) : null,
   };
   return {
-    signals, repoCards, parts, overall: blend(parts, WEIGHTS), languages,
+    signals, repoCards, parts, role, overall: blend(parts, WEIGHTS), languages,
     glance: { repos: repos.length, own: own.length, forks, followers: profile.followers, stars: own.reduce((a, r) => a + r.stargazers_count, 0), since: profile.created_at, profileReadme: !!profileReadme, bio: !!profile.bio, link: profile.blog || null, email: profile.email || null },
     capped: profile.public_repos > repos.length,
   };

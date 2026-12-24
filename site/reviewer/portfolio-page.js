@@ -5,6 +5,7 @@ import { DATA } from "./attention-data.js";
 import { clean, show } from "./read.js";
 import { SOURCES as SITE_SOURCES, WEIGHTS as SITE_WEIGHTS, overall as siteOverall, review as reviewSite } from "./portfolio.js";
 import { LimitError, WEIGHTS as GITHUB_WEIGHTS, load as loadGithub, parseTarget, review as reviewGithub } from "./github.js";
+import { onPosting, posting } from "./posting-panel.js";
 
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -14,7 +15,7 @@ const secs = (n) => `${n} ${n === 1 ? "second" : "seconds"}`;
 
 const root = $("#portfolio-mode");
 const frame = $("#p-frame"), shot = $("#p-shot"), heat = $("#p-heat"), marks = $("#p-marks"), sheet = $("#p-sheet"), desk = $("#p-desk");
-let seconds = 7, view = "glance", page = null, picture = null, features = null, siteFeatures = null, height = SCREEN.height, width = SCREEN.width;
+let seconds = 7, view = "glance", page = null, picture = null, features = null, siteFeatures = null, height = SCREEN.height, width = SCREEN.width, github = null;
 
 const say = (text, busy = false) => { const el = $("#p-say"); el.hidden = !text; el.textContent = text; el.classList.toggle("busy", busy); };
 
@@ -75,15 +76,28 @@ const hero = (o, name) => `<div class="overall"><div><b>${pct(o.score)}</b><span
 const setsText = (sets) => Object.keys(sets).join("; ");
 const SOURCE_FILE = "https://github.com/kalebtkim/internships/blob/main/research/reviewer/SOURCES.md";
 
+/** What a page or profile shows of what a job posting asks for: each skill, and whether it says what field the work is in. */
+function roleHTML(fit, p, where) {
+  const shown = fit.found.filter((s) => s.hit), missed = fit.found.filter((s) => !s.hit);
+  const chip = (s) => `<span class="bit ${s.hit ? "yes" : "missing"}">${esc(s.name)} <small>${s.label}</small></span>`;
+  return `<h2>What the posting asks for<span>${shown.length} of ${fit.found.length}</span></h2>
+    <ul class="cardlist"><li${missed.some((s) => s.label === "required") ? ' class="half"' : ""}><h3>${esc(p.title || "The posting")}${p.company ? `, ${esc(p.company)}` : ""}</h3>
+    <p>${where} shows ${shown.length ? `${shown.length} of the ${fit.found.length}` : `none of the ${fit.found.length}`} skills it lists.${missed.length ? " For the others you have really used, name them in a project's description along with what you built. Add only what is true." : ""}</p>
+    <div class="bits">${fit.found.map(chip).join("")}</div></li>
+    ${fit.field == null ? "" : `<li${fit.field ? "" : ' class="half"'}><h3>${fit.field ? "It says what field you work in" : "It does not say what field you work in"}</h3><p>${fit.field ? "The headline, description or top headings use the posting's words for it." : `The headline, description and top headings never use the posting's words for its field${p.field ? ` (${esc(p.field)})` : ""}. Say it near the top.`}</p></li>`}</ul>`;
+}
+const roleCell = (r) => (r.role ? cell("Role fit", r.parts.role, "of what the posting asks for is shown here: its skills, and whether it says what field you work in") : "");
+
 function siteResults() {
-  const r = reviewSite(page, { seconds, grid: density(seconds, seconds > 1 ? siteFeatures : null) }), err = reachError(seconds, true), o = siteOverall(r.parts, { visibility: r.margin });
+  const r = reviewSite(page, { seconds, grid: density(seconds, seconds > 1 ? siteFeatures : null), posting: posting() }), err = reachError(seconds, true), o = siteOverall(r.parts, { visibility: r.margin });
   const g = Object.entries(r.groups);
   $("#p-results").innerHTML = `
     <h2 class="what">${esc(page.title || new URL(page.url).hostname)}</h2>
     ${hero(o, "Overall for this portfolio")}
-    <div class="nums">${cell("Visibility", r.parts.visibility, `how well your name, your code and a way to reach you are placed for the first ${secs(seconds)}, as a share of the best spot for things their size, give or take ${points(r.margin)}`)}${cell("Standards", r.parts.standards, "of the page checks pass, each from Lighthouse or WCAG")}${cell("Evidence", r.parts.evidence, "of the two things employers said they read are here")}</div>
+    <div class="nums${r.role ? " four" : ""}">${cell("Visibility", r.parts.visibility, `how well your name, your code and a way to reach you are placed for the first ${secs(seconds)}, as a share of the best spot for things their size, give or take ${points(r.margin)}`)}${cell("Standards", r.parts.standards, "of the page checks pass, each from Lighthouse or WCAG")}${cell("Evidence", r.parts.evidence, "of the two things employers said they read are here")}${roleCell(r)}</div>
     <p class="quiet sub">${siteFeatures && seconds > 1 ? "Visibility also reads your screenshot's contrast and edges." : `Visibility is estimated from where things sit, so a page that does not fill the screen, like one narrow column, is under-estimated. <label class="link">Add a screenshot<input class="sr" type="file" accept="image/*" data-for="site"></label> of the top of this page and it also reads the page's contrast and edges, which tested more accurate at 3 and 7 seconds.`}</p>
     ${r.nojs ? `<p class="quiet sub">This page has almost no text until its scripts run, and nothing here runs them. The preview and the checks may be missing most of it.</p>` : ""}
+    ${r.role ? roleHTML(r.role, posting(), "Your page") : ""}
     <h2>Where eyes land<span>${seconds} s</span></h2>
     <ul class="cardlist">${g.map(([k, x]) => `<li${x.found && x.placement >= 0.5 ? "" : ' class="half"'}><h3>${esc(x.label)}</h3><p>${x.found ? `${x.found} on the page. About ${pct(Math.max(0, x.reach - err))} to ${pct(Math.min(1, x.reach + err))} of viewers look at one of them in ${secs(seconds)}. ${x.high - x.low > 0.6 ? `Something this small gets at most ${pct(x.best)} of viewers wherever it sits, and the model is not exact enough to say where in that range it falls.` : `It sits at ${pct(x.low)} to ${pct(x.high)} of the best spot for something its size, which would be ${pct(x.best)}.`}` : "Not found on the page."}</p>${x.found ? `<div class="bits"><button type="button" class="bit yes" data-mark="${k}">Show me where</button></div>` : ""}<p class="src">${sourceLink(SITE_SOURCES[x.sourceId])} and ${sourceLink(SITE_SOURCES.ueyes)}</p></li>`).join("")}</ul>
     <h2>What employers said they read<span>${r.evidence.length}</span></h2><ul class="cardlist">${r.evidence.map(check).join("")}</ul>
@@ -109,17 +123,19 @@ function howSite() {
   return `<details><summary>How the scores work</summary>
     <p class="quiet"><b>Visibility</b> asks, for your name (the first big heading), your links to code and your ways to be reached: how likely is a viewer to look at it, compared with the best spot on the screen for something that size? A small link can never be looked at by most viewers, so it is judged against what its size allows, and the three are averaged. The likelihood comes from where 62 people looked on 495 web pages in UEyes, a free-viewing eye-tracking study (CHI 2023). On pages the model had not seen, the chance of looking at a region with something in it was off by about ${points(reachError(1, true))}, ${points(reachError(3, true))} and ${points(reachError(7, true))} at 1, 3 and 7 seconds, which is why it is shown with a margin. Those people were not recruiters and had no task, and none of the pages was a portfolio.</p>
     <p class="quiet"><b>Standards</b> counts the page checks that pass. <b>Evidence</b> counts the two things employers in a 2013 interview study said they read: your code and your GitHub. No study links any of these to interviews or offers.</p>
-    <p class="quiet"><b>Overall</b> is how well the page does what a portfolio is for, Visibility (60%) and Evidence (40%), held back by up to 30% when the page fails its standards checks, so a clean page cannot make up for hiding your work. The range is the lowest and highest result under five ways of weighing these, with the visibility margin added: ${esc(setsText(SITE_WEIGHTS))}. Read the range, not the middle.</p>
+    <p class="quiet"><b>Role fit</b>, when a job posting is given, is the weighted share of its skills that appear in the page's text (required in full, preferred half) and, for a quarter, whether the title, description or top headings use the posting's words for its field. A skill has to be written on the page to count, so a project that uses it but never says so does not.</p>
+    <p class="quiet"><b>Overall</b> is how well the page does what a portfolio is for, Visibility (60%) and Evidence (40%) and, with a posting, Role fit, held back by up to 30% when the page fails its standards checks, so a clean page cannot make up for hiding your work. The range is the lowest and highest result under ${Object.keys(SITE_WEIGHTS).length} ways of weighing these, with the visibility margin added: ${esc(setsText(SITE_WEIGHTS))}. Read the range, not the middle.</p>
     <p class="quiet">The "whole visit" colours use Nielsen Norman Group's published shares, 57% of viewing above the fold and 80% on the left half, from 120 people on pages in general. Sources for every number: <a href="${SOURCE_FILE}">research/reviewer/SOURCES.md</a>.</p></details>`;
 }
 
 function githubResults(user, data) {
-  const r = reviewGithub(data), g = r.glance, o = r.overall;
+  const r = reviewGithub(data, undefined, posting()), g = r.glance, o = r.overall;
   const since = new Date(g.since).getFullYear();
   $("#p-results").innerHTML = `
     <h2 class="what">${esc(data.profile.name || user)} <small>github.com/${esc(user)}</small></h2>
     ${hero(o, "Overall for this GitHub profile")}
-    <div class="nums two">${cell("Work", r.parts.activity, "of the three things employers trusted are there: your own work, recent activity, work other projects accepted")}${cell("Repositories", r.parts.repos, "average of GitHub's own health score for your three most recently updated repositories")}</div>
+    <div class="nums${r.role ? "" : " two"}">${cell("Work", r.parts.activity, "of the three things employers trusted are there: your own work, recent activity, work other projects accepted")}${cell("Repositories", r.parts.repos, "average of GitHub's own health score for your three most recently updated repositories")}${roleCell(r)}</div>
+    ${r.role ? roleHTML(r.role, posting(), "Your profile") : ""}
     <h2>What employers trusted<span>${r.signals.length}</span></h2><ul class="cardlist">${r.signals.map(check).join("")}</ul>
     <h2>Your most recent repositories<span>${r.repoCards.length}</span></h2>
     ${r.repoCards.length ? `<ul class="cardlist">${r.repoCards.map((x) => `<li${x.missing.length ? ' class="half"' : ""}><h3><a href="${esc(x.url)}">${esc(x.name)}</a> <small>${x.health == null ? "" : `GitHub health ${x.health}%`}</small></h3><p>${x.description ? esc(x.description) : "No description."} ${x.readmeWords ? `README: ${x.readmeWords} words.` : ""}</p>${x.missing.length ? `<p>Missing ${esc(x.missing.join(", "))}. Employers read repository descriptions, and ones that said how finished a project was helped.</p>` : ""}<p class="src"><a href="https://docs.github.com/en/rest/metrics/community">GitHub community profile</a>, <a href="https://www.cs.cmu.edu/~xia/resources/Documents/Marlow-cscw13.pdf">Marlow &amp; Dabbish 2013</a></p></li>`).join("")}</ul>` : `<p class="quiet">No repository of your own that is not archived.</p>`}
@@ -129,7 +145,8 @@ function githubResults(user, data) {
     <p class="quiet">GitHub does not show pinned repositories without signing in, so the three most recently updated repositories you own stand in for them. It also does not let other pages display your profile, so there is no heat map. <label class="link">Add a screenshot<input class="sr" type="file" accept="image/*"></label> of your profile to see where eyes land on it.</p>
     <details><summary>How the scores work</summary>
     <p class="quiet"><b>Work</b> counts three things that employers in a 2013 interview study (13 people, 7 of them employers) said they trusted: work you own, recent commits, and contributions other projects accepted. <b>Repositories</b> is GitHub's own community health percentage, which counts which recommended files a repository has. Recent activity is limited by GitHub to the last 30 days and 300 public events.</p>
-    <p class="quiet"><b>Overall</b> is Work, held back by up to 40% when the repositories you show lack what GitHub's checklist asks for. The range is the lowest and highest under three ways of weighing this: ${esc(setsText(GITHUB_WEIGHTS))}. No study links any of this to interviews or offers. Sources: <a href="${SOURCE_FILE}">research/reviewer/SOURCES.md</a>.</p></details>`;
+    <p class="quiet"><b>Role fit</b>, when a job posting is given, is the weighted share of its skills named in your bio, profile README and your repositories' names, descriptions, topics, languages and READMEs (the three most recent), and, for a quarter, whether your bio or README opening uses the posting's words for its field.</p>
+    <p class="quiet"><b>Overall</b> is Work and, with a posting, Role fit, held back by up to 40% when the repositories you show lack what GitHub's checklist asks for. The range is the lowest and highest under ${Object.keys(GITHUB_WEIGHTS).length} ways of weighing this: ${esc(setsText(GITHUB_WEIGHTS))}. No study links any of this to interviews or offers. Sources: <a href="${SOURCE_FILE}">research/reviewer/SOURCES.md</a>.</p></details>`;
 }
 
 // ---------------------------------------------------------------- opening things
@@ -147,7 +164,7 @@ async function runSite(url) {
   if (reply.error) return say(reply.error);
   say("Laying the page out", true);
   const cleaned = clean(reply.html, reply.url);
-  open("site"); view = "glance"; picture = null; features = null; siteFeatures = null; width = SCREEN.width;
+  open("site"); view = "glance"; picture = null; features = null; siteFeatures = null; github = null; width = SCREEN.width;
   page = { ...(await show(frame, cleaned)), url: reply.url };
   height = page.height; say("");
   fit(); siteResults();
@@ -159,7 +176,7 @@ async function runGithub(user) {
     return say(e instanceof LimitError ? `GitHub only lets this page ask 60 times an hour without signing in, and that is used up${e.reset ? `. It resets at ${new Date(e.reset).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : ""}.` : "GitHub did not answer. Try again in a moment.");
   }
   if (!data) return say(`There is no GitHub user called ${user}.`);
-  say(""); open("github"); page = null; picture = null; githubResults(user, data);
+  say(""); open("github"); page = null; picture = null; github = { user, data }; githubResults(user, data);
 }
 /** A screenshot's features, from the top screenful of the picture. null if it cannot be read as an image. */
 async function readShot(file) {
@@ -186,7 +203,7 @@ async function runShot(file) {
   const { url, img } = read;
   features = read.features;
   shot.src = url; width = img.naturalWidth; height = img.naturalHeight; picture = { top: read.top };
-  open("shot"); view = "glance"; page = null; siteFeatures = null; say("");
+  open("shot"); view = "glance"; page = null; siteFeatures = null; github = null; say("");
   await new Promise((r) => requestAnimationFrame(r)); fit();
   $("#p-results").innerHTML = `<h2 class="what">Your screenshot</h2>
     <p>The colours show where viewers' eyes land in the first ${secs(seconds)}. They combine where things sit on a page with this screenshot's own contrast, edges, brightness and colour.</p>
@@ -207,12 +224,17 @@ $("#p-times").addEventListener("click", (e) => {
   draw();
 });
 $("#p-hide").addEventListener("click", () => { const off = root.classList.toggle("bare"); $("#p-hide").textContent = off ? "Show colors" : "Hide colors"; });
-$("#p-again").addEventListener("click", () => { $("#p-start").hidden = false; $("#p-work").hidden = true; page = null; picture = null; siteFeatures = null; $("#p-url").focus(); });
+$("#p-again").addEventListener("click", () => { $("#p-start").hidden = false; $("#p-work").hidden = true; page = null; picture = null; siteFeatures = null; github = null; $("#p-url").focus(); });
 root.addEventListener("click", (e) => {
   const b = e.target.closest("[data-mark]"); if (!b || !page) return;
   const scale = sheet.clientWidth / width, r = reviewSite(page, { seconds }).groups[b.dataset.mark];
   marks.replaceChildren(...r.elements.map(([x0, y0, x1, y1]) => Object.assign(document.createElement("div"), { className: "spot", style: `left:${x0 * scale}px;top:${y0 * scale}px;width:${(x1 - x0) * scale}px;height:${(y1 - y0) * scale}px` })));
   marks.firstChild?.scrollIntoView({ block: "center", behavior: "smooth" });
   setTimeout(() => marks.replaceChildren(), 2500);
+});
+// A posting given or changed after a page or profile is open judges that page or profile against it.
+onPosting(() => {
+  if ($("#p-work").hidden) return;
+  if (page) siteResults(); else if (github) githubResults(github.user, github.data);
 });
 export const openShot = runShot;
