@@ -1,11 +1,11 @@
 // The resume check: a heatmap of where recruiters look, next to one recruiter's list for the role.
 
 import { Viewer } from "./heatmap.js";
-import { check, habits, totals } from "./check.js";
+import { check, clarity, degreeFit, degreeScore, habits, mostRead, overall, totals, WEIGHTS, worth } from "./check.js";
+import { HIS } from "./hisshare.js";
 import { NEEDS } from "./needs.js";
 import { LISTS, NAMES } from "./asked.js";
 import { skillFind } from "./skills.js";
-import { DEGREES, MAJORS } from "./majors.js";
 import * as ONET from "./onet.js";
 
 const $ = (s) => document.querySelector(s);
@@ -33,23 +33,19 @@ function asked(key) {
   const a = LISTS[key];
   if (!a) return null;
   const pairs = (flat) => Array.from({ length: flat.length / 2 }, (_, i) => [NAMES[flat[i * 2]], flat[i * 2 + 1]]);
-  return { n: a[0], employers: a[1], parts: pairs(a[2]).map(([name, share]) => ({ name, share, find: skillFind(name) })), majors: pairs(a[3]), degrees: a[4] };
+  return { n: a[0], employers: a[1], parts: pairs(a[2]).map(([name, share]) => ({ name, share, find: skillFind(name) })), majors: pairs(a[3]), degrees: a[4], pooled: !!a[6], citizen: a[7]?.[0] ?? 0, clearance: a[7]?.[1] ?? 0 };
 }
 /** check() over the postings' list. Each skill is its own item, and asking for one is a share of postings, not a rule. */
 const askedFound = (key) => check(viewer.layout, { needs: asked(key).parts.map((p) => ({ say: p.name, share: p.share, parts: [{ name: p.name, find: p.find }] })) });
 
 /** The education section against what the postings name. */
-function educationHTML(a) {
-  const { lines, sections } = viewer.layout;
-  const text = sections.filter((s) => s.type === "education").flatMap((s) => s.lines.map((i) => lines[i].text)).join(" ");
-  if (!text) return `<li class="half"><h3>No education section found</h3><p>${a.degrees[0] ? `${a.degrees[0]}% of the postings that name a degree ask for a bachelor's. ` : ""}Add the degree, the school and the month you finish.</p></li>`;
-  const mine = Object.entries(MAJORS).filter(([, re]) => re.test(text)).map(([n]) => n), asked = a.majors.map(([n]) => n);
-  const level = Object.keys(DEGREES).filter((k) => DEGREES[k].test(text));
-  const hit = mine.filter((n) => asked.includes(n));
-  if (!asked.length) return "";
+function educationHTML(a, fit) {
+  const stat = a.degrees[0] ? `${a.degrees[0]}% of the postings that name a degree ask for a bachelor's.` : "";
+  if (fit.state === "none") return `<li class="half"><h3>No education section found</h3><p>${a.degrees[0] ? `${a.degrees[0]}% of the postings that name a degree ask for a bachelor's. ` : ""}Add the degree, the school and the month you finish.</p></li>`;
+  if (fit.state === null) return "";
   const named = a.majors.slice(0, 4).map(([n, p]) => `${n} ${p}%`).join(", ");
-  if (hit.length) return `<li><h3>Your degree is one the postings name</h3><p>${esc(hit.join(", "))}. Most named: ${esc(named)}. ${a.degrees[0] ? `${a.degrees[0]}% of the postings that name a degree ask for a bachelor's.` : ""}</p></li>`;
-  return `<li class="half"><h3>${mine.length ? `Your degree (${esc(mine.join(", "))}) is not one they name most` : "Your degree is not one they name most"}</h3><p>Most named: ${esc(named)}. A different degree can still fit. Show the match in a bullet or project that does the same work.${level.length ? "" : " Also say the kind of degree, such as Bachelor of Science."}</p></li>`;
+  if (fit.state === "match") return `<li><h3>Your degree is one the postings name</h3><p>${esc(fit.hit.join(", "))}. Most named: ${esc(named)}. ${stat}</p></li>`;
+  return `<li class="half"><h3>${fit.mine.length ? `Your degree (${esc(fit.mine.join(", "))}) is not one they name most` : "Your degree is not one they name most"}</h3><p>Most named: ${esc(named)}. A different degree can still fit. Show the match in a bullet or project that does the same work.${fit.level.length ? "" : " Also say the kind of degree, such as Bachelor of Science."}</p></li>`;
 }
 
 /** O*NET: the occupations behind a role, the usual education, and what workers say the job is. */
@@ -64,10 +60,17 @@ function onetHTML(key) {
 
 // ---------------------------------------------------------------- choosing a role
 
-const scores = new Map();   // role -> how much of its list this resume shows
+const scores = new Map();   // role -> its four parts and the overall, for this resume at this scan length
+let neat = null;            // clarity does not depend on the role
+/** The four parts of the overall score for one role. Requirements and visibility are the postings' list where there is one. */
+function partsOf(key, found = LISTS[key] ? askedFound(key) : check(viewer.layout, NEEDS[key])) {
+  const a = asked(key), t = totals(found, viewer.scans);
+  neat ??= clarity(habits(viewer.layout));
+  return { requirements: a ? t.present : t.covered, bullets: t.covered, visibility: t.noticed, clarity: neat, degree: a ? degreeScore(degreeFit(viewer.layout, a)) : null };
+}
 const scoreOf = (key) => {
-  if (!scores.has(key)) scores.set(key, totals(ROLES[key].needs ? check(viewer.layout, NEEDS[key]) : askedFound(key), []).covered);
-  return scores.get(key);
+  if (!scores.has(key)) { const parts = partsOf(key); scores.set(key, { parts, ...overall(parts) }); }
+  return scores.get(key).score;
 };
 
 /** One kind of job at a time, or both once something is typed. */
@@ -125,7 +128,10 @@ const bit = (p) => p.state === "shown" ? spot(p) : `<span class="bit ${p.state}"
 function gapHTML(r) {
   const order = ["missing", "listed", "shown"], parts = [...r.parts].sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state));
   const alone = parts.length === 1, listed = parts.filter((p) => p.state === "listed");
-  const notes = [r.share && `${r.share}% of the postings name it.`, r.any && !alone && "One of these is enough.", listed.length && `${alone ? "It is" : listed.length === 1 ? `${listed[0].name} is` : "The yellow ones are"} only in a skills list or a title, which recruiters skip. Use ${listed.length === 1 ? "it" : "them"} in a bullet.`, r.tip].filter(Boolean);
+  // His items are often bundles ("SQL, APIs, cloud and AI") that no one posting names whole, so a bundle shows each skill's share instead.
+  const one = r.parts.length === 1 || r.any, rare = r.named != null && one && r.named < 10;
+  const spread = r.share != null ? `${r.share}% of the postings name it.` : r.named == null ? null : one ? `${r.named}% of the postings name ${r.parts.length === 1 ? "it" : "one of these"}.` : `Postings name: ${r.parts.map((p, i) => `${p.name} ${r.partShares[i]}%`).join(", ")}.`;
+  const notes = [spread, rare && "Few postings ask for it, so it matters less than his list suggests.", r.any && !alone && "One of these is enough.", listed.length && `${alone ? "It is" : listed.length === 1 ? `${listed[0].name} is` : "The yellow ones are"} only in a skills list or a title, which recruiters skip. Use ${listed.length === 1 ? "it" : "them"} in a bullet.`, r.tip].filter(Boolean);
   return `<li${r.covered ? ` class="half"` : ""}><h3>${esc(r.say)}</h3>${alone ? "" : `<div class="bits">${parts.map(bit).join("")}</div>`}${notes.map((n) => `<p>${esc(n)}</p>`).join("")}</li>`;
 }
 function haveHTML(r) {
@@ -142,50 +148,75 @@ function askedHTML(found) {
     return p.state === "shown" ? `<button type="button" class="bit yes" data-lines="${p.lines}">${esc(r.say)} ${s}</button>` : `<span class="bit ${p.state}">${esc(r.say)} ${s}</span>`; }).join("")}</div>`;
 }
 
+/** Where the sample leaves the share: at 95%, a share from n postings is within about 98/sqrt(n) points. */
+const margin = (n) => Math.max(1, Math.round(98 / Math.sqrt(n)));
+
 function results() {
-  const r = ROLES[role], a = asked(role), askedResult = a ? askedFound(role) : null;
-  // His list where there is one; otherwise the postings' own list is the list.
-  const found = r.needs ? check(viewer.layout, r) : askedResult, { covered, noticed } = totals(found, viewer.scans);
-  // His list: the least covered first. The postings' list: the most asked for first, since a rare skill matters less.
-  const scored = found.filter((x) => x.scored), gaps = scored.filter((x) => x.covered < 1).sort((a, b) => r.needs ? a.covered - b.covered : (b.share ?? 0) - (a.share ?? 0)), have = scored.filter((x) => x.covered === 1);
+  const r = ROLES[role], a = asked(role), post = a ? askedFound(role) : null, his = r.needs ? check(viewer.layout, r) : null;
+  his?.forEach((x, i) => { const h = HIS[role]?.[1][i]; x.named = h?.[0]; x.partShares = h?.[1]; });   // how many postings name this item of his, and each skill in it
+  // The postings' list is the headline where there is one: it is long, weighted by how many postings name each skill, and counted the same for every role. His list is short, so it gets its own block.
+  const found = post ?? his, hisTotals = post && his ? totals(his, viewer.scans) : null;
+  const scored = found.filter((x) => x.scored), have = scored.filter((x) => x.present === 1 && x.covered === 1);
+  // A skill that is not fully there: the most asked for first, since a rare one matters less. His list: the least covered first.
+  const gaps = scored.filter((x) => x.covered < 1).sort((x, y) => post ? (y.share ?? 0) - (x.share ?? 0) : x.covered - y.covered);
   const listedOnly = gaps.flatMap((x) => x.parts).filter((p) => p.state === "listed").length;
   const start = gaps.slice(0, 3);
-  const extra = found.filter((x) => x.extra), asks = found.filter((x) => x.ask), layout = habits(viewer.layout), fixes = layout.filter((h) => !h.ok), good = layout.filter((h) => h.ok);
-  const full = r.level === "job";
+  const extra = (his ?? []).filter((x) => x.extra), asks = (his ?? []).filter((x) => x.ask), layout = habits(viewer.layout), fixes = layout.filter((h) => !h.ok), good = layout.filter((h) => h.ok);
+  const full = r.level === "job", hisScored = his ? his.filter((x) => x.scored) : [];
+  const hisGaps = hisScored.filter((x) => x.covered < 1).sort((x, y) => x.covered - y.covered), hisHave = hisScored.filter((x) => x.covered === 1);
 
   $("#role-name").textContent = r.name;
-  $("#from").innerHTML = r.needs
-    ? `${full ? "Full-time" : "Internship"} list from <a href="${watch(r.video, r.at)}">Headless Headhunter</a>, who has shown one in ${r.videos} ${r.videos === 1 ? "video, so treat it as a rough guide" : "videos"}.${full ? " Full-time lists ask for more, so gaps are normal for a student." : ""}${a ? ` Below it: what ${a.n.toLocaleString()} recent US postings ask for.` : ""}`
-    : `${full ? "Full-time" : "Internship"} list from ${a.n.toLocaleString()} recent US postings at ${a.employers.toLocaleString()} employers (the open Stapply job dataset).`;
-  // The bars are kept between roles so they slide to the new score.
-  if (!$(".gauge")) $("#totals").innerHTML = `<div class="nums"><div><b></b><span><i></i><em></em></span></div><div><b></b><span><i></i><small></small></span></div></div><div class="gauge"><i></i><i></i><u style="left:${pct(PASS)}"></u><a href="${watch("NRb8pm2rI44", 999)}" style="left:${pct(PASS)}">He wants ${pct(PASS)}</a></div>`;
-  const [on, seen] = document.querySelectorAll(".nums b"), [onBar, seenBar] = document.querySelectorAll(".gauge i");
-  on.textContent = pct(covered); seen.textContent = pct(noticed);
-  $(".nums em").textContent = r.needs ? "of his list is on your resume" : "of the skills postings ask for are on your resume";
-  $(".nums small").textContent = `gets noticed in ${Math.round(seconds)} seconds`;
-  $(".gauge u").hidden = $(".gauge a").hidden = !r.needs;
-  onBar.style.width = pct(covered); seenBar.style.width = pct(noticed);
+  const level = full ? "Full-time" : "Internship", sample = a ? `${a.n.toLocaleString()} recent US postings at ${a.employers.toLocaleString()} employers` : "";
+  $("#from").innerHTML = (a ? `${a.pooled ? `Too few ${full ? "full-time" : "internship"} postings of this kind to count on their own, so this is ${sample}, internships and full-time together` : `${level} list from ${sample}`} (the open Stapply job dataset). Each share is within about ${margin(a.n)} points.` : "")
+    + (r.needs ? `${a ? " " : ""}${full ? "Full-time" : "Internship"} list from <a href="${watch(r.video, r.at)}">Headless Headhunter</a>, who has shown one in ${r.videos} ${r.videos === 1 ? "video, so treat it as a rough guide" : "videos"}${a ? ", counted separately below" : ""}.${full && !a ? " Full-time lists ask for more, so gaps are normal for a student." : ""}` : "");
+  // The numbers are built once, so the bars slide between roles.
+  if (!$(".overall")) $("#totals").innerHTML = `<div class="overall"><div><b></b><span></span></div><p class="range"></p></div>
+    <div class="nums">${["requirements", "visibility", "clarity"].map((k) => `<div><b></b><h3></h3><span></span><i></i></div>`).join("")}</div><p class="quiet sub"></p>`;
+  scores.delete(role);
+  const parts = partsOf(role, found), whole = overall(parts);
+  scores.set(role, { parts, ...whole });
+  $(".overall b").textContent = pct(whole.score);
+  $(".overall span").textContent = `Overall for ${r.name}`;
+  $(".range").textContent = `Likely range ${pct(whole.low)} to ${pct(whole.high)}. A judgement, not a measurement.`;
+  const cells = [["requirements", "Requirements", post ? "of what postings ask for is on your resume" : "of his list is on your resume"], ["visibility", "Visibility", `of it gets noticed in ${Math.round(seconds)} seconds`], ["clarity", "Clarity", "of the layout and wording checks pass"]];
+  document.querySelectorAll(".nums > div").forEach((el, i) => {
+    const [k, name, what] = cells[i];
+    el.querySelector("b").textContent = pct(parts[k]); el.querySelector("h3").textContent = name; el.querySelector("span").textContent = what; el.querySelector("i").style.width = pct(parts[k]);
+  });
+  $(".sub").textContent = post ? `Requirements counts a skill anywhere on the page and weights it by how many postings name it; ${pct(parts.bullets)} of that sits in a bullet, which is where he says a skill counts.` : "";
 
-  const degrees = a ? cards([educationHTML(a)].filter(Boolean)) : "";
-  const first = start.length > 1 ? `<div class="start-here"><h2>Start here</h2><p>${start.map((x) => `<b>${esc(x.say)}</b>${x.share ? ` <small>${x.share}%</small>` : ""}`).join("; ")}.${listedOnly ? ` ${listedOnly === 1 ? "One skill is" : `${listedOnly} skills are`} only in a skills list, which recruiters skip. Move ${listedOnly === 1 ? "it" : "them"} into a bullet.` : ""} Add only what is true.</p></div>` : "";
+  const reads = post && gaps.length ? mostRead(viewer.layout, viewer.scans, 2) : [];
+  const degrees = a ? cards([educationHTML(a, degreeFit(viewer.layout, a))].filter(Boolean)) : "";
+  const elig = a && (a.citizen >= 15 || a.clearance >= 15)
+    ? cards([`<li class="half"><h3>Eligibility they name</h3><p>${[a.citizen >= 15 && `${a.citizen}% mention U.S. citizenship or export control`, a.clearance >= 15 && `${a.clearance}% a security clearance`].filter(Boolean).join(", ")}. A resume cannot change that, but if it applies to you, say so in one line near the top (for example "U.S. citizen").</p></li>`]) : "";
+  const first = start.length > 1 ? `<div class="start-here"><h2>Start here</h2><p>${start.map((x) => `<b>${esc(x.say)}</b>${x.share ? ` <small>${x.share}% name it, +${worth(found, x)} points</small>` : ""}`).join("; ")}.${listedOnly ? ` ${listedOnly === 1 ? "One skill is" : `${listedOnly} skills are`} only in a skills list, which recruiters skip. Move ${listedOnly === 1 ? "it" : "them"} into a bullet.` : ""} Add only what is true.</p>${reads.length ? `<p class="plain">Most recruiters read these lines first, so a true skill belongs in bullets like them: ${reads.map((x) => `<button type="button" class="bit yes" data-lines="${x.line}">${esc(x.text.length > 56 ? `${x.text.slice(0, 55)}…` : x.text)}</button>`).join(" ")}</p>` : ""}</div>` : "";
   // The postings' list can be long. The most asked for come first and the rest fold away.
-  const SHOW = 12, shown = r.needs ? gaps : gaps.slice(0, SHOW), more = r.needs ? [] : gaps.slice(SHOW);
-  const how = r.needs ? "" : `<p class="fine">For each one, say what you did with it and what came of it, in a bullet under a job or project. Only add what is true.</p>`;
+  const SHOW = 12, shown = post ? gaps.slice(0, SHOW) : gaps, more = post ? gaps.slice(SHOW) : [];
+  const how = post ? `<p class="fine">For each one, say what you did with it and what came of it, in a bullet under a job or project. Only add what is true.</p>` : "";
+  const hisRare = hisScored.filter((x) => x.named != null && (x.parts.length === 1 || x.any) && x.named < 10);
+  const hisBlock = post && his ? block("His list", hisScored.length, `<p class="fine">${hisRare.length ? `Few postings ask for ${hisRare.map((x) => `${esc(x.say)} (${x.named}%)`).join(", ")}, so his list may not match what this role asks for. ` : ""}${hisScored.length === 1 ? "One item" : `${hisScored.length} items`}, and you show ${Math.round(hisTotals.covered * hisScored.length)} of them. He wants about ${pct(PASS)}. His list is short, so read it next to what postings ask for.</p>${cards(hisGaps.map(gapHTML))}${hisHave.length ? `<ul class="have">${hisHave.map(haveHTML).join("")}</ul>` : ""}`) : "";
   $("#found").innerHTML = first + block("Fix these", gaps.length, how + cards(shown.map(gapHTML)) + (more.length ? `<details class="more"><summary>${more.length} more, asked by fewer postings</summary>${cards(more.map(gapHTML))}</details>` : ""))
     + block("Already there", have.length, have.length ? `<ul class="have">${have.map(haveHTML).join("")}</ul>` : "")
-    + (r.needs && a ? block("What postings ask for", 0, askedHTML(askedResult)) : "")
+    + hisBlock
     + block("Your degree", 0, degrees)
+    + block("Also asked", 0, elig)
     + block("Layout and wording", fixes.length, `${cards(fixes.map(fixHTML))}${good.length ? `<p class="fine">Good: ${esc(good.map((h) => h.good.toLowerCase()).join(", "))}.</p>` : ""}`)
     + block("Ask yourself", 0, cards(asks.map((q) => `<li class="ask"><h3>${esc(q.say)}</h3><p>${esc(q.ask)}</p></li>`)))
     + block("Nice to have", 0, extra.map((x) => `<div class="bits">${x.parts.map(bit).join("")}</div>`).join(""))
     + onetHTML(role)
-    + `<details><summary>How this works</summary><p class="quiet">It looks for words, so it can miss a good sentence or credit a weak one. A skill counts only inside a bullet under a job or project, which is his rule${r.needs ? "; the postings are counted the same way" : ""}. This is one recruiter's opinion, and only add what is true.</p><p class="quiet">Postings come from the open <a href="https://github.com/kalil0321/ats-scrapers">Stapply dataset</a> (CC0) and are counted by <code>research/requirements/mine.mjs</code>; a share is how many name the skill, not how many require it. The colors are a <a href="https://github.com/kalebtkim/resume-heatmap">simulation</a> fitted to eye tracking of 196 recruiters.</p></details>`
+    + `<details><summary>How the scores work</summary>
+      <p class="quiet"><b>Requirements</b> is the share of what postings ask for that is on your resume. ${post ? "Each skill counts as many points as the share of postings that name it, so a skill 70% name outweighs one 10% name. A posting naming a skill does not mean it requires it, and nobody needs every skill: a posting that names Python rarely names all the other languages, so read it as how much of the usual wording you cover, not as a chance of an interview." : "It is the share of his list for this role that you show in a bullet."}</p>
+      <p class="quiet"><b>Visibility</b> is the share of those skills that sit on lines the simulated recruiters read in the time you chose. <b>Clarity</b> is the share of the layout and wording checks that pass, nearly all from his videos.</p>
+      <p class="quiet"><b>Overall</b> blends Requirements, Visibility, Clarity and ${parts.degree == null ? "(not used here: the postings name no degrees)" : "whether your degree is one the postings name"}. The first three are measured. How much each counts is my judgement: no study has linked any of these to interviews or offers. The usual weights are 35, 30, 20 and 15. The range is the lowest and highest overall under six sets of weights a reasonable person might choose: ${Object.keys(WEIGHTS).join("; ")}. Subjectivity is large, so read the range, not the middle.</p>
+      <p class="quiet">It looks for words, so it can miss a good sentence or credit a weak one. This is one recruiter's opinion, and only add what is true.</p>
+      <p class="quiet">Postings come from the open <a href="https://github.com/kalil0321/ats-scrapers">Stapply dataset</a> (CC0) and are counted by <code>research/requirements/mine.mjs</code>. A skill is listed only when enough postings name it and clearly more than postings in general do. The colors are a <a href="https://github.com/kalebtkim/resume-heatmap">simulation</a> fitted to eye tracking of 196 recruiters.</p></details>`
     + (r.search ? `<p class="fine"><a href="/#role=${r.search}">See open internships like this</a></p>` : "");
 }
 
 function show() {
   document.querySelectorAll("#times button").forEach((b) => b.setAttribute("aria-pressed", +b.dataset.s === seconds));
   viewer.show(seconds);
+  scores.clear();
   $("#play").textContent = "Watch a scan";
   results();
 }
@@ -204,7 +235,7 @@ async function open(read) {
   try {
     if (!await viewer.open(await read())) return;
     say("");
-    scores.clear();
+    scores.clear(); neat = null;
     const [first] = viewer.layout.pages;
     $("#work").style.setProperty("--shape", first.width / first.height);
     $("#start").hidden = true;
@@ -222,7 +253,7 @@ async function open(read) {
 }
 const openFile = (file) => file && open(() => file.arrayBuffer());
 
-document.querySelectorAll("input[type=file]").forEach((i) => {
+document.querySelectorAll("#resume-mode input[type=file]").forEach((i) => {
   const take = () => { openFile(i.files[0]); i.value = ""; };
   i.addEventListener("change", take);
   if (i.files.length) take(); // chosen before this script had loaded
@@ -234,7 +265,14 @@ $("#sample").addEventListener("click", () => open(async () => {
 }));
 addEventListener("dragover", (e) => { e.preventDefault(); document.body.classList.add("drop"); });
 addEventListener("dragleave", (e) => { if (!e.relatedTarget) document.body.classList.remove("drop"); });
-addEventListener("drop", (e) => { e.preventDefault(); document.body.classList.remove("drop"); openFile(e.dataTransfer.files[0]); });
+addEventListener("drop", (e) => {
+  e.preventDefault(); document.body.classList.remove("drop");
+  const file = e.dataTransfer.files[0];
+  // An image is a portfolio screenshot, and mode.js shows that side; a PDF is a resume.
+  if (file?.type.startsWith("image/")) return document.dispatchEvent(new CustomEvent("reviewer:image", { detail: file }));
+  document.dispatchEvent(new CustomEvent("reviewer:pdf"));
+  openFile(file);
+});
 
 // ---------------------------------------------------------------- controls
 

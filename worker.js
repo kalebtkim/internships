@@ -7,10 +7,13 @@
 //   /logo/*      company logos, by web address
 //   /api/live    postings found since the listings were last built
 //   /api/check   is this one posting still open?
+//   /api/page    one web page's HTML, for the portfolio reviewer (pagefetch.js)
+//   /resume/     moved to /reviewer/
 //   /auth/*, /api/me   optional Google sign-in and email alerts, in accounts.js
 
 import { DurableObject } from "cloudflare:workers";
 import { accounts, privacy, unsubscribe } from "./accounts.js";
+import { fetchPage } from "./pagefetch.js";
 export { Accounts } from "./accounts.js";
 
 const DATA = "https://github.com/kalebtkim/internships/releases/download/data/";
@@ -112,6 +115,11 @@ export default {
     if (url.pathname.startsWith("/data/")) return data(url.pathname.slice(6), request, env, ctx);
     if (url.pathname.startsWith("/logo/")) return logo(url.pathname.slice(6), ctx);
     if (url.pathname === "/api/live") return env.WATCHER.getByName("main").fetch("https://watcher/live");
+    if (url.pathname === "/api/page") {
+      const { success } = await env.CHECK_LIMIT.limit({ key: `page ${request.headers.get("CF-Connecting-IP") || "unknown"}` });
+      return success ? json(await fetchPage(url.searchParams.get("u") || "")) : json({ error: "That is too many in a minute. Wait a bit." }, 429);
+    }
+    if (url.pathname === "/resume" || url.pathname === "/resume/") return Response.redirect(new URL(`/reviewer/${url.search}`, url), 301);
     if (url.pathname === "/api/check") {
       const { success } = await env.CHECK_LIMIT.limit({ key: request.headers.get("CF-Connecting-IP") || "unknown" });
       return success ? json({ open: await isOpen(url.searchParams.get("u") || "") }) : json({ open: null }, 429);

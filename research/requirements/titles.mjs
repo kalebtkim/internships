@@ -1,7 +1,7 @@
 // Which job titles belong to which role. mine.mjs counts what the postings behind them ask for.
 //
 // A title is matched lower case with punctuation turned into spaces (+ # / & stay). `not` removes look-alikes.
-// intern, job: the role's key in site/resume/needs.js when a recruiter's list already exists there.
+// intern, job: the role's key in site/reviewer/needs.js when a recruiter's list already exists there.
 // search: the key in site/roles.js the page links to.
 
 const T = [];

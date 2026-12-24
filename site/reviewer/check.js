@@ -2,6 +2,9 @@
 //
 // His rule: a skill only counts inside a bullet under a job or project. Skill lists and title lines do not count.
 
+import { blend } from "./blend.js";
+import { DEGREES, MAJORS } from "./majors.js";
+
 const WORK = new Set(["experience", "projects"]);
 const CLUBS = /leadership|activit|extracurricular|involvement|organi[sz]ation|volunteer|member|club|service/i;
 const MONTH = /\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b\.?|\b\d{1,2}\/(?:19|20)?\d{2}\b/i;
@@ -38,22 +41,39 @@ export function check(layout, role) {
       const lines = linesOf(where, find);
       return { name, lines, state: lines.length ? "shown" : linesOf(everything, find).length ? "listed" : "missing" };
     });
-    const shown = found.filter((p) => p.state === "shown").length;
-    return { ...need, parts: found, scored: !need.extra && !need.ask, covered: need.any ? Math.min(shown, 1) : shown / (found.length || 1) };
+    const shown = found.filter((p) => p.state === "shown").length, there = found.filter((p) => p.state !== "missing").length;
+    // covered: in a bullet, which is his rule. present: anywhere on the resume, which is what an applicant tracking system reads.
+    return { ...need, parts: found, scored: !need.extra && !need.ask, covered: need.any ? Math.min(shown, 1) : shown / (found.length || 1), present: need.any ? Math.min(there, 1) : there / (found.length || 1) };
   });
 }
 
 const mean = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
+/** Mean weighted by `share` where a need has one (how many postings name it), so a skill 70% of postings name outweighs one 10% name. His own items have no share and count equally. */
+const weighted = (rs, f) => { const w = rs.reduce((a, r) => a + (r.share ?? 1), 0); return w ? rs.reduce((a, r) => a + (r.share ?? 1) * f(r), 0) / w : 0; };
 
-/** Share of his list that is there, and the share a recruiter's eyes land on in the simulated scans. */
+/** covered: share of the list in a bullet. present: share of it anywhere on the page. noticed: share a recruiter's eyes land on in the simulated scans. */
+const looked = new WeakMap();
 export function totals(results, scans) {
-  const looks = scans.map((s) => new Set(s.map((f) => f.line)));
+  if (!looked.has(scans)) looked.set(scans, scans.map((s) => new Set(s.map((f) => f.line))));
+  const looks = looked.get(scans);
   const seen = (lines) => (looks.length && lines.length ? looks.filter((l) => lines.some((i) => l.has(i))).length / looks.length : 0);
   for (const r of results) {
     r.seen = r.any ? seen(r.parts.flatMap((p) => p.lines)) : mean(r.parts.map((p) => seen(p.lines)));
   }
   const scored = results.filter((r) => r.scored);
-  return { covered: mean(scored.map((r) => r.covered)), noticed: mean(scored.map((r) => r.seen)) };
+  return { covered: weighted(scored, (r) => r.covered), present: weighted(scored, (r) => r.present), noticed: weighted(scored, (r) => r.seen) };
+}
+
+/** How many points of that score one more skill is worth: its share of everything the list asks for. */
+export const worth = (results, one) => { const scored = results.filter((r) => r.scored), all = scored.reduce((a, r) => a + (r.share ?? 1), 0); return all ? Math.round(100 * (one.share ?? 1) / all) : 0; };
+
+/** The lines in work sections that most simulated recruiters read, most-read first: where a skill gets seen. */
+export function mostRead(layout, scans, count = 3) {
+  const looks = scans.map((s) => new Set(s.map((f) => f.line)));
+  if (!looks.length) return [];
+  const body = (i) => (layout.lines[i].kind === "lead" || layout.lines[i].kind === "text") && isWork(layout.sections[layout.lines[i].section]);
+  return layout.lines.map((_, i) => i).filter(body).map((i) => [i, looks.filter((l) => l.has(i)).length / looks.length])
+    .filter(([, p]) => p > 0).sort((a, b) => b[1] - a[1]).slice(0, count).map(([i, p]) => ({ line: i, seen: p, text: layout.lines[i].text }));
 }
 
 /** Layout and wording habits he brings up in video after video. lines: what to look at, when something is off. */
@@ -86,3 +106,34 @@ export function habits(layout) {
     { ok: percents.length < 3, good: "Few percentages", bad: `Cut some percentages (${percents.length} lines have one)`, why: "He says they mean little outside sales and management. Other advice disagrees.", video: "otsVp-6_YCs", at: 963, lines: percents },
   ];
 }
+
+// ---------------------------------------------------------------- the overall score
+
+/** Education against the degrees and majors postings name. state: "match", "other" (a degree they do not name most), "none" (no education found), null (they name no majors). */
+export function degreeFit(layout, asked) {
+  const { lines, sections } = layout;
+  const text = sections.filter((s) => s.type === "education").flatMap((s) => s.lines.map((i) => lines[i].text)).join(" ");
+  if (!text) return { state: "none", mine: [], level: [], hit: [] };
+  const mine = Object.entries(MAJORS).filter(([, re]) => re.test(text)).map(([n]) => n), named = asked.majors.map(([n]) => n);
+  const level = Object.keys(DEGREES).filter((k) => DEGREES[k].test(text)), hit = mine.filter((n) => named.includes(n));
+  return { state: !named.length ? null : hit.length ? "match" : "other", mine, level, hit };
+}
+
+/** Share of the layout and wording checks that pass. */
+export const clarity = (checks) => (checks.length ? checks.filter((h) => h.ok).length / checks.length : 0);
+
+/** The weights the overall score uses, and the others it is tried with. See blend.js: the score is a judgement, so the range shows how far the choice moves it. */
+export const WEIGHTS = {
+  "the usual": { requirements: 0.35, visibility: 0.30, clarity: 0.20, degree: 0.15 },
+  "all four equal": { requirements: 0.25, visibility: 0.25, clarity: 0.25, degree: 0.25 },
+  "what you say matters most": { requirements: 0.50, visibility: 0.20, clarity: 0.15, degree: 0.15 },
+  "being seen matters most": { requirements: 0.25, visibility: 0.45, clarity: 0.15, degree: 0.15 },
+  "a clean resume matters most": { requirements: 0.25, visibility: 0.20, clarity: 0.40, degree: 0.15 },
+  "the degree is a filter": { requirements: 0.30, visibility: 0.25, clarity: 0.15, degree: 0.30 },
+};
+
+/** parts: requirements, visibility, clarity in 0..1, degree 0..1 or null when postings name no majors. Returns 0..1. */
+export const overall = (parts) => blend(parts, WEIGHTS);
+
+/** How much a degree counts: a named degree fully, any other degree half, none found not at all. */
+export const degreeScore = (fit) => (fit?.state === "match" ? 1 : fit?.state === "other" ? 0.5 : fit?.state === "none" ? 0 : null);

@@ -1,4 +1,4 @@
-// What O*NET says about each role: the occupations that match it, the usual education, and the tasks workers rate most important. Writes site/resume/onet.js.
+// What O*NET says about each role: the occupations that match it, the usual education, and the tasks workers rate most important. Writes site/reviewer/onet.js.
 //
 //   node research/requirements/onet.mjs path/to/db_31_1_csv
 //
@@ -66,9 +66,9 @@ for (const [id, codes] of Object.entries(chosen)) {
   out[id] = [codes.map((c) => names[c]), Math.max(...codes.map((c) => zone[c] ?? 0)) || null, have.length ? [LEVEL[top], Math.round(mean[top]), Math.round(bachelor)] : null, pick];
 }
 const ID = {};
-const { NEEDS } = await import("../../site/resume/needs.js");
+const { NEEDS } = await import("../../site/reviewer/needs.js");
 for (const t of TITLES) for (const level of ["intern", "job"]) { for (const k of [t[level]].flat()) if (k && NEEDS[k]) ID[k] ??= t.id; ID[`${level === "intern" ? "i" : "j"}-${t.id}`] = t.id; }
-writeFileSync(new URL("../../site/resume/onet.js", import.meta.url), `// Made by research/requirements/onet.mjs from the O*NET 31.1 Database, U.S. Department of Labor, Employment and Training
+writeFileSync(new URL("../../site/reviewer/onet.js", import.meta.url), `// Made by research/requirements/onet.mjs from the O*NET 31.1 Database, U.S. Department of Labor, Employment and Training
 // Administration (USDOL/ETA), used under a CC BY 4.0 license (https://www.onetcenter.org/license_db.html). O*NET is a trademark of USDOL/ETA.
 // This is a summary of O*NET, which has not approved it. Do not edit by hand.
 // ID: a role's key in needs.js or asked.js -> the role id. ROLES: role id -> [occupations, job zone 1-5, [usual education, % who say so, % who say bachelor's or more], core tasks]

@@ -1,7 +1,7 @@
 // The resume check: what counts as shown, what is only listed, and the layout habits.
 import assert from "node:assert/strict";
-import { check, habits, totals } from "../site/resume/check.js";
-import { NEEDS } from "../site/resume/needs.js";
+import { check, clarity, degreeFit, degreeScore, habits, mostRead, overall, totals, WEIGHTS, worth } from "../site/reviewer/check.js";
+import { NEEDS } from "../site/reviewer/needs.js";
 import { ROLES } from "../site/roles.js";
 
 // [section type, title, [[kind, text, x?, y?]]] to the shape heatmap.js reads from a PDF
@@ -84,9 +84,51 @@ const state = (layout, role, say, part) => get(layout, role, say).parts.find((p)
 {
   const r = resume(school, job("Wrote C for an RTOS on Linux with bash, an LLM and an FPGA with two engineers", "Took direction from my mentor"));
   const found = check(r, NEEDS.embedded), all = [r.lines.map((_, line) => ({ line }))];
-  assert.deepEqual(totals(found, all), { covered: 1, noticed: 1 });
-  assert.deepEqual(totals(found, [[{ line: 0 }]]), { covered: 1, noticed: 0 });
+  assert.deepEqual(totals(found, all), { covered: 1, present: 1, noticed: 1 });
+  assert.deepEqual(totals(found, [[{ line: 0 }]]), { covered: 1, present: 1, noticed: 0 });
   assert.equal(found.filter((x) => !x.scored).length, 1);
+}
+
+// the score of a postings list is weighted by how many postings name each skill, and a skill only in a skills list counts as present but not in a bullet
+{
+  const r = resume(school, job("Wrote Python scripts for a lab", "Built a rack with two engineers"), ["skills", "Skills", [["text", "Languages: SQL"]]]);
+  const list = { needs: [["Python", 60], ["SQL", 30], ["Rust", 10]].map(([say, share]) => ({ say, share, parts: [{ name: say, find: new RegExp(`\\b${say}\\b`) }] })) };
+  const found = check(r, list), t = totals(found, []);
+  assert.deepEqual(found.map((x) => x.parts[0].state), ["shown", "listed", "missing"]);
+  assert.equal(Math.round(t.covered * 100), 60);   // only Python is in a bullet: 60 of 100
+  assert.equal(Math.round(t.present * 100), 90);   // SQL is on the page: 90 of 100
+  assert.equal(worth(found, found[2]), 10);        // adding Rust is worth its share of the whole list
+  assert.equal(worth(found, found[0]), 60);
+}
+
+// the most-read lines are the bullets the simulated recruiters land on, most first
+{
+  const r = resume(school, job("Wrote C for an RTOS", "Took direction from my mentor", "Ran a lab"));
+  const body = r.lines.map((l, i) => [l, i]).filter(([l]) => l.kind === "text" || l.kind === "lead").map(([, i]) => i);
+  const scans = [[{ line: body[1] }], [{ line: body[1] }, { line: body[0] }], [{ line: 0 }]];
+  const top = mostRead(r, scans, 2);
+  assert.deepEqual(top.map((x) => x.line), [body[1], body[0]]);
+  assert.ok(Math.abs(top[0].seen - 2 / 3) < 1e-9);
+  assert.deepEqual(mostRead(r, [], 2), []);
+}
+
+// the overall score is a weighted blend, reports how far other weightings move it, and leaves out a part that does not apply
+{
+  const parts = { requirements: 0.6, visibility: 0.3, clarity: 0.8, degree: 1 };
+  const o = overall(parts);
+  assert.ok(Math.abs(o.score - (0.35 * 0.6 + 0.30 * 0.3 + 0.20 * 0.8 + 0.15 * 1)) < 1e-9);
+  assert.ok(o.low <= o.score && o.score <= o.high && o.high - o.low > 0.02);
+  assert.equal(o.high, Math.max(...Object.values(WEIGHTS).map((w) => Object.entries(w).reduce((a, [k, v]) => a + v * parts[k], 0))));
+  const noDegree = overall({ ...parts, degree: null });
+  assert.ok(Math.abs(noDegree.score - (0.35 * 0.6 + 0.30 * 0.3 + 0.20 * 0.8) / 0.85) < 1e-9);       // the other three share the weight
+  assert.deepEqual(overall({ requirements: 0.5, visibility: 0.5, clarity: 0.5, degree: 0.5 }), { score: 0.5, low: 0.5, high: 0.5 });
+  for (const w of Object.values(WEIGHTS)) assert.ok(Math.abs(Object.values(w).reduce((a, b) => a + b, 0) - 1) < 1e-9);
+  assert.equal(clarity([{ ok: true }, { ok: false }, { ok: true }, { ok: true }]), 0.75);
+  assert.equal(clarity([]), 0);
+  const asked = { majors: [["Computer science", 40], ["Computer engineering", 30]], degrees: [90, 5, 0, 0] };
+  assert.deepEqual([degreeFit(resume(school, job("Built it")), asked).state, degreeFit(resume(["education", "Education", [["role", "B.S. in Biology"]]]), asked).state, degreeFit(resume(job("Built it")), asked).state, degreeFit(resume(school, job("x")), { majors: [], degrees: [] }).state],
+    ["match", "other", "none", null]);
+  assert.deepEqual([degreeScore({ state: "match" }), degreeScore({ state: "other" }), degreeScore({ state: "none" }), degreeScore({ state: null })], [1, 0.5, 0, null]);
 }
 
 // habits
@@ -111,9 +153,9 @@ const state = (layout, role, say, part) => get(layout, role, say).parts.find((p)
 
 // the requirement lists mined from postings, the skills they name, and the O*NET panels
 {
-  const { LISTS, NAMES, POSTINGS } = await import("../site/resume/asked.js");
-  const { skillFind } = await import("../site/resume/skills.js");
-  const ONET = await import("../site/resume/onet.js");
+  const { LISTS, NAMES, POSTINGS } = await import("../site/reviewer/asked.js");
+  const { skillFind } = await import("../site/reviewer/skills.js");
+  const ONET = await import("../site/reviewer/onet.js");
   assert.ok(POSTINGS > 100000);
   for (const key of Object.keys(NEEDS)) assert.ok(LISTS[key], `no postings list for ${key}`);
   for (const [key, l] of Object.entries(LISTS)) {
@@ -128,13 +170,44 @@ const state = (layout, role, say, part) => get(layout, role, say).parts.find((p)
   assert.equal(skillFind("Energy modeling").test("Please request a quote"), false);
   assert.equal(skillFind("Energy modeling").test("ran an energy model of the plant"), true);
   assert.equal(skillFind("Presentations").test("food presentation on the line"), false);
+  assert.equal(skillFind("Presentations").test("preparation and presentation of high-quality meals"), false);
+  // each of these matched far more than it should have
+  const no = (skill, text) => assert.equal(skillFind(skill).test(text), false, `${skill}: ${text}`), yes = (skill, text) => assert.equal(skillFind(skill).test(text), true, `${skill}: ${text}`);
+  no("Data entry", "complete controlled drug logs and keep records"); yes("Data entry", "accurate data entry into SAP");
+  no("C", "raised a $100M Series C, valuing the company"); yes("C", "experience in C/C++ and Python"); yes("C", "Python, Java, or C.");
+  no("Estimating", "state estimation and Kalman filtering"); yes("Estimating", "cost estimating for projects");
+  no("Swift", "Swift Navigation is hiring"); yes("Swift", "Objective-C and Swift");
+  no("Cadence", "weekly cadence reliability"); yes("Cadence", "Synopsys or Cadence tools");
+  no("Orbital mechanics", "Orbital Kitchens location"); yes("Orbital mechanics", "familiarity with orbital mechanics");
+  no("Motion planning", "product trajectory decisions"); yes("Motion planning", "local trajectory generation");
+  no("Housekeeping and cleaning", "data-cleaning tools"); no("Quality inspection", "hotel inspections and guests");
+  no("Lab techniques", "Laboratory and Facilities Support (15%)"); no("Permitting", "as workload permits");
+  no("Import and export rules", "Must be a U.S. person as defined by ITAR");
   assert.equal(skillFind("Presentations").test("gave weekly presentations to the board"), true);
   // the degree patterns line up with the names stored beside the counts
-  const { MAJORS, DEGREES } = await import("../site/resume/majors.js");
+  const { MAJORS, DEGREES } = await import("../site/reviewer/majors.js");
   assert.ok(MAJORS["Computer science"].test("B.S. in Computer Science") && DEGREES.bachelor.test("B.S. in Computer Science"));
   assert.equal(MAJORS.Biology.test("Bachelor of Science in Accounting"), false);
   assert.equal(MAJORS["Communications or journalism"].test("degree in telecommunications engineering"), false);
   assert.equal(MAJORS["Communications or journalism"].test("degree in communications, marketing or a related field"), true);
+}
+
+// his lists checked against the postings: every item has a share, and bundles carry each part's
+{
+  const { HIS } = await import("../site/reviewer/hisshare.js");
+  assert.ok(Object.keys(HIS).length > 100);
+  for (const [key, [n, items]] of Object.entries(HIS)) {
+    assert.ok(NEEDS[key] && n >= 50, key);
+    assert.equal(items.length, NEEDS[key].needs.length, key);
+    items.forEach((it, i) => {
+      if (!it) return assert.ok(NEEDS[key].needs[i].ask || !NEEDS[key].needs[i].parts?.length, `${key} item ${i}`);
+      assert.ok(it[0] >= 0 && it[0] <= 100 && it[1].length === NEEDS[key].needs[i].parts.length, `${key} item ${i}`);
+      const part = it[1];
+      assert.ok(NEEDS[key].needs[i].any ? it[0] >= Math.max(...part) - 1 : it[0] <= Math.min(...part) + 1, `${key} item ${i}: a bundle is named by no more postings than its rarest part, "one of" by no fewer than its commonest`);
+    });
+  }
+  // the item that made a friend's GNC resume read 100%: two items, one almost nobody asks for
+  assert.ok(HIS.jGnc[1][1][0] < 5, "CAD and Office is named by few GNC postings");
 }
 
 // every role has a real list, and a search to link to if it names one

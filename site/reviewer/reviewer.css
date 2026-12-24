@@ -1,4 +1,4 @@
-/* The resume check. Colors, bar, buttons and menus come from ../style.css. */
+/* The reviewer, resume and portfolio. Colors, bar, buttons and menus come from ../style.css. */
 :root { --good: #7fcf9f; --warn: #e6c36a; }
 label.btn { cursor: pointer; }
 :is(.btn, .zone):has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 3px; }
@@ -61,17 +61,19 @@ label.btn { cursor: pointer; }
 #roles .part { margin: 4px 0 0; padding-top: 12px; }
 #roles .part:first-child { padding-top: 4px; }
 
-.nums { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin: 22px 0 14px; }
-.nums b { display: block; font-size: clamp(44px, 4.4vw, 60px); font-weight: 200; line-height: 1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-.nums span { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 13.5px; color: var(--ink-soft); }
-.nums small { font-size: inherit; }
-.nums i { flex: none; width: 10px; height: 10px; background: #77757f; }
-.nums div + div i { background: var(--ink); }
-.gauge { position: relative; height: 10px; margin-bottom: 30px; background: var(--raised); }
-.gauge i { position: absolute; inset: 0 auto 0 0; background: #77757f; transition: width 350ms var(--ease); }
-.gauge i + i { background: var(--ink); }
-.gauge u { position: absolute; top: -4px; bottom: -4px; width: 2px; background: linear-gradient(#3d74ff, #9a4df0, #ff3b4a); }
-.gauge a { position: absolute; top: 18px; transform: translateX(-50%); font-size: 12.5px; white-space: nowrap; color: var(--ink-faint); }
+.overall { margin: 18px 0 6px; }
+.overall > div { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; }
+.overall b { font-size: clamp(56px, 6vw, 84px); font-weight: 200; line-height: 1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.overall span { font-size: 15px; color: var(--ink); }
+.overall .range { margin: 6px 0 0; font-size: 13px; color: var(--ink-faint); }
+.nums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin: 20px 0 10px; }
+.nums b { display: block; font-size: clamp(30px, 3vw, 40px); font-weight: 200; line-height: 1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.nums h3 { margin: 8px 0 0; font-size: 14px; font-weight: 400; }
+.nums span { display: block; margin-top: 2px; font-size: 12.5px; line-height: 1.4; color: var(--ink-soft); }
+.nums > div { display: flex; flex-direction: column; background: linear-gradient(var(--raised), var(--raised)) left bottom / 100% 4px no-repeat; }
+.nums span { margin-bottom: 12px; }
+.nums i { display: block; height: 4px; margin-top: auto; background: var(--ink); transition: width 350ms var(--ease); }
+.sub { margin: 4px 0 26px; font-size: 13px; line-height: 1.5; }
 
 /* ====== what is there and what is not ====== */
 .found { grid-area: found; }
@@ -111,7 +113,7 @@ button.bit:hover, button.bit:focus-visible { border-color: var(--good); }
   .start img { height: 46svh; max-height: none; }
   .work { grid-template: "score" auto "paper" auto "found" auto / minmax(0, 1fr); padding-top: var(--bar-h); }
   .paper { position: static; margin-top: 34px; }
-  .gauge { margin-bottom: 44px; }
+  .nums { gap: 10px; }
   .desk { max-height: none; }
 }
 @media (max-width: 620px) {
@@ -124,3 +126,44 @@ button.bit:hover, button.bit:focus-visible { border-color: var(--good); }
 @media (prefers-reduced-motion: reduce) { .eye { transition: none; } }
 .found details.more { margin-top: 12px; border-top: 0; }
 .found details.more summary { padding: 8px 0 12px; }
+.start-here p + p { margin-top: 8px; }
+
+/* ====== the Reviewer: resume or portfolio ====== */
+.bar .modes { margin-left: auto; align-self: center; }
+.demo { align-self: end; width: 100%; height: auto; max-height: calc(100% - clamp(24px, 5vh, 56px)); border: 1px solid #3a3a43; }
+.addr { display: flex; gap: 8px; max-width: 520px; margin-bottom: 14px; }
+.addr input { flex: 1; min-width: 0; min-height: 46px; padding: 0 14px; font: inherit; font-size: 16px; color: inherit; background: var(--raised); border: 0; }
+.addr input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.addr .btn { min-height: 46px; padding: 0 22px; }
+label.link { display: inline; cursor: pointer; background: var(--under); }
+label.link:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 3px; }
+#portfolio-mode .start { margin-top: 0; }
+#p-sheet { position: relative; }
+#p-frame { position: absolute; left: 0; top: 0; border: 0; background: #fff; transform-origin: 0 0; }
+#p-shot { display: block; width: 100%; height: auto; }
+#p-sheet canvas { position: absolute; left: 0; top: 0; }
+#p-sheet .heat { mix-blend-mode: normal; filter: blur(6px); }
+#portfolio-mode.visit .heat { filter: blur(28px); }
+#portfolio-mode.bare .heat { opacity: 0; }
+#p-marks { position: absolute; inset: 0; pointer-events: none; }
+#p-desk { max-height: calc(100svh - var(--bar-h) - 108px); overflow: hidden auto; scrollbar-width: none; border: 1px solid var(--rule); }
+.work.only { grid-template: "paper" auto "score" auto / minmax(0, 720px); justify-content: center; }
+.work.only .paper { position: static; }
+.work.only .tools { padding-bottom: 0; }
+.work.only :is(.desk, .key, #p-times, #p-hide) { display: none; }
+.what { margin: 6px 0 0; font-size: clamp(24px, 2.2vw, 32px); font-weight: 200; line-height: 1.25; }
+.what small { font-size: 14px; font-weight: 300; color: var(--ink-faint); }
+.nums.two { grid-template-columns: repeat(2, 1fr); }
+.src { margin: 6px 0 0; font-size: 12.5px; color: var(--ink-faint); }
+.src a { background: var(--under); }
+.cardlist h3 small { font-size: 12.5px; font-weight: 300; color: var(--ink-faint); }
+#modes-small { display: none; }
+@media (max-width: 640px) {
+  .bar .modes { display: none; }
+  #modes-small { display: flex; position: sticky; top: var(--bar-h); z-index: 5; margin: var(--bar-h) 0 0; padding: 8px 0; background: var(--page); }
+  #modes-small button { flex: 1; }
+  :is(#resume-mode, #portfolio-mode) .start { margin-top: 0; height: calc(100svh - var(--bar-h) - 56px); }
+}
+#p-results h2:not(.what) { display: flex; align-items: baseline; gap: 10px; margin: 34px 0 10px; font-size: 18px; font-weight: 300; }
+#p-results h2 span { font-size: 13.5px; color: var(--ink-faint); font-variant-numeric: tabular-nums; }
+#p-results :is(.cardlist, .have, details, p) { max-width: none; }

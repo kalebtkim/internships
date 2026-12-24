@@ -33,28 +33,57 @@ It needs these Cloudflare secrets. Without the first two nobody can connect an a
 - `GOOGLE_ID`, `GOOGLE_SECRET`: a Google OAuth web client with the redirect address `https://intern.kalebkim.dev/auth/callback`
 - `RESEND_KEY`: a [Resend](https://resend.com) key, with `kalebkim.dev` verified there. The free plan sends 100 emails a day.
 
-## Resume check
+## Reviewer
 
-`/resume/` opens a PDF resume in the browser (nothing is uploaded) and shows two things side by side:
+`/reviewer/` (the old `/resume/` redirects) has two sides, chosen at the top: a resume, and a portfolio or GitHub profile. Both show where eyes land and a few scores, each with its range and its sources. Nothing is a prediction of an interview or an offer.
 
-- **Where recruiters look**, as a heatmap. `site/resume/heatmap.js` is built from [resume-heatmap](https://github.com/kalebtkim/resume-heatmap), which explains the model and how accurate it is. To update it, run `npm run build:lib` there and copy `dist-lib/heatmap.js` here.
-- **What one recruiter would find missing** for 30 kinds of internship and 105 full-time jobs. The lists in `site/resume/needs.js` (and the words that count for each, in `words.js`) are copied from the requirement panels in [Headless Headhunter](https://www.youtube.com/@HeadlessHeadhunter)'s videos, each linked to its source. By his rule a skill only counts inside a bullet under a job or project, not in a skills list or beside a title.
-- **What postings ask for**, for every one of those roles and about 300 more (systems, integration, civil, nursing, accounting, trades, and so on). `research/requirements/` reads 3.5 million US postings with full text from the open Stapply dataset, keeps one per employer and title, sorts them into roles by title (`titles.mjs`), and counts which of 760 skills (`site/resume/skills.js`), degrees and majors (`majors.js`) each role's postings name. The result is `site/resume/asked.js`: a skill's share is how many postings name it, not how many require it. At most 3 postings per employer count, so no single employer decides a role. Where he made a list, the postings' list sits beside it; where he did not, it is the list.
-- **What the work involves**, from [O*NET](https://www.onetcenter.org/database.html) 31.1 (CC BY 4.0, U.S. Department of Labor): the closest occupations, the usual education and the tasks workers rate most important (`research/requirements/onet.mjs` writes `site/resume/onet.js`; the credit text is on the page).
+### Resume
 
-The feedback on the page: **Start here** (the three most-asked skills still missing, and any that sit only in a skills list), one card per missing skill with the share of postings that name it, a check of the education section against the majors the postings name, and the layout habits (months on dates, one column, numbers in bullets, openers like "responsible for").
+A PDF resume opens in the browser (nothing is uploaded) and shows:
 
-To rebuild the requirement lists (needs `duckdb`, 6 GB of disk, about 20 minutes):
+- **Where recruiters look**, as a heatmap. `site/reviewer/heatmap.js` is built from [resume-heatmap](https://github.com/kalebtkim/resume-heatmap), which explains the model and how accurate it is. To update it, run `npm run build:lib` there and copy `dist-lib/heatmap.js` here.
+- **Four scores for the role chosen** (`check.js`):
+  - **Requirements**: the share of what postings ask for that is on the resume, each skill weighted by how many postings name it. Shown beside how much of it sits in a bullet, which is his rule.
+  - **Visibility**: the share of those skills that sit on lines the simulated recruiters read in the time chosen.
+  - **Clarity**: the share of the layout and wording checks that pass (months on dates, one column, numbers in bullets, openers like "responsible for").
+  - **Overall**: a blend of those and whether the degree is one the postings name. The parts are measured; the weights are a judgement (35, 30, 20, 15), so the page shows a range, the lowest and highest result under six sets of weights (`WEIGHTS`, `blend.js`).
+- **What postings ask for**, for 590 role and level lists. `research/requirements/` reads 3.5 million US postings with full text from the open Stapply dataset, keeps one per employer and title, sorts them into roles by title (`titles.mjs`), and counts which of about 760 skills (`skills.js`), degrees and majors (`majors.js`) each role's postings name. The result is `asked.js`. A skill is listed only when enough postings name it and, at the low end of what the sample allows (a 90% Wilson bound), clearly more than postings in general do. Fewer than 50 postings of a level are pooled with the other level and the page says so. At most 3 postings per employer count. Eligibility (U.S. citizenship or export control, a clearance) is counted apart from skills.
+- **His lists**, for 30 kinds of internship and 105 full-time jobs, copied from [Headless Headhunter](https://www.youtube.com/@HeadlessHeadhunter)'s requirement panels (`needs.js`, `words.js`), each linked to its source. `mine.mjs his` checks every item against the postings of its role (`hisshare.js`) and the page shows what share of postings name it. Many items are bundles ("SQL, APIs, cloud and AI") that no one posting names whole, so a bundle shows each skill's share.
+- **What the work involves**, from [O*NET](https://www.onetcenter.org/database.html) 31.1 (CC BY 4.0, U.S. Department of Labor): the closest occupations, the usual education and the tasks workers rate most important (`onet.mjs`; the credit text is on the page).
+
+To rebuild the requirement lists (needs `duckdb`, 6 GB of disk, about 30 minutes):
 
 ```sh
 python3 research/requirements/collect.py titles work/requirements
 node research/requirements/mine.mjs pick  work/requirements
 python3 research/requirements/collect.py text   work/requirements
-node research/requirements/mine.mjs count work/requirements     # writes site/resume/asked.js
-node research/requirements/onet.mjs path/to/db_31_1_csv          # writes site/resume/onet.js
+node research/requirements/mine.mjs count work/requirements     # writes site/reviewer/asked.js
+node research/requirements/mine.mjs his   work/requirements     # writes site/reviewer/hisshare.js
+node research/requirements/onet.mjs path/to/db_31_1_csv          # writes site/reviewer/onet.js
+node research/requirements/verify.mjs path/to/db_31_1_csv 25     # skills the postings name that O*NET never mentions
 ```
 
-It matches words, so it can miss a good sentence or credit a weak one. The score is the share of his list that is shown, and how much of it the simulated recruiters land on. It is not a prediction of getting hired.
+A skill pattern that matches too much is the usual way these lists go wrong ("records" for data entry, "state estimation" for cost estimating, "Series C" for the C language), so `tests/test_resume.mjs` pins the ones that did.
+
+### Portfolio and GitHub
+
+An address, or a screenshot, in:
+
+- **A portfolio site**: `/api/page` (`pagefetch.js`) fetches the page once, for the visitor, with limits (public host names only, 4 checked redirects, 2 MB, 8 s). The browser cleans it so nothing can run (`read.js`), shows it 1920 px wide in a frame that cannot run scripts, and measures where things are. Heat can be drawn for the first 1, 3 or 7 seconds or a whole visit.
+- **A GitHub profile**: read from GitHub's public API in the browser, 7 requests (60 an hour without signing in). GitHub refuses to be shown inside other pages and does not give pinned repositories without signing in, so there is no heat map for it; a screenshot of the profile gets one.
+- **A screenshot** of any page: stays in the browser.
+
+Scores (`portfolio.js`, `github.js`, blended like the resume's with `blend.js`): for a site, **Visibility** (the chance a viewer looks at your name, your code and a way to reach you), **Standards** (Lighthouse and WCAG checks that pass) and **Evidence** (the two things employers said they read); for GitHub, **Work** (own work, recent activity, work other projects accepted) and **Repositories** (GitHub's own community health percentage). The weights are a judgement, so each overall shows a range, and Visibility's range includes its own measured error.
+
+Every number traces to a source in `research/reviewer/SOURCES.md`: Nielsen Norman Group's published shares by depth and left/right, the CMU interviews with employers about GitHub, GitHub's and Google's own documentation, and what we measured from the UEyes eye-tracking dataset (62 viewers, 495 web pages, CC BY 4.0):
+
+```sh
+python3 research/reviewer/ueyes.py DIR     # position prior and how well it predicts pages it was not fitted on; reach of a region
+python3 research/reviewer/content.py DIR   # does the page's own look add to position? writes site/reviewer/attention-data.js
+python3 research/reviewer/golden.py        # the fixture that checks the browser reads the same features as Python
+```
+
+DIR holds `image_types.csv`, `images/` and `eyetracker_logs/` from [the dataset](https://zenodo.org/records/8010312). On pages the model had not seen, the position prior matched where people looked with a correlation of 0.45 to 0.49 (a simple left-and-top map: 0.28 to 0.35); the page's contrast, edges and colour raise it to 0.52 at 3 s and 0.51 at 7 s and add nothing at 1 s. Its estimate of the chance a viewer looks at a region is off by about 7, 12 and 17 percentage points at 1, 3 and 7 seconds, and the page says so. The viewers had no task, were not recruiters, and looked at screenshots that were not portfolios.
 
 ## Passwords and deploy
 
@@ -65,13 +94,16 @@ It matches words, so it can miss a good sentence or credit a weak one. The score
 ## Layout
 
 ```
-worker.js               password gate, /data proxy, /api/live, /api/check, the watcher
+worker.js               password gate, /data proxy, /api/live, /api/check, /api/page, the watcher
 accounts.js             Google sign-in and email alerts
 wrangler.jsonc          route, Durable Object, cron, rate limits
 site/                   the static site (search, filters, rows)
-site/resume/            the resume check: page.js, check.js (the rules), needs.js (his lists), words.js, skills.js and majors.js (what postings name),
-                        asked.js and onet.js (made by research/requirements/)
-research/requirements/  titles.mjs (which title is which role), collect.py, mine.mjs, onet.mjs
+site/reviewer/          the reviewer. Resume: page.js, check.js (the rules), needs.js (his lists), words.js, skills.js, majors.js; made by
+                        research/requirements/: asked.js, hisshare.js, onet.js. Portfolio and GitHub: portfolio-page.js, portfolio.js, github.js,
+                        read.js, attention.js; made by research/reviewer/: attention-data.js. blend.js and mode.js are shared
+research/requirements/  titles.mjs (which title is which role), collect.py, mine.mjs, onet.mjs, verify.mjs
+research/reviewer/      SOURCES.md, ueyes.py, content.py, golden.py
+pagefetch.js            fetches one page for the portfolio reviewer, with limits
 site/roles.js           role types, shared by the Role filter and the email alerts
 site/alerts.js          what an alert is and which postings fit it, shared the same way
 site/places.js          which country a new find is in, shared the same way
@@ -94,6 +126,7 @@ python3 tests/test_extract.py
 python3 tests/test_refresh.py
 node tests/test_accounts.mjs
 node tests/test_resume.mjs
+node tests/test_reviewer.mjs
 node tests/serve.mjs          # serves site/ + out/ at http://localhost:8931
 ```
 

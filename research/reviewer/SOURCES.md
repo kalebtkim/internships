@@ -1,0 +1,64 @@
+# Where the portfolio and GitHub reviewer gets its numbers
+
+Everything the reviewer says about attention or about what employers look at traces to a source on this page.
+If a source does not say it, the reviewer does not say it. Figures were read from the sources themselves (not from
+summaries) in December 2026. "Checked" means a request or calculation was run, not that a page was read.
+
+## 1. Where people look on a web page
+
+These give the heat map its shape. They are about web pages in general (news, shopping, company, government sites
+and search results), not about portfolios, and the reviewer says so on the page.
+
+| Source | What it measured | Figures used |
+| --- | --- | --- |
+| [Nielsen Norman Group, Fessenden 2018, "Scrolling and Attention"](https://www.nngroup.com/articles/scrolling-and-attention/) | 130,000+ eye fixations from 120 participants on 1920x1080 screens, news, shopping, blog, FAQ and encyclopedia pages | 57% of viewing time above the fold; 17% in the second screenful (74% in the first two, to 2160 px); 81% in the first three; 26% spread thinly below the second screenful. Split by fifths of any page: more than 42% in the top fifth, more than 65% in the top two fifths. More than 65% of above-the-fold time in the top half of the screen |
+| [Nielsen Norman Group, Fessenden 2017, "Horizontal Attention Leans Left"](https://www.nngroup.com/articles/horizontal-attention-leans-left/) | The same fixations, 120+ participants, 1920x1080, search results pages analysed apart | 80% of fixations on the left half of a general web page, 20% on the right. The leftmost 192 px drew only 6%, because left navigation is rarely looked at and wide screens centre content. Peak about 600 px from the left edge. Nobody scrolled sideways |
+| [UEyes, Jiang et al., CHI 2023](https://doi.org/10.1145/3544548.3581096), data on [Zenodo](https://zenodo.org/records/8010312) (CC BY 4.0) | 62 viewers, 1,980 screenshots in four kinds; 495 are web pages. Each image looked at for 7 s on a 24-inch 1920x1200 screen with a 60 Hz Gazepoint GP3, free viewing, no task | Raw fixations with position, start and duration. Upper-left quadrant draws the most fixations for all four kinds. Used here to measure the attention curve for 1, 3 and 7 seconds; see section 5 |
+
+Limits, stated by the sources or evident from them: NN/g published percentages, not the data. UEyes is free viewing with
+no job-seeking task, on one screen size, of screenshots that are one screenful rather than a whole scrolling page.
+Neither studied portfolios or GitHub profiles, and no eye-tracking study of those that we could find is published.
+
+## 2. What employers say they look at on a GitHub profile
+
+| Source | Method | Findings used |
+| --- | --- | --- |
+| [Marlow & Dabbish, CSCW 2013, "Activity Traces and Signals in Software Developer Recruitment and Hiring"](https://www.cs.cmu.edu/~xia/resources/Documents/Marlow-cscw13.pdf) | Interviews with 13 GitHub users: 7 employers who had used GitHub to hire, 6 job seekers | Employers trusted: active open-source involvement (5 of 7 named other people's projects, with recent frequent commits, as the most reliable); project ownership (initiative); side projects (passion); contributions accepted by well-known projects. Not trusted: stars, watchers, followers. Forking alone showed no investment: "a lot of people will just fork a lot of projects kind of to collect them but not actually do anything with them". They read the code of the project with the most commits. Repo descriptions that state status ("a super early proof of concept") were read and helped. Employers favoured cues cheap to check: presence, recent activity, forked versus owned |
+| [Marlow, Dabbish & Herbsleb, CSCW 2013, "Impression formation in online peer production"](https://herbsleb.org/web-pubs/pdfs/marlow-impression-2013.pdf) | Interviews with 18 GitHub users who own projects, 30-60 minutes each | Cues used to judge coding ability: amount and frequency of activity, projects owned versus forked, time on the site, languages used. An empty profile marked someone as a newcomer. A reason given for not looking at profiles: it took too long to scroll a long list of projects and icons; the authors suggest summarising languages and projects at the top |
+| [Capiluppi, Serebrenik & Singer, IEEE Software 2013, "Assessing Technical Candidates on the Social Web"](https://bura.brunel.ac.uk/bitstream/2438/7042/2/Fulltext.pdf) | Discussion drawing on earlier studies; advice, no new data | Recruiters who are not developers should have a developer help read code-hosting signals; popularity counts are weak signals |
+
+Limits: small interview samples (13 and 18), 2013, open-source maintainers and employers of software developers,
+not students applying for internships. They say what people said they look at, not what predicts a good hire, and the
+reviewer words its checks that way.
+
+## 3. What GitHub documents and returns
+
+| Fact | Source | Checked |
+| --- | --- | --- |
+| Public events for a user cover at most 300 events from the past 30 days | [REST: activity events](https://docs.github.com/en/rest/activity/events) ("up to 300 events. Only events created within the past 30 days will be included") | |
+| A profile README shows only if the repository is named like the username, is public, has a README.md in its root, and the file has content | [Managing your profile README](https://docs.github.com/en/account-and-profile/how-tos/profile-customization/managing-your-profile-readme) | |
+| Community profile: `GET /repos/{owner}/{repo}/community/profile` returns `health_percentage` (the share of the recommended community files that are present), description, and which of README, license, code of conduct, CONTRIBUTING, issue and pull-request templates exist. Not available for forks | [REST: community metrics](https://docs.github.com/en/rest/metrics/community) and [About community profiles](https://docs.github.com/en/communities/setting-up-your-project-for-healthy-contributions/about-community-profiles-for-public-repositories) | Returned 28% for a repository with a README and a description and nothing else |
+| Without signing in, 60 requests an hour per IP address; search has its own, lower limit | [Rate limits for the REST API](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api) | `x-ratelimit-limit: 60`; search `x-ratelimit-limit: 10` |
+| A browser page on another site may call `api.github.com` and `raw.githubusercontent.com` | | Both answered with `access-control-allow-origin: *` |
+| `github.com/<user>` cannot be shown inside another page | | `x-frame-options: deny` |
+| Pinned repositories are in the profile page's HTML, not in the unauthenticated REST API | | Page contained the pinned-items markup; the REST user and repos endpoints carry no pin field. The reviewer does not scrape the page |
+
+## 4. Standards for a portfolio page
+
+Each is computed from the page's HTML, so it is a fact about the page and not a prediction.
+
+| Check | Standard |
+| --- | --- |
+| Page has a `<meta name="description">` with content | [Lighthouse: meta description](https://developer.chrome.com/docs/lighthouse/seo/meta-description). Lighthouse does not judge its quality, and neither does the reviewer |
+| Links say where they go, not "click here", "here", "more", "learn more", "this", "go", "start" | [Lighthouse: link text](https://developer.chrome.com/docs/lighthouse/seo/link-text) |
+| Page has a `<title>` that says what the page is | [WCAG 2.2 SC 2.4.2 Page Titled](https://www.w3.org/WAI/WCAG22/Understanding/page-titled.html) |
+| Every image has a text alternative | [WCAG 2.2 SC 1.1.1 Non-text Content](https://www.w3.org/WAI/WCAG22/Understanding/non-text-content.html) and [axe image-alt](https://dequeuniversity.com/rules/axe/4.10/image-alt) |
+| `<html>` states the page's language | [WCAG 2.2 SC 3.1.1 Language of Page](https://www.w3.org/WAI/WCAG22/Understanding/language-of-page.html) |
+| `<meta name="viewport">` with `content` containing `width=` | [Lighthouse: viewport](https://developer.chrome.com/docs/lighthouse/best-practices/viewport) (moved into the "Optimize viewport for mobile" insight in Lighthouse 13) |
+| Page is not blocked from search by `<meta name="robots" content="noindex">` or `X-Robots-Tag: noindex` | [Lighthouse: is-crawlable](https://developer.chrome.com/docs/lighthouse/seo/is-crawlable). A portfolio set to noindex cannot be found by searching for your name |
+| Text has contrast of at least 4.5:1 (3:1 for large text) | [WCAG 2.2 SC 1.4.3](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html). Needs rendering, so not computed from HTML |
+| Largest Contentful Paint 2.5 s, Interaction to Next Paint 200 ms, Cumulative Layout Shift 0.1, at the 75th percentile of visits | [web.dev, Web Vitals](https://web.dev/articles/vitals) |
+
+## 5. What we measured ourselves
+
+See `ueyes.py` and `RESULTS.md` in this folder.

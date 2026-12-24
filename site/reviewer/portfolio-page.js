@@ -1,0 +1,189 @@
+// The Portfolio side of the reviewer page: an address (a portfolio site or a GitHub profile) or a screenshot in, a heat map and checks out.
+
+import { ROWS, SCREEN, density, featuresFromPixels, reachError, scaleFor, visitShare } from "./attention.js";
+import { DATA } from "./attention-data.js";
+import { clean, show } from "./read.js";
+import { SOURCES as SITE_SOURCES, WEIGHTS as SITE_WEIGHTS, overall as siteOverall, review as reviewSite } from "./portfolio.js";
+import { LimitError, WEIGHTS as GITHUB_WEIGHTS, load as loadGithub, parseTarget, review as reviewGithub } from "./github.js";
+
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const pct = (v) => `${Math.round(v * 100)}%`;
+const points = (v) => `${Math.round(v * 100)} points`;
+const secs = (n) => `${n} ${n === 1 ? "second" : "seconds"}`;
+
+const root = $("#portfolio-mode");
+const frame = $("#p-frame"), shot = $("#p-shot"), heat = $("#p-heat"), marks = $("#p-marks"), sheet = $("#p-sheet"), desk = $("#p-desk");
+let seconds = 7, view = "glance", page = null, picture = null, features = null, height = SCREEN.height, width = SCREEN.width;
+
+const say = (text, busy = false) => { const el = $("#p-say"); el.hidden = !text; el.textContent = text; el.classList.toggle("busy", busy); };
+
+// ---------------------------------------------------------------- the heat
+
+const STOPS = [[0, [47, 102, 255, 0.34]], [0.5, [154, 77, 240, 0.5]], [1, [255, 44, 54, 0.62]]];
+function color(v) {
+  if (v < 0.1) return [0, 0, 0, 0];
+  const t = (v - 0.1) / 0.9;
+  const [lo, hi] = t < 0.5 ? [STOPS[0], STOPS[1]] : [STOPS[1], STOPS[2]], f = (t - lo[0]) / (hi[0] - lo[0]);
+  return lo[1].map((c, i) => c + (hi[1][i] - c) * f);
+}
+/** A grid of looking as a smooth picture, rows x columns of colour stretched over w x h px. */
+function paint(canvas, grid, w, h) {
+  const ratio = devicePixelRatio || 1;
+  canvas.width = Math.round(w * ratio); canvas.height = Math.round(h * ratio); canvas.style.width = `${w}px`; canvas.style.height = `${h}px`;
+  const small = document.createElement("canvas"); small.width = grid[0].length; small.height = grid.length;
+  const sctx = small.getContext("2d"), img = sctx.createImageData(small.width, small.height), top = Math.max(...grid.flat());
+  grid.forEach((row, r) => row.forEach((v, c) => { const [R, G, B, A] = color(v / top), i = (r * small.width + c) * 4; img.data.set([R, G, B, Math.round(A * 255)], i); }));
+  sctx.putImageData(img, 0, 0);
+  const ctx = canvas.getContext("2d"); ctx.clearRect(0, 0, canvas.width, canvas.height); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(small, 0, 0, canvas.width, canvas.height);
+}
+/** A whole visit: NN/g's shares by depth and by left/right, as a grid over the whole page. */
+function visitGrid(pageHeight) {
+  const rows = Math.max(ROWS, Math.min(120, Math.round(pageHeight / 60))), cols = 48, g = [];
+  for (let r = 0; r < rows; r++) { g.push([]); for (let c = 0; c < cols; c++) g[r].push(visitShare([(c * SCREEN.width) / cols, (r * pageHeight) / rows, ((c + 1) * SCREEN.width) / cols, ((r + 1) * pageHeight) / rows], pageHeight) * rows * cols); }
+  return g;
+}
+
+function draw() {
+  const scale = sheet.clientWidth / width;
+  const first = Math.min(height, picture ? width * (SCREEN.height / SCREEN.width) * 1.0 : SCREEN.height);   // how much of the top the glance maps cover
+  if (view === "visit") paint(heat, visitGrid(height), width * scale, height * scale);
+  else {
+    paint(heat, density(seconds, picture && seconds > 1 ? features : null), width * scale, first * scale);
+    heat.style.height = `${first * scale}px`;
+  }
+  root.classList.toggle("visit", view === "visit");
+  $("#p-times").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.s) === String(view === "visit" ? "visit" : seconds)));
+}
+
+/** Sizes the frame or picture to the desk and keeps the heat on it. */
+function fit() {
+  const scale = sheet.clientWidth / width;
+  frame.style.transform = `scale(${scale})`; sheet.style.height = `${height * scale}px`;
+  if (!frame.hidden) frame.style.transformOrigin = "0 0";
+  if (page || picture) draw();
+}
+new ResizeObserver(() => { if (!$("#p-work").hidden) fit(); }).observe(desk);
+
+// ---------------------------------------------------------------- results
+
+const cell = (name, value, what, bar = true) => `<div><b>${value == null ? "–" : pct(value)}</b><h3>${esc(name)}</h3><span>${esc(what)}</span>${bar && value != null ? `<i style="width:${pct(value)}"></i>` : ""}</div>`;
+const sourceLink = (s) => `<a href="${esc(s.url)}">${esc(s.name)}</a>`;
+const check = (c) => `<li${c.ok ? "" : ' class="half"'}><h3>${c.ok ? "" : "Fix: "}${esc(c.label)}</h3>${c.ok ? "" : `<p>${esc(c.fix)}</p>`}<p class="src">${sourceLink(c.source)}</p></li>`;
+const hero = (o, name) => `<div class="overall"><div><b>${pct(o.score)}</b><span>${esc(name)}</span></div><p class="range">Likely range ${pct(o.low)} to ${pct(o.high)}. A judgement, not a measurement.</p></div>`;
+const weightsText = (sets) => Object.entries(sets).map(([k, w]) => `${k} (${Object.values(w).map((v) => Math.round(v * 100)).join(", ")})`).join("; ");
+const SOURCE_FILE = "https://github.com/kalebtkim/internships/blob/main/research/reviewer/SOURCES.md";
+
+function siteResults() {
+  const r = reviewSite(page, { seconds, grid: density(seconds, null) }), err = reachError(seconds), o = siteOverall(r.parts, { visibility: err });
+  const g = Object.entries(r.groups);
+  $("#p-results").innerHTML = `
+    <h2 class="what">${esc(page.title || new URL(page.url).hostname)}</h2>
+    ${hero(o, "Overall for this portfolio")}
+    <div class="nums">${cell("Visibility", r.parts.visibility, `chance a viewer looks at your name, your code and a way to reach you in the first ${secs(seconds)}, give or take ${points(err)}`)}${cell("Standards", r.parts.standards, "of the page checks pass, each from Lighthouse or WCAG")}${cell("Evidence", r.parts.evidence, "of the two things employers said they read are here")}</div>
+    ${r.nojs ? `<p class="quiet sub">This page has almost no text until its scripts run, and nothing here runs them. The preview and the checks may be missing most of it.</p>` : ""}
+    <h2>Where eyes land<span>${seconds} s</span></h2>
+    <ul class="cardlist">${g.map(([k, x]) => `<li${x.found && x.reach >= 0.5 ? "" : ' class="half"'}><h3>${esc(x.label)}</h3><p>${x.found ? `${x.found} on the page. About ${pct(Math.max(0, x.reach - err))} to ${pct(Math.min(1, x.reach + err))} of viewers look at one of them in ${secs(seconds)}.` : "Not found on the page."}</p>${x.found ? `<div class="bits"><button type="button" class="bit yes" data-mark="${k}">Show me where</button></div>` : ""}<p class="src">${sourceLink(SITE_SOURCES[x.sourceId])} and ${sourceLink(SITE_SOURCES.ueyes)}</p></li>`).join("")}</ul>
+    <h2>What employers said they read<span>${r.evidence.length}</span></h2><ul class="cardlist">${r.evidence.map(check).join("")}</ul>
+    <h2>Page standards<span>${r.standards.length}</span></h2><ul class="cardlist">${r.standards.map(check).join("")}</ul>
+    ${howSite()}`;
+}
+function howSite() {
+  return `<details><summary>How the scores work</summary>
+    <p class="quiet"><b>Visibility</b> is the chance that a viewer looks at least once at your name (the first big heading), at a link to your code, and at a way to reach you, averaged. It comes from where 62 people looked on 495 web pages in UEyes, a free-viewing eye-tracking study (CHI 2023). On pages the model had not seen it was off by about ${points(reachError(1))}, ${points(reachError(3))} and ${points(reachError(7))} at 1, 3 and 7 seconds, which is why it is shown with a margin. Those people were not recruiters and had no task, and none of the pages was a portfolio.</p>
+    <p class="quiet"><b>Standards</b> counts the page checks that pass. <b>Evidence</b> counts the two things employers in a 2013 interview study said they read: your code and your GitHub. No study links any of these to interviews or offers.</p>
+    <p class="quiet"><b>Overall</b> blends the three. The usual weights are 45, 30 and 25; the range is the lowest and highest result under five sets of weights, with the visibility margin added: ${esc(weightsText(SITE_WEIGHTS))}. Read the range, not the middle.</p>
+    <p class="quiet">The "whole visit" colours use Nielsen Norman Group's published shares, 57% of viewing above the fold and 80% on the left half, from 120 people on pages in general. Sources for every number: <a href="${SOURCE_FILE}">research/reviewer/SOURCES.md</a>.</p></details>`;
+}
+
+function githubResults(user, data) {
+  const r = reviewGithub(data), g = r.glance, o = r.overall;
+  const since = new Date(g.since).getFullYear();
+  $("#p-results").innerHTML = `
+    <h2 class="what">${esc(data.profile.name || user)} <small>github.com/${esc(user)}</small></h2>
+    ${hero(o, "Overall for this GitHub profile")}
+    <div class="nums two">${cell("Work", r.parts.activity, "of the three things employers trusted are there: your own work, recent activity, work other projects accepted")}${cell("Repositories", r.parts.repos, "average of GitHub's own health score for your three most recently updated repositories")}</div>
+    <h2>What employers trusted<span>${r.signals.length}</span></h2><ul class="cardlist">${r.signals.map(check).join("")}</ul>
+    <h2>Your most recent repositories<span>${r.repoCards.length}</span></h2>
+    ${r.repoCards.length ? `<ul class="cardlist">${r.repoCards.map((x) => `<li${x.missing.length ? ' class="half"' : ""}><h3><a href="${esc(x.url)}">${esc(x.name)}</a> <small>${x.health == null ? "" : `GitHub health ${x.health}%`}</small></h3><p>${x.description ? esc(x.description) : "No description."} ${x.readmeWords ? `README: ${x.readmeWords} words.` : ""}</p>${x.missing.length ? `<p>Missing ${esc(x.missing.join(", "))}. Employers read repository descriptions, and ones that said how finished a project was helped.</p>` : ""}<p class="src"><a href="https://docs.github.com/en/rest/metrics/community">GitHub community profile</a>, <a href="https://www.cs.cmu.edu/~xia/resources/Documents/Marlow-cscw13.pdf">Marlow &amp; Dabbish 2013</a></p></li>`).join("")}</ul>` : `<p class="quiet">No repository of your own that is not archived.</p>`}
+    <h2>Shown, not scored</h2>
+    <ul class="cardlist"><li><h3>At a glance</h3><p>${g.own} repositories you own, ${g.forks} forks, ${g.stars} stars, ${g.followers} followers, on GitHub since ${since}. ${r.languages.length ? `Languages: ${esc(r.languages.slice(0, 5).map(([l, n]) => `${l} (${n})`).join(", "))}.` : ""}${r.capped ? " Only the 100 most recently updated are counted." : ""}</p><p>Stars, followers and forks are not scored: the employers interviewed did not trust them, and said forking a project shows nothing by itself.</p><p class="src">${sourceLink(SITE_SOURCES.marlow)}</p></li>
+    <li class="${g.profileReadme ? "" : "half"}"><h3>${g.profileReadme ? "You have a profile README" : "No profile README"}</h3><p>${g.profileReadme ? "It shows at the top of your profile." : `Make a public repository named ${esc(user)} with a README.md in it and GitHub shows it on your profile.`}</p><p class="src"><a href="https://docs.github.com/en/account-and-profile/how-tos/profile-customization/managing-your-profile-readme">GitHub: profile README</a></p></li></ul>
+    <p class="quiet">GitHub does not show pinned repositories without signing in, so the three most recently updated repositories you own stand in for them. It also does not let other pages display your profile, so there is no heat map. <label class="link">Add a screenshot<input class="sr" type="file" accept="image/*"></label> of your profile to see where eyes land on it.</p>
+    <details><summary>How the scores work</summary>
+    <p class="quiet"><b>Work</b> counts three things that employers in a 2013 interview study (13 people, 7 of them employers) said they trusted: work you own, recent commits, and contributions other projects accepted. <b>Repositories</b> is GitHub's own community health percentage, which counts which recommended files a repository has. Recent activity is limited by GitHub to the last 30 days and 300 public events.</p>
+    <p class="quiet"><b>Overall</b> blends the two. The usual weights are 50 and 50; the range is the lowest and highest under three sets: ${esc(weightsText(GITHUB_WEIGHTS))}. No study links any of this to interviews or offers. Sources: <a href="${SOURCE_FILE}">research/reviewer/SOURCES.md</a>.</p></details>`;
+}
+
+// ---------------------------------------------------------------- opening things
+
+function open(kind) {
+  $("#p-start").hidden = true; $("#p-work").hidden = false;
+  frame.hidden = kind !== "site"; shot.hidden = kind !== "shot";
+  $("#p-work").classList.toggle("only", kind === "github");
+  scrollTo({ top: 0 });
+}
+async function runSite(url) {
+  say("Fetching your page", true);
+  let reply;
+  try { const r = await fetch(`/api/page?u=${encodeURIComponent(url)}`); reply = r.status === 401 ? { error: "You are signed out. Reload and sign in again." } : await r.json(); } catch { reply = { error: "Could not reach the site's page reader." }; }
+  if (reply.error) return say(reply.error);
+  say("Laying the page out", true);
+  const cleaned = clean(reply.html, reply.url);
+  open("site"); view = "glance"; picture = null; features = null; width = SCREEN.width;
+  page = { ...(await show(frame, cleaned)), url: reply.url };
+  height = page.height; say("");
+  fit(); siteResults();
+}
+async function runGithub(user) {
+  say("Reading your GitHub", true);
+  let data;
+  try { data = await loadGithub(user); } catch (e) {
+    return say(e instanceof LimitError ? `GitHub only lets this page ask 60 times an hour without signing in, and that is used up${e.reset ? `. It resets at ${new Date(e.reset).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : ""}.` : "GitHub did not answer. Try again in a moment.");
+  }
+  if (!data) return say(`There is no GitHub user called ${user}.`);
+  say(""); open("github"); page = null; picture = null; githubResults(user, data);
+}
+async function runShot(file) {
+  if (!file) return;
+  say("Reading your screenshot", true);
+  const url = URL.createObjectURL(file), img = new Image();
+  try { img.src = url; await img.decode(); } catch { return say("That could not be read as an image. Choose a PNG or JPG screenshot."); }
+  const { width: w, height: h } = scaleFor(img.naturalWidth, img.naturalHeight), canvas = document.createElement("canvas");
+  canvas.width = w; canvas.height = h;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true }); ctx.imageSmoothingQuality = "high"; ctx.drawImage(img, 0, 0, w, h);
+  // A screenshot of a whole long page is not one screenful. The model learned on screenfuls (height at most 1.11 times the width), so it reads the top of the picture.
+  const top = Math.min(h, Math.round(w * 0.625));
+  features = featuresFromPixels(ctx.getImageData(0, 0, w, top).data, w, top);
+  shot.src = url; width = img.naturalWidth; height = img.naturalHeight; picture = { top: top / h };
+  open("shot"); view = "glance"; page = null; say("");
+  await new Promise((r) => requestAnimationFrame(r)); fit();
+  $("#p-results").innerHTML = `<h2 class="what">Your screenshot</h2>
+    <p>The colours show where viewers' eyes land in the first ${secs(seconds)}. They combine where things sit on a page with this screenshot's own contrast, edges, brightness and colour.</p>
+    ${img.naturalHeight > img.naturalWidth * 1.3 ? `<p class="quiet">Your screenshot is longer than a screen, so the first-seconds colours cover only its top. Choose <b>Whole visit</b> to see the whole page.</p>` : ""}
+    <p class="quiet">Tested on 490 web pages' real eye tracking that the model had not seen, it matched where people looked with a correlation of ${DATA.contentCv["3"].cc_features.toFixed(2)} at 3 seconds and ${DATA.contentCv["7"].cc_features.toFixed(2)} at 7 (position alone: ${DATA.contentCv["3"].cc_position.toFixed(2)} and ${DATA.contentCv["7"].cc_position.toFixed(2)}; 1 is perfect). Those viewers had no task and were not recruiters. Data: <a href="https://zenodo.org/records/8010312">UEyes</a> (CC BY 4.0).</p>`;
+}
+
+$("#p-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const t = parseTarget($("#p-url").value);
+  if (!t) return say("Type a web address such as kalebkim.dev, or a GitHub name such as github.com/you.");
+  return t.kind === "github" ? runGithub(t.user) : runSite(t.url);
+});
+root.addEventListener("change", (e) => { const input = e.target; if (input.matches("input[type=file]")) { runShot(input.files[0]); input.value = ""; } });
+$("#p-times").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b || (!page && !picture)) return;
+  if (b.dataset.s === "visit") view = "visit"; else { view = "glance"; seconds = +b.dataset.s; if (page) siteResults(); }
+  draw();
+});
+$("#p-hide").addEventListener("click", () => { const off = root.classList.toggle("bare"); $("#p-hide").textContent = off ? "Show colors" : "Hide colors"; });
+$("#p-again").addEventListener("click", () => { $("#p-start").hidden = false; $("#p-work").hidden = true; page = null; picture = null; $("#p-url").focus(); });
+root.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-mark]"); if (!b || !page) return;
+  const scale = sheet.clientWidth / width, r = reviewSite(page, { seconds }).groups[b.dataset.mark];
+  marks.replaceChildren(...r.elements.map(([x0, y0, x1, y1]) => Object.assign(document.createElement("div"), { className: "spot", style: `left:${x0 * scale}px;top:${y0 * scale}px;width:${(x1 - x0) * scale}px;height:${(y1 - y0) * scale}px` })));
+  marks.firstChild?.scrollIntoView({ block: "center", behavior: "smooth" });
+  setTimeout(() => marks.replaceChildren(), 2500);
+});
+export const openShot = runShot;

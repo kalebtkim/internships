@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0e0e11">
+<meta name="robots" content="noindex">
+<title>Reviewer - Kaleb Kim</title>
+<link rel="icon" href="../img/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="../img/favicon-32.png" sizes="32x32">
+<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="reviewer.css">
+</head>
+<body>
+<a class="skip" href="#results">Skip to the results</a>
+
+<header class="bar">
+  <a class="home" href="/" aria-label="Internships"><img class="cube" src="../img/mark-light.svg" alt="" width="24" height="24"></a>
+  <nav class="nav" aria-label="Pages">
+    <a href="/">Internships</a>
+    <a href="/reviewer/" aria-current="true">Reviewer</a>
+    <a href="/#alerts">Alerts</a>
+  </nav>
+  <div class="switch modes" id="modes" role="group" aria-label="What to review">
+    <button type="button" data-mode="resume" aria-pressed="true">Resume</button><button type="button" data-mode="portfolio" aria-pressed="false">Portfolio<span class="wide"> or GitHub</span></button>
+  </div>
+</header>
+
+<main class="wrap">
+<div class="switch modes small" id="modes-small" role="group" aria-label="What to review">
+  <button type="button" data-mode="resume" aria-pressed="true">Resume</button><button type="button" data-mode="portfolio" aria-pressed="false">Portfolio or GitHub</button>
+</div>
+<div id="resume-mode">
+  <section class="start" id="start">
+    <div>
+      <h1>See your resume the way a recruiter does</h1>
+      <p>Where their eyes go in the first few seconds, and what one recruiter would say is missing for the role you want.</p>
+      <label class="zone"><b>Choose your resume</b><span>or drop the PDF anywhere on this page</span><input class="sr" type="file" accept="application/pdf,.pdf"></label>
+      <p class="quiet">It is read in your browser and never uploaded. <button type="button" class="link" id="sample">Try a sample instead</button></p>
+      <p class="say" id="say" role="status" hidden></p>
+    </div>
+    <img src="sample.webp" alt="A sample resume with red where recruiters look longest and blue where they glance" width="900" height="1165">
+  </section>
+
+  <div class="work" id="work" hidden>
+    <section class="paper" aria-label="Your resume">
+      <div class="tools">
+        <div class="switch" id="times" role="group" aria-label="How long the recruiter looks">
+          <button type="button" data-s="7.4">7 s</button><button type="button" data-s="20">20 s</button><button type="button" data-s="60">60 s</button>
+        </div>
+        <button type="button" class="btn" id="play">Watch a scan</button>
+        <button type="button" class="btn" id="hide">Hide colors</button>
+        <label class="btn other">New file<input class="sr" type="file" accept="application/pdf,.pdf"></label>
+      </div>
+      <div class="desk" id="desk"><div id="sheet"></div></div>
+      <ul class="key"><li><i class="long"></i>Longest look</li><li><i class="glance"></i>Quick glance</li><li><i></i>Skipped</li></ul>
+    </section>
+
+    <section class="score" id="results" aria-label="Score" tabindex="-1">
+      <button type="button" class="role" id="role" popovertarget="roles" aria-label="Change role"><span id="role-name"></span></button>
+      <div class="menu" id="roles" popover role="group" aria-label="Roles">
+        <div class="switch" id="level" role="group" aria-label="Kind of job"><button type="button" data-level="intern">Internship</button><button type="button" data-level="job">Full-time</button></div>
+        <input class="mini" id="find-role" type="search" autocomplete="off" placeholder="Find a role" aria-label="Find a role">
+        <div id="role-list"></div>
+      </div>
+      <p class="quiet" id="from"></p>
+      <div id="totals"></div>
+    </section>
+
+    <section class="found" id="found" aria-label="Results"></section>
+  </div>
+</div>
+
+<div id="portfolio-mode" hidden>
+  <section class="start" id="p-start">
+    <div>
+      <h1>See your portfolio the way a recruiter does</h1>
+      <p>Where eyes land in the first seconds, and what employers say they look for. Paste your portfolio's address or your GitHub.</p>
+      <form id="p-form" class="addr">
+        <label class="sr" for="p-url">Portfolio or GitHub address</label>
+        <input id="p-url" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="kalebkim.dev or github.com/you">
+        <button class="btn" type="submit">Review</button>
+      </form>
+      <p class="quiet">Or <label class="link">add a screenshot<input class="sr" type="file" accept="image/*"></label> of any page, such as your GitHub profile, or drop an image anywhere. A screenshot stays in your browser. An address is fetched once by this site for you and not stored.</p>
+      <p class="say" id="p-say" role="status" hidden></p>
+    </div>
+    <svg class="demo" viewBox="0 0 600 420" role="img" aria-label="A web page with red where viewers look longest and blue where they glance">
+      <defs>
+        <radialGradient id="hot"><stop offset="0" stop-color="#ff2c36" stop-opacity=".75"/><stop offset=".55" stop-color="#9a4df0" stop-opacity=".4"/><stop offset="1" stop-color="#2f66ff" stop-opacity="0"/></radialGradient>
+        <radialGradient id="cool"><stop offset="0" stop-color="#2f66ff" stop-opacity=".5"/><stop offset="1" stop-color="#2f66ff" stop-opacity="0"/></radialGradient>
+      </defs>
+      <rect width="600" height="420" fill="#f4f3ef"/>
+      <rect x="40" y="36" width="190" height="22" fill="#23232b"/><rect x="40" y="74" width="300" height="10" fill="#8d8b95"/><rect x="40" y="94" width="250" height="10" fill="#8d8b95"/>
+      <rect x="40" y="150" width="150" height="110" fill="#c9c6bd"/><rect x="210" y="150" width="150" height="110" fill="#c9c6bd"/><rect x="380" y="150" width="150" height="110" fill="#c9c6bd"/>
+      <rect x="40" y="280" width="150" height="9" fill="#8d8b95"/><rect x="210" y="280" width="150" height="9" fill="#8d8b95"/><rect x="380" y="280" width="150" height="9" fill="#8d8b95"/>
+      <rect x="40" y="340" width="120" height="10" fill="#8d8b95"/><rect x="40" y="360" width="200" height="10" fill="#8d8b95"/>
+      <ellipse cx="150" cy="70" rx="190" ry="90" fill="url(#hot)"/><ellipse cx="170" cy="200" rx="160" ry="90" fill="url(#cool)"/><ellipse cx="400" cy="150" rx="140" ry="70" fill="url(#cool)"/>
+    </svg>
+  </section>
+
+  <div class="work" id="p-work" hidden>
+    <section class="paper" id="p-paper" aria-label="Your page">
+      <div class="tools">
+        <div class="switch" id="p-times" role="group" aria-label="How long the viewer looks">
+          <button type="button" data-s="1" aria-pressed="false">1 s</button><button type="button" data-s="3" aria-pressed="false">3 s</button><button type="button" data-s="7" aria-pressed="true">7 s</button><button type="button" data-s="visit" aria-pressed="false">Whole visit</button>
+        </div>
+        <button type="button" class="btn" id="p-hide">Hide colors</button>
+        <button type="button" class="btn other" id="p-again">Another page</button>
+      </div>
+      <div class="desk" id="p-desk"><div id="p-sheet"><iframe id="p-frame" title="Your page" tabindex="-1" hidden></iframe><img id="p-shot" alt="Your screenshot" hidden><canvas id="p-heat" class="heat"></canvas><div id="p-marks"></div></div></div>
+      <ul class="key"><li><i class="long"></i>Longest look</li><li><i class="glance"></i>Quick glance</li><li><i></i>Skipped</li></ul>
+    </section>
+    <section class="score" id="p-results" aria-label="Review" tabindex="-1"></section>
+  </div>
+</div>
+</main>
+<div class="tip" id="tip" role="tooltip" hidden></div>
+<noscript><p class="wrap">This page needs JavaScript.</p></noscript>
+<script src="mode.js" type="module"></script>
+<script src="page.js" type="module"></script>
+</body>
+</html>

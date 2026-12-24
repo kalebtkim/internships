@@ -460,7 +460,16 @@ var sections_default = {
 		}
 	],
 	fixationRate: [3.1676, .0345],
-	fixationsPerDwellSecond: 3.9245
+	fixationsPerDwellSecond: 3.9245,
+	calibration: {
+		"name": [.4318, .3127],
+		"contact": [.081, .1367],
+		"education": [.0533, -.0586],
+		"experience": [.028, .0306],
+		"projects": [-.1731, .1547],
+		"activities": [-.3356, .197],
+		"skills": [-.0993, .115]
+	}
 };
 var reading_default = {
 	regimes: [
@@ -675,9 +684,9 @@ function simulate(layout, options) {
 		return Math.exp(t.pull + t.pullTime * logTime + step) * (pageOf(from) === pageOf(to) ? 1 : assumed.pageTurn);
 	}));
 	const visit = sections.map((s) => {
-		const t = model.types[studied(s.type)];
+		const type = studied(s.type), t = model.types[type], [offset, slope] = model.calibration?.[type] ?? [0, 0];
 		return {
-			mean: t.dwell + t.dwellTime * logTime + model.dwellPerLogWord * Math.log(s.words / t.words),
+			mean: t.dwell + t.dwellTime * logTime + model.dwellPerLogWord * Math.log(s.words / t.words) + offset + slope * logTime,
 			sd: t.dwellSd
 		};
 	});
