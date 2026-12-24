@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Resume Heatmap</title>
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0b0c0f">
+<meta name="description" content="See which parts of your resume recruiters look at, and which they skip.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%2314161b'/><path d='M3 4h10M3 8h7M3 12h9' stroke='%23e8ebf0' stroke-width='1.4'/><circle cx='6' cy='7' r='4.5' fill='%23ff242c' opacity='.7'/></svg>">
+<link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+<main id="viewer">
+  <div id="sheet"></div>
+  <p id="message" role="status" hidden></p>
+</main>
+<ul id="legend">
+  <li><i class="long"></i>Longest look</li>
+  <li><i class="glance"></i>Quick glance</li>
+  <li><i></i>Skipped</li>
+</ul>
+<nav id="bar">
+  <section id="details" hidden>
+    <p><strong id="total"></strong> out of 100</p>
+    <ul id="facts"></ul>
+    <p class="note">The chance a recruiter takes in each of these during a 7 second skim, averaged. It rates what gets seen, not how good it is.</p>
+  </section>
+  <label class="button">Open PDF<input id="open" type="file" accept="application/pdf,.pdf"></label>
+  <div id="presets" role="group" aria-label="How long recruiters look">
+    <button data-seconds="7.4" title="Quick skim">7 s</button>
+    <button data-seconds="20" title="Typical look">20 s</button>
+    <button data-seconds="60" title="Full read">60 s</button>
+  </div>
+  <button id="score" aria-expanded="false" aria-controls="details" hidden></button>
+  <button id="play">Play one scan</button>
+  <button id="toggle">Hide overlay</button>
+  <button id="save">Save</button>
+</nav>
+<div id="tip" role="tooltip" hidden></div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
