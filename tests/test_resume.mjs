@@ -99,6 +99,44 @@ const state = (layout, role, say, part) => get(layout, role, say).parts.find((p)
   assert.deepEqual(bad(resume(school, ["experience", "Experience", [["text", "a", 40, 200], ["text", "b", 40, 214], ["text", "c", 40, 228]]], ["skills", "Skills", [["text", "d", 300, 200], ["text", "e", 300, 214], ["text", "f", 300, 228]]])), ["Use one column"]);
 }
 
+// habits that come from no video: numbers in bullets, and openers that name the job instead of the work
+{
+  const bad = (r) => habits(r).filter((h) => !h.ok).map((h) => h.bad.split(" ").slice(0, 3).join(" "));
+  assert.deepEqual(bad(resume(school, job("Built a thing", "Fixed a thing", "Wrote a thing"))), []);   // too few bullets to say
+  assert.deepEqual(bad(resume(school, job("Built a thing", "Fixed a thing", "Wrote a thing", "Led a thing", "Cut build time 40%"))), ["Put a number"]);
+  assert.deepEqual(bad(resume(school, job("Cut cost 3x", "Cut time 2x", "Wrote 4 tools", "Led 5 people"))), []);
+  assert.deepEqual(bad(resume(school, job("Responsible for the test bench 2x", "Worked on firmware 3x", "Wrote a driver", "Led 2 people"))), ["Start bullets with"]);
+  assert.deepEqual(bad(resume(school, job("Responsible for the test bench 2x", "Built a driver 4x", "Wrote a tool 3x", "Led 2 people"))), []);
+}
+
+// the requirement lists mined from postings, the skills they name, and the O*NET panels
+{
+  const { LISTS, NAMES, POSTINGS } = await import("../site/resume/asked.js");
+  const { skillFind } = await import("../site/resume/skills.js");
+  const ONET = await import("../site/resume/onet.js");
+  assert.ok(POSTINGS > 100000);
+  for (const key of Object.keys(NEEDS)) assert.ok(LISTS[key], `no postings list for ${key}`);
+  for (const [key, l] of Object.entries(LISTS)) {
+    assert.ok(NEEDS[key] || l[5], key);                                // a role of its own says what it is
+    assert.ok(l[0] >= 8 && l[1] >= 8, key);                            // enough postings and employers to say anything (his own roles need fewer than new ones)
+    assert.ok(l[2].length >= 8, key);                                  // at least four skills
+    for (let i = 0; i < l[2].length; i += 2) { assert.ok(skillFind(NAMES[l[2][i]]) instanceof RegExp, NAMES[l[2][i]]); assert.ok(l[2][i + 1] > 0 && l[2][i + 1] <= 100, key); }
+    if (l[5]) { assert.ok(["intern", "job"].includes(l[5][0]), key); assert.ok(!l[5][3] || ROLES[l[5][3]], key); }
+    if (ONET.ID[key]) assert.ok(!ONET.ROLES[ONET.ID[key]] || ONET.ROLES[ONET.ID[key]][3].length > 0, key);
+  }
+  // a skill is not credited for the word it hides in
+  assert.equal(skillFind("Energy modeling").test("Please request a quote"), false);
+  assert.equal(skillFind("Energy modeling").test("ran an energy model of the plant"), true);
+  assert.equal(skillFind("Presentations").test("food presentation on the line"), false);
+  assert.equal(skillFind("Presentations").test("gave weekly presentations to the board"), true);
+  // the degree patterns line up with the names stored beside the counts
+  const { MAJORS, DEGREES } = await import("../site/resume/majors.js");
+  assert.ok(MAJORS["Computer science"].test("B.S. in Computer Science") && DEGREES.bachelor.test("B.S. in Computer Science"));
+  assert.equal(MAJORS.Biology.test("Bachelor of Science in Accounting"), false);
+  assert.equal(MAJORS["Communications or journalism"].test("degree in telecommunications engineering"), false);
+  assert.equal(MAJORS["Communications or journalism"].test("degree in communications, marketing or a related field"), true);
+}
+
 // every role has a real list, and a search to link to if it names one
 for (const [key, r] of Object.entries(NEEDS)) {
   assert.ok(!r.search || ROLES[r.search], key);

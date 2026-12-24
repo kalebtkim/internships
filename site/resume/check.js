@@ -69,6 +69,10 @@ export function habits(layout) {
   const courses = ids.filter((i) => /\bcourse ?work\b|\brelevant courses\b/i.test(lines[i].text));
   const percents = ids.filter((i) => isWork(sections[lines[i].section]) && lines[i].kind !== "role" && /\d ?%/.test(lines[i].text));
   const school = first("education"), work = first("experience", "projects");
+  // Bullets: the lines under a job or project that are not its title line.
+  const bullets = ids.filter((i) => isWork(sections[lines[i].section]) && (lines[i].kind === "text" || lines[i].kind === "lead"));
+  const plain = bullets.filter((i) => !/\d/.test(lines[i].text));
+  const weak = bullets.filter((i) => /^[•◦▪●○‣∙·*–—-]?\s*(?:was |were )?(?:responsible for|worked on|worked with|helped(?: to)?|assisted (?:with|in|on)|participated in|involved in|duties included|tasked with|in charge of)\b/i.test(lines[i].text));
 
   return [
     { ok: school >= 0 && (work < 0 || school < work), good: "Education is above your work", bad: school < 0 ? "No education section found" : "Move education to the top", why: "He wants it up top for students, so he does not have to go looking for the degree.", video: "ChVzhx5307o", at: 1070, lines: school < 0 ? [] : sections[school].lines },
@@ -76,6 +80,9 @@ export function habits(layout) {
     { ok: beside.length < 3, good: "One column", bad: "Use one column", why: "He says no resume should have two.", video: "6mRw4DP_Sgw", at: 783, lines: [] },
     { ok: !summary.length, good: "No summary", bad: "Cut the summary", why: "He skips it unless you are changing careers.", video: "hkE9gYZdoCo", at: 951, lines: summary },
     { ok: !courses.length, good: "No coursework list", bad: "Cut the coursework", why: "“Relevant coursework is never relevant.”", video: "2CL1UZK34Rs", at: 805, lines: courses },
+    // The two below are common resume advice, not from his videos, so they carry no link.
+    { ok: bullets.length < 4 || plain.length / bullets.length <= 0.75, good: "Numbers in your bullets", bad: `Put a number in more bullets (${bullets.length - plain.length} of ${bullets.length} have one)`, why: "The heatmap score counts a result with a number as one of the five things a recruiter takes in. How many, how fast, how much or how often.", lines: plain.slice(0, 8) },
+    { ok: weak.length < 2, good: "Bullets say what you did", bad: "Start bullets with what you did", why: "“Responsible for” and “worked on” name the job, not your part in it. Say what you built, fixed or changed.", lines: weak },
     { ok: percents.length < 3, good: "Few percentages", bad: `Cut some percentages (${percents.length} lines have one)`, why: "He says they mean little outside sales and management. Other advice disagrees.", video: "otsVp-6_YCs", at: 963, lines: percents },
   ];
 }

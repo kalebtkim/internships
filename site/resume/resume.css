@@ -95,6 +95,13 @@ button.bit:hover, button.bit:focus-visible { border-color: var(--good); }
 .have span + span { flex: none; font-size: 13px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
 .have .low { color: var(--warn); }
 .fine { margin: 10px 0 0; font-size: 13.5px; color: var(--ink-soft); }
+.start-here { margin-top: 34px; padding: 14px 16px; background: var(--raised); }
+.start-here h2 { margin: 0 0 4px; font-size: 16px; }
+.start-here p { margin: 0; font-size: 14.5px; line-height: 1.55; color: var(--ink-soft); }
+.start-here b { font-weight: 400; color: var(--ink); }
+.start-here small, .bit small { font-size: 12px; color: var(--ink-faint); }
+.plain { margin: 6px 0 10px; padding-left: 18px; font-size: 13.5px; line-height: 1.5; color: var(--ink-soft); }
+.found code { font-size: 12.5px; }
 .found details { margin-top: 34px; border-top: 1px solid var(--rule); }
 .found summary { padding: 14px 0; font-size: 13.5px; color: var(--ink-soft); cursor: pointer; }
 .found details p + p { margin-top: 8px; }
@@ -115,3 +122,5 @@ button.bit:hover, button.bit:focus-visible { border-color: var(--good); }
   #roles { width: 100%; }
 }
 @media (prefers-reduced-motion: reduce) { .eye { transition: none; } }
+.found details.more { margin-top: 12px; border-top: 0; }
+.found details.more summary { padding: 8px 0 12px; }

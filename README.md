@@ -39,6 +39,20 @@ It needs these Cloudflare secrets. Without the first two nobody can connect an a
 
 - **Where recruiters look**, as a heatmap. `site/resume/heatmap.js` is built from [resume-heatmap](https://github.com/kalebtkim/resume-heatmap), which explains the model and how accurate it is. To update it, run `npm run build:lib` there and copy `dist-lib/heatmap.js` here.
 - **What one recruiter would find missing** for 30 kinds of internship and 105 full-time jobs. The lists in `site/resume/needs.js` (and the words that count for each, in `words.js`) are copied from the requirement panels in [Headless Headhunter](https://www.youtube.com/@HeadlessHeadhunter)'s videos, each linked to its source. By his rule a skill only counts inside a bullet under a job or project, not in a skills list or beside a title.
+- **What postings ask for**, for every one of those roles and about 300 more (systems, integration, civil, nursing, accounting, trades, and so on). `research/requirements/` reads 3.5 million US postings with full text from the open Stapply dataset, keeps one per employer and title, sorts them into roles by title (`titles.mjs`), and counts which of 760 skills (`site/resume/skills.js`), degrees and majors (`majors.js`) each role's postings name. The result is `site/resume/asked.js`: a skill's share is how many postings name it, not how many require it. At most 3 postings per employer count, so no single employer decides a role. Where he made a list, the postings' list sits beside it; where he did not, it is the list.
+- **What the work involves**, from [O*NET](https://www.onetcenter.org/database.html) 31.1 (CC BY 4.0, U.S. Department of Labor): the closest occupations, the usual education and the tasks workers rate most important (`research/requirements/onet.mjs` writes `site/resume/onet.js`; the credit text is on the page).
+
+The feedback on the page: **Start here** (the three most-asked skills still missing, and any that sit only in a skills list), one card per missing skill with the share of postings that name it, a check of the education section against the majors the postings name, and the layout habits (months on dates, one column, numbers in bullets, openers like "responsible for").
+
+To rebuild the requirement lists (needs `duckdb`, 6 GB of disk, about 20 minutes):
+
+```sh
+python3 research/requirements/collect.py titles work/requirements
+node research/requirements/mine.mjs pick  work/requirements
+python3 research/requirements/collect.py text   work/requirements
+node research/requirements/mine.mjs count work/requirements     # writes site/resume/asked.js
+node research/requirements/onet.mjs path/to/db_31_1_csv          # writes site/resume/onet.js
+```
 
 It matches words, so it can miss a good sentence or credit a weak one. The score is the share of his list that is shown, and how much of it the simulated recruiters land on. It is not a prediction of getting hired.
 
@@ -55,7 +69,9 @@ worker.js               password gate, /data proxy, /api/live, /api/check, the w
 accounts.js             Google sign-in and email alerts
 wrangler.jsonc          route, Durable Object, cron, rate limits
 site/                   the static site (search, filters, rows)
-site/resume/            the resume check: page.js, check.js (the rules), needs.js (the lists), words.js
+site/resume/            the resume check: page.js, check.js (the rules), needs.js (his lists), words.js, skills.js and majors.js (what postings name),
+                        asked.js and onet.js (made by research/requirements/)
+research/requirements/  titles.mjs (which title is which role), collect.py, mine.mjs, onet.mjs
 site/roles.js           role types, shared by the Role filter and the email alerts
 site/alerts.js          what an alert is and which postings fit it, shared the same way
 site/places.js          which country a new find is in, shared the same way

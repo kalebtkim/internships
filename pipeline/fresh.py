@@ -230,11 +230,15 @@ LISTS = ["https://raw.githubusercontent.com/vanshb03/Summer2027-Internships/dev/
          "https://raw.githubusercontent.com/SimplifyJobs/Summer2027-Internships/dev/.github/scripts/listings.json"]
 
 
-def boards_from_lists():
+# Employers that hire new graduates, so most also take interns. Their boards go into the slow rotation, never the fast one.
+WIDER = ["https://raw.githubusercontent.com/SimplifyJobs/New-Grad-Positions/dev/.github/scripts/listings.json"]
+
+
+def boards_from_lists(lists=None):
     """Community lists tell us which employers to ask. Only board addresses are taken from them, never their rows."""
     found = collections.Counter()
     names = {}
-    for url in LISTS:
+    for url in lists or LISTS:
         try:
             for x in getj(url, timeout=90):
                 if not x.get("active"):

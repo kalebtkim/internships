@@ -44,7 +44,7 @@ assert fresh.REFUSALS <= len(tries) < fresh.REFUSALS + fresh.WORKERS["workday"],
 assert len(got) == 20
 fresh.READ.update(real)
 
-fresh.boards_from_lists = lambda: (collections.Counter({WD: 1, GH: 1, "ashby:down": 1}), {})
+fresh.boards_from_lists = lambda lists=None: (collections.Counter(), {}) if lists else (collections.Counter({WD: 1, GH: 1, "ashby:down": 1}), {})
 fresh.greenhouse_directory = lambda: {}
 asked = []
 
@@ -67,7 +67,7 @@ LOUD, CHIP, CHIP2 = "greenhouse:loud", "workday:chip.wd1.myworkdayjobs.com/Jobs"
 fresh.FACETS[CHIP2] = ["workerSubType", "x", 1]
 two = {r["k"]: r for r in [row(f"l{i}", LOUD, t="Pharmacy Intern") for i in range(9)] + [row(f"c{i}", CHIP if i % 2 else CHIP2, t="FPGA Intern") for i in range(4)] + [row("a", "greenhouse:aero", t="Avionics Intern")]}
 kept = fresh.boards_from_lists, fresh.poll
-fresh.boards_from_lists = lambda: (collections.Counter({LOUD: 5, CHIP: 1, CHIP2: 1, "greenhouse:aero": 1}), {CHIP: "Chip"})
+fresh.boards_from_lists = lambda lists=None: (collections.Counter(), {}) if lists else (collections.Counter({LOUD: 5, CHIP: 1, CHIP2: 1, "greenhouse:aero": 1}), {CHIP: "Chip"})
 fresh.poll = lambda boards, known, deadline: asked.append(list(boards)) or []
 build.refresh(two, 1)
 assert sorted(asked[-1]) == sorted([LOUD, CHIP2, "greenhouse:aero"]), asked[-1]

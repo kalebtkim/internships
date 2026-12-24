@@ -155,7 +155,8 @@ def refresh(records, minutes):
         if known.exists():
             fresh.FACETS.update(json.loads(known.read_text()))
     listed, listed_names = fresh.boards_from_lists()
-    same = one_spelling(set(listed) | {r["board"] for r in records.values()})
+    wider, wider_names = fresh.boards_from_lists(fresh.WIDER)
+    same = one_spelling(set(listed) | set(wider) | {r["board"] for r in records.values()})
     hot, names = collections.Counter(), {same.get(b, b): n for b, n in listed_names.items()}
     for b, n in listed.items():
         hot[same.get(b, b)] += n
@@ -169,6 +170,11 @@ def refresh(records, minutes):
             count[r["board"]] += 1
             wished[r["board"]] += r["cc"] in ("US", "") and (r["cat"] in FAST_FIELDS or bool(FAST.search(r["t"])))
             names.setdefault(r["board"], r["co"])
+    for b, n in wider.items():
+        b = same.get(b, b)
+        if not hot[b]:
+            count[b] += 0      # known to the rotation, with no postings of its own yet
+            names.setdefault(b, wider_names[b])
     # Boards the lists point at, or with several internships, every run. The rest take turns.
     every = [b for b in set(hot) | set(count) if hot[b] or count[b] >= 4]
     turn = int(NOW // 3600) % 6
