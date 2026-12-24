@@ -4,7 +4,11 @@ import { Viewer } from "./heatmap.js";
 import { check, clarity, degreeFit, degreeScore, habits, mostRead, overall, totals, WEIGHTS, worth } from "./check.js";
 import { HIS } from "./hisshare.js";
 import { NEEDS } from "./needs.js";
-import { LISTS, NAMES } from "./asked.js";
+import { BUILT, LISTS, NAMES } from "./asked.js";
+
+/** When the counts of what postings ask for were made, and how many months old that is once it passes five. */
+const builtOn = () => new Date(`${BUILT}T12:00:00`).toLocaleDateString("en", { month: "long", year: "numeric" });
+const stale = () => { const months = Math.floor((Date.now() - Date.parse(BUILT)) / (30.44 * 864e5)); return months >= 5 ? months : 0; };
 import { skillFind } from "./skills.js";
 import * as ONET from "./onet.js";
 
@@ -167,7 +171,7 @@ function results() {
 
   $("#role-name").textContent = r.name;
   const level = full ? "Full-time" : "Internship", sample = a ? `${a.n.toLocaleString()} recent US postings at ${a.employers.toLocaleString()} employers` : "";
-  $("#from").innerHTML = (a ? `${a.pooled ? `Too few ${full ? "full-time" : "internship"} postings of this kind to count on their own, so this is ${sample}, internships and full-time together` : `${level} list from ${sample}`} (the open Stapply job dataset). Each share is within about ${margin(a.n)} points.` : "")
+  $("#from").innerHTML = (a ? `${a.pooled ? `Too few ${full ? "full-time" : "internship"} postings of this kind to count on their own, so this is ${sample}, internships and full-time together` : `${level} list from ${sample}`} (the open Stapply job dataset), counted ${builtOn()}. Each share is within about ${margin(a.n)} points.${stale() ? ` <b>These counts are ${stale()} months old and postings change, so treat them as a guide.</b>` : ""}` : "")
     + (r.needs ? `${a ? " " : ""}${full ? "Full-time" : "Internship"} list from <a href="${watch(r.video, r.at)}">Headless Headhunter</a>, who has shown one in ${r.videos} ${r.videos === 1 ? "video, so treat it as a rough guide" : "videos"}${a ? ", counted separately below" : ""}.${full && !a ? " Full-time lists ask for more, so gaps are normal for a student." : ""}` : "");
   // The numbers are built once, so the bars slide between roles.
   if (!$(".overall")) $("#totals").innerHTML = `<div class="overall"><div><b></b><span></span></div><p class="range"></p></div>
@@ -205,9 +209,10 @@ function results() {
     + block("Nice to have", 0, extra.map((x) => `<div class="bits">${x.parts.map(bit).join("")}</div>`).join(""))
     + onetHTML(role)
     + `<details><summary>How the scores work</summary>
-      <p class="quiet"><b>Requirements</b> is the share of what postings ask for that is on your resume. ${post ? "Each skill counts as many points as the share of postings that name it, so a skill 70% name outweighs one 10% name. A posting naming a skill does not mean it requires it, and nobody needs every skill: a posting that names Python rarely names all the other languages, so read it as how much of the usual wording you cover, not as a chance of an interview." : "It is the share of his list for this role that you show in a bullet."}</p>
+      <p class="quiet">The counts of what postings ask for were made on ${builtOn()} and are redone every few months (research/requirements/rebuild.sh).</p>
+      <p class="quiet"><b>Requirements</b> ${post ? `is how much of what postings ask for is on your resume, out of what a typical posting names: about ${parts.typical} of the ${found.length} skills listed, the most-named first. Showing that much scores 100%, because nobody needs every skill and a posting that names Python rarely names all the other languages. Each skill counts as many points as the share of postings that name it. Read it as how much of the usual wording you cover, not as a chance of an interview.` : "is the share of his list for this role that you show in a bullet."}</p>
       <p class="quiet"><b>Visibility</b> is the share of those skills that sit on lines the simulated recruiters read in the time you chose. <b>Clarity</b> is the share of the layout and wording checks that pass, nearly all from his videos.</p>
-      <p class="quiet"><b>Overall</b> blends Requirements, Visibility, Clarity and ${parts.degree == null ? "(not used here: the postings name no degrees)" : "whether your degree is one the postings name"}. The first three are measured. How much each counts is my judgement: no study has linked any of these to interviews or offers. The usual weights are 35, 30, 20 and 15. The range is the lowest and highest overall under six sets of weights a reasonable person might choose: ${Object.keys(WEIGHTS).join("; ")}. Subjectivity is large, so read the range, not the middle.</p>
+      <p class="quiet"><b>Overall</b> is how well the resume fits the role, Requirements (55%) and Visibility (45%), held back by up to a quarter for layout and wording problems and by up to 15% for ${parts.degree == null ? "a degree the postings do not name (not used here: these postings name no degrees)" : "a degree the postings do not name"}. A clean layout cannot make up for missing what the role asks for. The parts are measured. How much each counts is my judgement: no study has linked any of these to interviews or offers. The range is the lowest and highest overall under six ways of weighing them: ${Object.keys(WEIGHTS).join("; ")}. Subjectivity is large, so read the range, not the middle.</p>
       <p class="quiet">It looks for words, so it can miss a good sentence or credit a weak one. This is one recruiter's opinion, and only add what is true.</p>
       <p class="quiet">Postings come from the open <a href="https://github.com/kalil0321/ats-scrapers">Stapply dataset</a> (CC0) and are counted by <code>research/requirements/mine.mjs</code>. A skill is listed only when enough postings name it and clearly more than postings in general do. The colors are a <a href="https://github.com/kalebtkim/resume-heatmap">simulation</a> fitted to eye tracking of 196 recruiters.</p></details>`
     + (r.search ? `<p class="fine"><a href="/#role=${r.search}">See open internships like this</a></p>` : "");

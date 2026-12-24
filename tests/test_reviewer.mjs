@@ -1,12 +1,13 @@
 // The portfolio and GitHub reviewer: the attention model, the page and profile checks, and the fetcher's limits.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { COLS, ROWS, density, featuresFromPixels, mass, positionDensity, reach, scaleFor, visitShare } from "../site/reviewer/attention.js";
+import { COLS, ROWS, bestShare, density, featuresFromPixels, mass, positionDensity, reach, reachError, scaleFor, visitShare } from "../site/reviewer/attention.js";
 import { DATA } from "../site/reviewer/attention-data.js";
 import { blend } from "../site/reviewer/blend.js";
 import { kindOf, onScreen, overall, review } from "../site/reviewer/portfolio.js";
 import { LimitError, load, parseTarget, review as reviewGithub } from "../site/reviewer/github.js";
 import { allowed, fetchPage } from "../pagefetch.js";
+import { fetchVitals, summarize } from "../vitals.js";
 
 const near = (a, b, eps, what) => assert.ok(Math.abs(a - b) <= eps, `${what}: ${a} is not within ${eps} of ${b}`);
 
@@ -27,6 +28,13 @@ const near = (a, b, eps, what) => assert.ok(Math.abs(a - b) <= eps, `${what}: ${
   assert.ok(reach(0.05, 7) > reach(0.05, 3) && reach(0.05, 3) > reach(0.05, 1));
   assert.ok(reach(0.1, 3) > reach(0.05, 3));
   near(reach(0.1, 3), 1 - 0.9 ** DATA.reachK["3"], 1e-12, "the formula");
+  // regions that hold something are looked at more than blank ones of the same share, and the data says by how much
+  for (const s of [1, 3, 7]) assert.ok(reach(0.05, s, true) > reach(0.05, s), `content at ${s} s`);
+  assert.ok(reachError(7, true) >= reachError(3, true) && reachError(3, true) >= reachError(1, true));
+  // the best spot for a region is at least as good as any spot, and a bigger region has more to gain
+  const g7 = positionDensity(7), spot = bestShare(g7, 0.3, 0.1);
+  assert.ok(spot >= mass(g7, [0, 0, 0.3, 0.1]) - 1e-9 && spot >= mass(g7, [0.35, 0.5, 0.65, 0.6]));
+  assert.ok(bestShare(g7, 0.5, 0.2) > bestShare(g7, 0.3, 0.1));
   // the model was checked on pages it had not seen, and says how well
   const cv = (s, model) => DATA.cv.find((r) => r.seconds === s && r.model === model);
   for (const s of [1, 3, 7]) assert.ok(cv(s, "UEyes position prior").cc > cv(s, "NN/g left+top").cc && cv(s, "NN/g left+top").cc > cv(s, "Uniform").cc, `the prior beats simpler maps at ${s} s`);
@@ -82,7 +90,13 @@ const page = (over = {}) => ({
   assert.equal(good.groups.code.found, 1);
   assert.ok(good.standards.every((c) => c.ok) && good.evidence.every((c) => c.ok));
   assert.equal(good.parts.standards, 1); assert.equal(good.parts.evidence, 1);
-  near(good.parts.visibility, (good.groups.who.reach + good.groups.code.reach + good.groups.contact.reach) / 3, 1e-12, "visibility is the mean of the three");
+  near(good.parts.visibility, (good.groups.who.placement + good.groups.code.placement + good.groups.contact.placement) / 3, 1e-12, "visibility is the mean placement of the three");
+  for (const g of Object.values(good.groups)) assert.ok(g.placement >= 0 && g.placement <= 1 && g.low <= g.placement + 1e-9 && g.placement <= g.high + 1e-9, "placement is a share with a range around it");
+  assert.equal(good.groups.contact.placement, 0, "below the fold is as badly placed as it gets");
+  // the same heading is better placed at the top left than in the middle of the screen, judged against what its size allows
+  const at = (x, y) => review(page({ headings: [{ level: 1, text: "Kaleb Kim", rect: rect(x, y, 600, 80) }] })).groups.who;
+  assert.ok(at(80, 100).placement > at(900, 600).placement && at(80, 100).placement > 0.5);
+  assert.ok(at(80, 100).best === at(900, 600).best, "the best spot depends on size, not on where it is");
   // a longer look reaches more
   assert.ok(review(page(), { seconds: 7 }).groups.code.reach > review(page(), { seconds: 1 }).groups.code.reach);
   // moving the email link up raises its chance; leaving it out is not the same as hiding it, but scores the same: nothing to see
@@ -99,11 +113,16 @@ const page = (over = {}) => ({
   assert.equal(review(page({ images: [] })).standards.some((c) => c.id === "alt"), false, "no images, no image check");
   assert.equal(review(page({ words: 10, scripts: 5 })).nojs, true); assert.equal(review(page()).nojs, false);
   const o = overall(good.parts);
-  assert.ok(o.low <= o.score && o.score <= o.high && o.high - o.low > 0.01);
-  assert.deepEqual(blend({ a: 0.5, b: null }, { x: { a: 1, b: 1 }, y: { a: 0.3, b: 0.7 } }), { score: 0.5, low: 0.5, high: 0.5 });
-  assert.deepEqual(blend({ a: 0.5, b: 0.5 }, { x: { a: 1, b: 1 } }, { a: 0.2 }), { score: 0.5, low: 0.4, high: 0.6 }, "an estimate's error widens the range");
-  assert.deepEqual(blend({ a: 0.95 }, { x: { a: 1 } }, { a: 0.2 }), { score: 0.95, low: 0.75, high: 1 }, "and stays within 0..1");
-  const wide = overall(good.parts, { visibility: 0.17 }), narrow = overall(good.parts);
+  assert.ok(o.low <= o.score && o.score <= o.high && o.high - o.low > 0.005);
+  assert.ok(o.score <= (0.6 * good.parts.visibility + 0.4 * good.parts.evidence) + 1e-9, "failing standards can only hold the score back");
+  // fit is a weighted mean; polish only holds it back, by at most its swing
+  near(blend({ a: 0.8, b: 0.4, c: 1 }, { x: { fit: { a: 1, b: 1 }, polish: { c: 0.5 } } }).score, 0.6, 1e-12, "perfect polish changes nothing");
+  near(blend({ a: 0.8, b: 0.4, c: 0 }, { x: { fit: { a: 1, b: 1 }, polish: { c: 0.5 } } }).score, 0.3, 1e-12, "no polish takes the swing off");
+  near(blend({ a: 0, b: 0, c: 1 }, { x: { fit: { a: 1, b: 1 }, polish: { c: 0.5 } } }).score, 0, 1e-12, "polish cannot make up for a poor fit");
+  assert.deepEqual(blend({ a: 0.5, b: null }, { x: { fit: { a: 1, b: 1 } }, y: { fit: { a: 0.3, b: 0.7 } } }), { score: 0.5, low: 0.5, high: 0.5 }, "a part that does not apply is left out");
+  assert.deepEqual(blend({ a: 0.5, b: 0.5 }, { x: { fit: { a: 1, b: 1 } } }, { a: 0.2 }), { score: 0.5, low: 0.4, high: 0.6 }, "an estimate's error widens the range");
+  assert.deepEqual(blend({ a: 0.95 }, { x: { fit: { a: 1 } } }, { a: 0.2 }), { score: 0.95, low: 0.75, high: 1 }, "and stays within 0..1");
+  const wide = overall(good.parts, { visibility: good.margin + 0.1 }), narrow = overall(good.parts);
   assert.ok(wide.low < narrow.low || wide.high > narrow.high, "the portfolio range covers the visibility error");
 }
 
@@ -147,6 +166,7 @@ const page = (over = {}) => ({
   assert.equal(r.glance.own, 3); assert.equal(r.glance.forks, 1); assert.equal(r.glance.stars, 2); assert.equal(r.glance.profileReadme, true);
   assert.deepEqual(r.languages[0], ["C", 2]);
   near(r.parts.activity, 1, 1e-12, "activity"); near(r.parts.repos, (0.71 + 0.14) / 2, 1e-12, "repo health is GitHub's own number, averaged");
+  near(r.overall.score, 1 * (1 - 0.4 * (1 - 0.425)), 1e-12, "work, held back by repositories that lack what GitHub's checklist asks for");
   assert.deepEqual(r.repoCards[1].missing, ["a description", "a README", "a license"]); assert.ok(r.repoCards[0].readmeWords > 8 && r.repoCards[0].readmeWords < 14, `${r.repoCards[0].readmeWords} words`);
   assert.ok(r.overall.low <= r.overall.score && r.overall.score <= r.overall.high);
   // nothing recent, nothing merged, forks only
@@ -176,5 +196,22 @@ const page = (over = {}) => ({
   const big = await fetchPage("https://a.dev/", async () => html("x".repeat(2_500_000)));
   assert.equal(big.truncated, true); assert.equal(big.html.length, 2_000_000);
   assert.equal((await fetchPage("https://a.dev/", async () => new Response(new Uint8Array([0xe9]), { headers: { "content-type": "text/html; charset=iso-8859-1" } }))).html, "é", "the page's own character set is used");
+}
+// ---- load speed: the shape of Google's PageSpeed Insights answer, as its documentation shows it
+{
+  const answer = { loadingExperience: { metrics: { LARGEST_CONTENTFUL_PAINT_MS: { percentile: 3482, category: "SLOW" }, INTERACTION_TO_NEXT_PAINT: { percentile: 180, category: "FAST" }, CUMULATIVE_LAYOUT_SHIFT_SCORE: { percentile: 8, category: "FAST" } } },
+    lighthouseResult: { audits: { "largest-contentful-paint": { numericValue: 1800 }, "cumulative-layout-shift": { numericValue: 0.3 }, "total-blocking-time": { numericValue: 120 } }, categories: { performance: { score: 0.91 } } } };
+  const v = summarize(answer);
+  assert.deepEqual([v.field.lcp.value, v.field.inp.value, v.field.cls.value], [3482, 180, 0.08], "CLS arrives times 100");
+  assert.equal(v.field.passes, false, "one slow metric fails the page");
+  assert.deepEqual([v.lab.lcpGood, v.lab.clsGood, v.score], [true, false, 0.91]);
+  assert.equal(summarize({ lighthouseResult: { audits: {} } }).field, null, "pages too quiet for real-visitor data have none");
+  assert.equal(summarize({ loadingExperience: { metrics: { LARGEST_CONTENTFUL_PAINT_MS: { percentile: 2000 }, INTERACTION_TO_NEXT_PAINT: { percentile: 150 }, CUMULATIVE_LAYOUT_SHIFT_SCORE: { percentile: 5 } } } }).field.passes, true);
+  assert.deepEqual(await fetchVitals("kalebkim.dev", undefined), { error: "not set up" });
+  assert.match((await fetchVitals("http://localhost/", "k")).error, /web address/);
+  let asked;
+  const ok = await fetchVitals("kalebkim.dev", "KEY", async (u) => { asked = new URL(u); return new Response(JSON.stringify(answer)); });
+  assert.equal(ok.score, 0.91); assert.equal(asked.searchParams.get("url"), "https://kalebkim.dev/"); assert.equal(asked.searchParams.get("strategy"), "mobile"); assert.equal(asked.searchParams.get("key"), "KEY");
+  assert.match((await fetchVitals("kalebkim.dev", "KEY", async () => new Response("", { status: 429 }))).error, /busy/);
 }
 console.log("reviewer ok");

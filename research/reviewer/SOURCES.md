@@ -15,6 +15,8 @@ and search results), not about portfolios, and the reviewer says so on the page.
 | [Nielsen Norman Group, Fessenden 2017, "Horizontal Attention Leans Left"](https://www.nngroup.com/articles/horizontal-attention-leans-left/) | The same fixations, 120+ participants, 1920x1080, search results pages analysed apart | 80% of fixations on the left half of a general web page, 20% on the right. The leftmost 192 px drew only 6%, because left navigation is rarely looked at and wide screens centre content. Peak about 600 px from the left edge. Nobody scrolled sideways |
 | [UEyes, Jiang et al., CHI 2023](https://doi.org/10.1145/3544548.3581096), data on [Zenodo](https://zenodo.org/records/8010312) (CC BY 4.0) | 62 viewers, 1,980 screenshots in four kinds; 495 are web pages. Each image looked at for 7 s on a 24-inch 1920x1200 screen with a 60 Hz Gazepoint GP3, free viewing, no task | Raw fixations with position, start and duration. Upper-left quadrant draws the most fixations for all four kinds. Used here to measure the attention curve for 1, 3 and 7 seconds; see section 5 |
 
+Reach of a region (`content.py`): fitted on random regions of the held-out pages, with regions holding content (standardised edge density above 0.3) fitted separately from blank ones. Chance of looking within 1/3/7 s: 11/21/41% against 8/17/30% for blank regions; effective fixations k 2.0/5.2/13.7 against 1.5/3.7/9.5; held-out error 0.077/0.125/0.178 (0.063/0.112/0.155 for blank). The reviewer uses the content setting for headings, links and pictures, and judges each item against the best spot for a region of its size.
+
 Limits, stated by the sources or evident from them: NN/g published percentages, not the data. UEyes is free viewing with
 no job-seeking task, on one screen size, of screenshots that are one screenful rather than a whole scrolling page.
 Neither studied portfolios or GitHub profiles, and no eye-tracking study of those that we could find is published.
@@ -62,3 +64,7 @@ Each is computed from the page's HTML, so it is a fact about the page and not a 
 ## 5. What we measured ourselves
 
 See `ueyes.py` and `RESULTS.md` in this folder.
+
+## Load speed
+
+[Google PageSpeed Insights API v5](https://developers.google.com/speed/docs/insights/v5/get-started): real-visitor metrics (`loadingExperience.metrics`, Chrome UX Report) and one Lighthouse lab run (`lighthouseResult.audits`). Thresholds from [web.dev, Core Web Vitals](https://web.dev/articles/vitals): LCP 2.5 s, INP 200 ms, CLS 0.1 at the 75th percentile. Needs a free API key (`PSI_KEY`); shown beside the scores and not used in them. `tests/test_reviewer.mjs` checks the parsing against the response shape in Google's documentation; it has not been run against Google's live service here, because that needs a key.

@@ -1,8 +1,10 @@
 // The resume check: what counts as shown, what is only listed, and the layout habits.
 import assert from "node:assert/strict";
 import { check, clarity, degreeFit, degreeScore, habits, mostRead, overall, totals, WEIGHTS, worth } from "../site/reviewer/check.js";
+import { blend } from "../site/reviewer/blend.js";
 import { NEEDS } from "../site/reviewer/needs.js";
 import { ROLES } from "../site/roles.js";
+const near = (a, b, eps, what) => assert.ok(Math.abs(a - b) <= eps, `${what}: ${a} is not within ${eps} of ${b}`);
 
 // [section type, title, [[kind, text, x?, y?]]] to the shape heatmap.js reads from a PDF
 function resume(...sections) {
@@ -84,21 +86,22 @@ const state = (layout, role, say, part) => get(layout, role, say).parts.find((p)
 {
   const r = resume(school, job("Wrote C for an RTOS on Linux with bash, an LLM and an FPGA with two engineers", "Took direction from my mentor"));
   const found = check(r, NEEDS.embedded), all = [r.lines.map((_, line) => ({ line }))];
-  assert.deepEqual(totals(found, all), { covered: 1, present: 1, noticed: 1 });
-  assert.deepEqual(totals(found, [[{ line: 0 }]]), { covered: 1, present: 1, noticed: 0 });
+  assert.deepEqual(totals(found, all), { covered: 1, present: 1, noticed: 1, typical: null });
+  assert.deepEqual(totals(found, [[{ line: 0 }]]), { covered: 1, present: 1, noticed: 0, typical: null });
   assert.equal(found.filter((x) => !x.scored).length, 1);
 }
 
 // the score of a postings list is weighted by how many postings name each skill, and a skill only in a skills list counts as present but not in a bullet
 {
   const r = resume(school, job("Wrote Python scripts for a lab", "Built a rack with two engineers"), ["skills", "Skills", [["text", "Languages: SQL"]]]);
-  const list = { needs: [["Python", 60], ["SQL", 30], ["Rust", 10]].map(([say, share]) => ({ say, share, parts: [{ name: say, find: new RegExp(`\\b${say}\\b`) }] })) };
+  // shares add to 150, so a typical posting names 2 of them (the two named by 50) and 100 is what scores full marks
+  const list = { needs: [["Python", 50], ["Go", 50], ["SQL", 20], ["Rust", 10], ["Java", 10], ["Ruby", 10]].map(([say, share]) => ({ say, share, parts: [{ name: say, find: new RegExp(`\\b${say}\\b`) }] })) };
   const found = check(r, list), t = totals(found, []);
-  assert.deepEqual(found.map((x) => x.parts[0].state), ["shown", "listed", "missing"]);
-  assert.equal(Math.round(t.covered * 100), 60);   // only Python is in a bullet: 60 of 100
-  assert.equal(Math.round(t.present * 100), 90);   // SQL is on the page: 90 of 100
-  assert.equal(worth(found, found[2]), 10);        // adding Rust is worth its share of the whole list
-  assert.equal(worth(found, found[0]), 60);
+  assert.deepEqual(found.map((x) => x.parts[0].state), ["shown", "missing", "listed", "missing", "missing", "missing"]);
+  near(t.covered, 0.5, 1e-9, "only Python is in a bullet: 50 of 100");
+  near(t.present, 0.7, 1e-9, "SQL is on the page: 70 of 100");
+  assert.equal(worth(found, found[3]), 10);        // adding Rust is worth its share of what a typical posting names
+  assert.equal(worth(found, found[0]), 50);
 }
 
 // the most-read lines are the bullets the simulated recruiters land on, most first
@@ -112,23 +115,42 @@ const state = (layout, role, say, part) => get(layout, role, say).parts.find((p)
   assert.deepEqual(mostRead(r, [], 2), []);
 }
 
-// the overall score is a weighted blend, reports how far other weightings move it, and leaves out a part that does not apply
+// the overall score: fit to the role, held back by layout and degree, with a range over other ways of weighing them
 {
   const parts = { requirements: 0.6, visibility: 0.3, clarity: 0.8, degree: 1 };
-  const o = overall(parts);
-  assert.ok(Math.abs(o.score - (0.35 * 0.6 + 0.30 * 0.3 + 0.20 * 0.8 + 0.15 * 1)) < 1e-9);
+  const o = overall(parts), fit = 0.55 * 0.6 + 0.45 * 0.3;
+  near(o.score, fit * (1 - 0.25 * (1 - 0.8)) * (1 - 0.15 * 0), 1e-9, "the usual set");
   assert.ok(o.low <= o.score && o.score <= o.high && o.high - o.low > 0.02);
-  assert.equal(o.high, Math.max(...Object.values(WEIGHTS).map((w) => Object.entries(w).reduce((a, [k, v]) => a + v * parts[k], 0))));
-  const noDegree = overall({ ...parts, degree: null });
-  assert.ok(Math.abs(noDegree.score - (0.35 * 0.6 + 0.30 * 0.3 + 0.20 * 0.8) / 0.85) < 1e-9);       // the other three share the weight
-  assert.deepEqual(overall({ requirements: 0.5, visibility: 0.5, clarity: 0.5, degree: 0.5 }), { score: 0.5, low: 0.5, high: 0.5 });
-  for (const w of Object.values(WEIGHTS)) assert.ok(Math.abs(Object.values(w).reduce((a, b) => a + b, 0) - 1) < 1e-9);
+  const sets = Object.values(WEIGHTS).map((w) => blend(parts, { w }).score);
+  assert.equal(o.high, Math.max(...sets)); assert.equal(o.low, Math.min(...sets));
+  // a clean layout and the right degree cannot make up for showing nothing the role asks for
+  assert.ok(overall({ requirements: 0.05, visibility: 0.02, clarity: 1, degree: 1 }).score < 0.05);
+  // poor layout and an odd degree only take away: the same fit scores less
+  assert.ok(overall({ ...parts, clarity: 0, degree: 0 }).score < o.score && overall({ ...parts, clarity: 0, degree: 0 }).score > fit * 0.6);
+  // a degree the postings do not rate is left out, not counted as zero
+  near(overall({ ...parts, degree: null }).score, fit * (1 - 0.25 * (1 - 0.8)), 1e-9, "no degree to judge");
+  assert.deepEqual(overall({ requirements: 0.5, visibility: 0.5, clarity: 1, degree: 1 }), { score: 0.5, low: 0.5, high: 0.5 });
   assert.equal(clarity([{ ok: true }, { ok: false }, { ok: true }, { ok: true }]), 0.75);
   assert.equal(clarity([]), 0);
   const asked = { majors: [["Computer science", 40], ["Computer engineering", 30]], degrees: [90, 5, 0, 0] };
   assert.deepEqual([degreeFit(resume(school, job("Built it")), asked).state, degreeFit(resume(["education", "Education", [["role", "B.S. in Biology"]]]), asked).state, degreeFit(resume(job("Built it")), asked).state, degreeFit(resume(school, job("x")), { majors: [], degrees: [] }).state],
     ["match", "other", "none", null]);
   assert.deepEqual([degreeScore({ state: "match" }), degreeScore({ state: "other" }), degreeScore({ state: "none" }), degreeScore({ state: null })], [1, 0.5, 0, null]);
+}
+
+// a postings list is scored out of what a typical posting names, so nobody needs every skill
+{
+  const r = resume(school, job("Wrote Python scripts, used SQL and Docker, and built a Rust tool", "Ran an AWS migration"), ["skills", "Skills", [["text", "Languages: Kafka"]]]);
+  const list = (shares) => ({ needs: Object.entries(shares).map(([say, share]) => ({ say, share, parts: [{ name: say, find: new RegExp(`\\b${say}\\b`) }] })) });
+  // shares add to 240, so a posting names 2 of them on average: the two most named, 80 and 60, are what a typical posting names
+  const found = check(r, list({ Python: 80, SQL: 60, Docker: 40, Rust: 30, Kubernetes: 20, Go: 10 }));
+  const t = totals(found, []);
+  assert.equal(t.typical, 2);
+  assert.equal(t.present, 1, "Python and SQL are there: as much as a typical posting names");
+  assert.equal(totals(check(r, list({ Python: 80, SQL: 60, Kubernetes: 40, Go: 30, Java: 20, Ruby: 10 })), []).present, 1);
+  near(totals(check(r, list({ Kubernetes: 80, Go: 60, Docker: 40, Rust: 30, Java: 20, Ruby: 10 })), []).present, (40 + 30) / 140, 1e-9, "only the lesser ones are there");
+  assert.equal(worth(found, found.find((x) => x.say === "SQL")), Math.round(100 * 60 / 140), "a skill is worth its share of what a typical posting names");
+  assert.equal(totals(check(r, { needs: [{ say: "x", parts: [{ name: "Python", find: /Python/ }] }] }), []).typical, null, "his lists have no shares, so they are out of the whole list");
 }
 
 // habits

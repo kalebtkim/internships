@@ -83,8 +83,23 @@ export function mass(grid, [x0, y0, x1, y1]) {
  * number of independent fixations that fits the viewers best (1.7, 4.5 and 10.6 for 1, 3 and 7 seconds). On pages it was not
  * fitted on, this is off by 7, 12 and 17 percentage points on average, so show it as a range.
  */
-export const reach = (share, seconds) => 1 - (1 - Math.min(1, Math.max(0, share))) ** DATA.reachK[String(seconds)];
-export const reachError = (seconds) => ({ 1: 0.07, 3: 0.12, 7: 0.17 })[seconds];
+export const reach = (share, seconds, content = false) => 1 - (1 - Math.min(1, Math.max(0, share))) ** (content ? DATA.reachContent[String(seconds)].content.k : DATA.reachK[String(seconds)]);
+/** Typical error of reach() in percentage points, as a fraction: for any region at 1, 3 and 7 seconds, and for regions that hold something (a heading, a link, a picture). */
+export const reachError = (seconds, content = false) => (content ? { 1: 0.08, 3: 0.13, 7: 0.18 } : { 1: 0.07, 3: 0.12, 7: 0.17 })[seconds];
+
+/** The most share of looking a w x h region (fractions of the first screen) can get anywhere on it. */
+const bests = new WeakMap();
+export function bestShare(grid, w, h) {
+  const key = `${Math.round(w * 50)}x${Math.round(h * 50)}`;
+  if (!bests.has(grid)) bests.set(grid, new Map());
+  const cache = bests.get(grid);
+  if (!cache.has(key)) {
+    let top = 0;
+    for (let y = 0; y <= 1 - h + 1e-9; y += 0.04) for (let x = 0; x <= 1 - w + 1e-9; x += 0.04) top = Math.max(top, mass(grid, [x, y, x + w, y + h]));
+    cache.set(key, top);
+  }
+  return cache.get(key);
+}
 
 // ---- a whole visit
 

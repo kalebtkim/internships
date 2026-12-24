@@ -140,6 +140,7 @@ export const HIS = ${JSON.stringify(out)};
   writeFileSync(new URL("../../site/reviewer/asked.js", import.meta.url), `// Made by research/requirements/mine.mjs from ${total.toLocaleString("en")} US postings in the open Stapply job dataset (CC0). Do not edit by hand.
 // NAMES: skills and majors. LISTS: role -> [postings, employers, [skill, % that name it, ...], [major, %, ...], [% bachelor's, master's, PhD, high school], a role of its own: [level, group, name, search] (else 0), 1 if internship and full-time postings were pooled, [% naming U.S. citizenship or export control, % naming a clearance]]
 export const POSTINGS = ${total};
+export const BUILT = ${as(new Date().toISOString().slice(0, 10))};
 export const NAMES = ${as([...used.keys()])};
 export const LISTS = {
 ${Object.entries(lists).map(([k, v]) => `${as(k)}:${as(v)}`).join(",\n")}

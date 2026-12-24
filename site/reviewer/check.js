@@ -48,11 +48,21 @@ export function check(layout, role) {
 }
 
 const mean = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
-/** Mean weighted by `share` where a need has one (how many postings name it), so a skill 70% of postings name outweighs one 10% name. His own items have no share and count equally. */
-const weighted = (rs, f) => { const w = rs.reduce((a, r) => a + (r.share ?? 1), 0); return w ? rs.reduce((a, r) => a + (r.share ?? 1) * f(r), 0) / w : 0; };
 
 /** covered: share of the list in a bullet. present: share of it anywhere on the page. noticed: share a recruiter's eyes land on in the simulated scans. */
 const looked = new WeakMap();
+
+/** What a typical posting names, in the list's own units: its skills sorted by share, the top N where N is how many of them a posting names on average. */
+function typicalShare(rs) {
+  const shares = rs.map((r) => r.share).sort((a, b) => b - a), expected = shares.reduce((a, b) => a + b, 0) / 100;   // shares are percents
+  return shares.slice(0, Math.max(1, Math.round(expected))).reduce((a, b) => a + b, 0);
+}
+
+/**
+ * covered: in a bullet. present: anywhere on the page. noticed: where a recruiter's eyes land in the simulated scans.
+ * His own items count equally and each is out of its whole. A postings list is out of what a typical posting names, not of every skill
+ * listed: nobody needs them all, so showing as much as a typical posting names scores 100%.
+ */
 export function totals(results, scans) {
   if (!looked.has(scans)) looked.set(scans, scans.map((s) => new Set(s.map((f) => f.line))));
   const looks = looked.get(scans);
@@ -61,11 +71,15 @@ export function totals(results, scans) {
     r.seen = r.any ? seen(r.parts.flatMap((p) => p.lines)) : mean(r.parts.map((p) => seen(p.lines)));
   }
   const scored = results.filter((r) => r.scored);
-  return { covered: weighted(scored, (r) => r.covered), present: weighted(scored, (r) => r.present), noticed: weighted(scored, (r) => r.seen) };
+  if (scored.length && scored.every((r) => r.share != null)) {
+    const typical = typicalShare(scored), of = (f) => Math.min(1, scored.reduce((a, r) => a + r.share * f(r), 0) / typical);
+    return { covered: of((r) => r.covered), present: of((r) => r.present), noticed: of((r) => r.seen), typical: Math.max(1, Math.round(scored.reduce((a, r) => a + r.share, 0) / 100)) };
+  }
+  return { covered: mean(scored.map((r) => r.covered)), present: mean(scored.map((r) => r.present)), noticed: mean(scored.map((r) => r.seen)), typical: null };
 }
 
-/** How many points of that score one more skill is worth: its share of everything the list asks for. */
-export const worth = (results, one) => { const scored = results.filter((r) => r.scored), all = scored.reduce((a, r) => a + (r.share ?? 1), 0); return all ? Math.round(100 * (one.share ?? 1) / all) : 0; };
+/** How many points of that score one more skill is worth: its share of what a typical posting names. */
+export const worth = (results, one) => { const scored = results.filter((r) => r.scored); return scored.length ? Math.round(100 * (one.share ?? 1) / (scored.every((r) => r.share != null) ? typicalShare(scored) : scored.length)) : 0; };
 
 /** The lines in work sections that most simulated recruiters read, most-read first: where a skill gets seen. */
 export function mostRead(layout, scans, count = 3) {
@@ -122,14 +136,14 @@ export function degreeFit(layout, asked) {
 /** Share of the layout and wording checks that pass. */
 export const clarity = (checks) => (checks.length ? checks.filter((h) => h.ok).length / checks.length : 0);
 
-/** The weights the overall score uses, and the others it is tried with. See blend.js: the score is a judgement, so the range shows how far the choice moves it. */
+/** How the overall score is built: Requirements and Visibility say how well the resume fits the role; Clarity and the degree can only hold it back (see blend.js). */
 export const WEIGHTS = {
-  "the usual": { requirements: 0.35, visibility: 0.30, clarity: 0.20, degree: 0.15 },
-  "all four equal": { requirements: 0.25, visibility: 0.25, clarity: 0.25, degree: 0.25 },
-  "what you say matters most": { requirements: 0.50, visibility: 0.20, clarity: 0.15, degree: 0.15 },
-  "being seen matters most": { requirements: 0.25, visibility: 0.45, clarity: 0.15, degree: 0.15 },
-  "a clean resume matters most": { requirements: 0.25, visibility: 0.20, clarity: 0.40, degree: 0.15 },
-  "the degree is a filter": { requirements: 0.30, visibility: 0.25, clarity: 0.15, degree: 0.30 },
+  "the usual": { fit: { requirements: 0.55, visibility: 0.45 }, polish: { clarity: 0.25, degree: 0.15 } },
+  "what you say matters most": { fit: { requirements: 0.75, visibility: 0.25 }, polish: { clarity: 0.25, degree: 0.15 } },
+  "being seen matters most": { fit: { requirements: 0.35, visibility: 0.65 }, polish: { clarity: 0.25, degree: 0.15 } },
+  "a clean resume matters most": { fit: { requirements: 0.55, visibility: 0.45 }, polish: { clarity: 0.45, degree: 0.15 } },
+  "the degree is a filter": { fit: { requirements: 0.55, visibility: 0.45 }, polish: { clarity: 0.25, degree: 0.35 } },
+  "polish hardly matters": { fit: { requirements: 0.55, visibility: 0.45 }, polish: { clarity: 0.10, degree: 0.05 } },
 };
 
 /** parts: requirements, visibility, clarity in 0..1, degree 0..1 or null when postings name no majors. Returns 0..1. */

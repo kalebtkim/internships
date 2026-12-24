@@ -64,9 +64,9 @@ const words = (t) => (t ? t.replace(/<[^>]*>|!?\[[^\]]*\]\([^)]*\)|[#>*_`|-]/g, 
 const DAY = 86400000, many = (n, one, plural) => `${n} ${n === 1 ? one : plural}`;
 
 export const WEIGHTS = {
-  "the usual": { activity: 0.5, repos: 0.5 },
-  "what you did matters most": { activity: 0.7, repos: 0.3 },
-  "how it is kept matters most": { activity: 0.3, repos: 0.7 },
+  "the usual": { fit: { activity: 1 }, polish: { repos: 0.4 } },
+  "what you did matters most": { fit: { activity: 1 }, polish: { repos: 0.2 } },
+  "how it is kept matters most": { fit: { activity: 1 }, polish: { repos: 0.7 } },
 };
 
 /** `now` is a Date, so a test can fix the day. */

@@ -1,13 +1,13 @@
 // Reviews a portfolio page from what was read off it. No page code here, so it can be tested; read.js reads the page.
 //
 // Three scores, none of them a prediction of an interview:
-//   Visibility  the chance a viewer looks at your name, your code and a way to reach you in the first seconds (attention.js, tested on
-//               eye tracking of pages it was not fitted on, and off by about 12 points at 3 seconds).
+//   Visibility  how well your name, your code and a way to reach you are placed for the first seconds: the chance a viewer looks at each
+//               as a share of the best it could have at its size (attention.js, tested on eye tracking of pages it was not fitted on).
 //   Standards   the share of HTML checks that pass, each from Lighthouse or WCAG.
 //   Evidence    the share of two checks that pass, from what employers said they read (Marlow & Dabbish 2013).
 // Every check names its source. research/reviewer/SOURCES.md has them.
 
-import { SCREEN, mass, reach, reachError, density, positionDensity, visitShare } from "./attention.js";
+import { SCREEN, bestShare, mass, reach, reachError, density, positionDensity, visitShare } from "./attention.js";
 import { blend } from "./blend.js";
 
 export const SOURCES = {
@@ -42,11 +42,25 @@ export function onScreen([x0, y0, x1, y1]) {
   return r[2] > r[0] && r[3] > r[1] ? r : null;
 }
 
-/** The chance a viewer looks at at least one of the rectangles in the first `seconds`, taking them as independent. */
-function reachOf(rects, grid, seconds) {
-  let missed = 1;
-  for (const rect of rects) { const r = onScreen(rect); if (r) missed *= 1 - reach(mass(grid, r), seconds); }
-  return 1 - missed;
+/**
+ * How well a group of rectangles is placed for a glance of `seconds`. reach: the chance a viewer looks at one of them, as for things that hold
+ * something (the attention model was tested on regions with content), taking them as independent. best: the same for the best spot each could have
+ * on the first screen at its size. placement: reach as a share of best, so a big heading and a small link are each judged against what their size allows.
+ * low and high: placement with reach moved by the model's typical error.
+ */
+function placed(rects, grid, seconds) {
+  const err = reachError(seconds, true);
+  let missed = 1, bestMissed = 1, lowMissed = 1, highMissed = 1;
+  for (const rect of rects) {
+    const r = onScreen(rect);
+    if (!r) continue;
+    const share = mass(grid, r), top = bestShare(grid, r[2] - r[0], r[3] - r[1]), one = reach(share, seconds, true);
+    missed *= 1 - one; bestMissed *= 1 - reach(top, seconds, true);
+    lowMissed *= 1 - Math.max(0, one - err); highMissed *= 1 - Math.min(1, one + err);
+  }
+  const reachNow = 1 - missed, best = 1 - bestMissed;
+  const ratio = (v) => (best > 0 ? Math.min(1, v / best) : 0);
+  return { reach: reachNow, best, placement: ratio(reachNow), low: ratio(1 - lowMissed), high: ratio(1 - highMissed) };
 }
 
 /**
@@ -62,8 +76,9 @@ export function review(page, { seconds = 7, grid = positionDensity(seconds) } = 
     code: { label: "Your code", elements: links.filter((l) => l.kind === "repo" || l.kind === "profile").map((l) => l.rect), sourceId: "marlow" },
     contact: { label: "A way to reach you", elements: links.filter((l) => l.kind === "contact").map((l) => l.rect), sourceId: "nng" },
   };
-  const seen = Object.fromEntries(Object.entries(groups).map(([k, g]) => [k, { ...g, found: g.elements.length, reach: g.elements.length ? reachOf(g.elements, grid, seconds) : 0 }]));
-  const visibility = Object.values(seen).reduce((a, g) => a + g.reach, 0) / Object.keys(seen).length;
+  const seen = Object.fromEntries(Object.entries(groups).map(([k, g]) => [k, { ...g, found: g.elements.length, ...(g.elements.length ? placed(g.elements, grid, seconds) : { reach: 0, best: 0, placement: 0, low: 0, high: 0 }) }]));
+  const visibility = Object.values(seen).reduce((a, g) => a + g.placement, 0) / Object.keys(seen).length;
+  const margin = Object.values(seen).reduce((a, g) => a + (g.high - g.low) / 2, 0) / Object.keys(seen).length;
 
   const generic = links.filter((l) => GENERIC.has(l.text.trim().toLowerCase().replace(/[.!…]+$/, "")));
   const noAlt = page.images.filter((i) => i.alt == null);
@@ -84,7 +99,7 @@ export function review(page, { seconds = 7, grid = positionDensity(seconds) } = 
   ];
   const share = (cs) => cs.filter((c) => c.ok).length / cs.length;
   return {
-    seconds, groups: seen, standards, evidence,
+    seconds, groups: seen, standards, evidence, margin,
     parts: { visibility, standards: share(standards), evidence: share(evidence) },
     nojs: page.words < 40 && page.scripts > 0,
     fold: { generic: generic.length },
@@ -92,11 +107,11 @@ export function review(page, { seconds = 7, grid = positionDensity(seconds) } = 
 }
 
 export const WEIGHTS = {
-  "the usual": { visibility: 0.45, standards: 0.30, evidence: 0.25 },
-  "all three equal": { visibility: 1 / 3, standards: 1 / 3, evidence: 1 / 3 },
-  "being found and seen matters most": { visibility: 0.6, standards: 0.25, evidence: 0.15 },
-  "the code matters most": { visibility: 0.25, standards: 0.2, evidence: 0.55 },
-  "a clean page matters most": { visibility: 0.25, standards: 0.55, evidence: 0.2 },
+  "the usual": { fit: { visibility: 0.6, evidence: 0.4 }, polish: { standards: 0.3 } },
+  "being found and seen matters most": { fit: { visibility: 0.8, evidence: 0.2 }, polish: { standards: 0.3 } },
+  "the code matters most": { fit: { visibility: 0.3, evidence: 0.7 }, polish: { standards: 0.3 } },
+  "a clean page matters most": { fit: { visibility: 0.6, evidence: 0.4 }, polish: { standards: 0.5 } },
+  "polish hardly matters": { fit: { visibility: 0.6, evidence: 0.4 }, polish: { standards: 0.1 } },
 };
 /** error: the typical error of the visibility estimate (reachError), so the range covers it too. */
 export const overall = (parts, error = {}) => blend(parts, WEIGHTS, error);

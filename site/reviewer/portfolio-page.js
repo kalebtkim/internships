@@ -72,29 +72,44 @@ const cell = (name, value, what, bar = true) => `<div><b>${value == null ? "–"
 const sourceLink = (s) => `<a href="${esc(s.url)}">${esc(s.name)}</a>`;
 const check = (c) => `<li${c.ok ? "" : ' class="half"'}><h3>${c.ok ? "" : "Fix: "}${esc(c.label)}</h3>${c.ok ? "" : `<p>${esc(c.fix)}</p>`}<p class="src">${sourceLink(c.source)}</p></li>`;
 const hero = (o, name) => `<div class="overall"><div><b>${pct(o.score)}</b><span>${esc(name)}</span></div><p class="range">Likely range ${pct(o.low)} to ${pct(o.high)}. A judgement, not a measurement.</p></div>`;
-const weightsText = (sets) => Object.entries(sets).map(([k, w]) => `${k} (${Object.values(w).map((v) => Math.round(v * 100)).join(", ")})`).join("; ");
+const setsText = (sets) => Object.keys(sets).join("; ");
 const SOURCE_FILE = "https://github.com/kalebtkim/internships/blob/main/research/reviewer/SOURCES.md";
 
 function siteResults() {
-  const r = reviewSite(page, { seconds, grid: density(seconds, seconds > 1 ? siteFeatures : null) }), err = reachError(seconds), o = siteOverall(r.parts, { visibility: err });
+  const r = reviewSite(page, { seconds, grid: density(seconds, seconds > 1 ? siteFeatures : null) }), err = reachError(seconds, true), o = siteOverall(r.parts, { visibility: r.margin });
   const g = Object.entries(r.groups);
   $("#p-results").innerHTML = `
     <h2 class="what">${esc(page.title || new URL(page.url).hostname)}</h2>
     ${hero(o, "Overall for this portfolio")}
-    <div class="nums">${cell("Visibility", r.parts.visibility, `chance a viewer looks at your name, your code and a way to reach you in the first ${secs(seconds)}, give or take ${points(err)}`)}${cell("Standards", r.parts.standards, "of the page checks pass, each from Lighthouse or WCAG")}${cell("Evidence", r.parts.evidence, "of the two things employers said they read are here")}</div>
+    <div class="nums">${cell("Visibility", r.parts.visibility, `how well your name, your code and a way to reach you are placed for the first ${secs(seconds)}, as a share of the best spot for things their size, give or take ${points(r.margin)}`)}${cell("Standards", r.parts.standards, "of the page checks pass, each from Lighthouse or WCAG")}${cell("Evidence", r.parts.evidence, "of the two things employers said they read are here")}</div>
     <p class="quiet sub">${siteFeatures && seconds > 1 ? "Visibility also reads your screenshot's contrast and edges." : `Visibility is estimated from where things sit, so a page that does not fill the screen, like one narrow column, is under-estimated. <label class="link">Add a screenshot<input class="sr" type="file" accept="image/*" data-for="site"></label> of the top of this page and it also reads the page's contrast and edges, which tested more accurate at 3 and 7 seconds.`}</p>
     ${r.nojs ? `<p class="quiet sub">This page has almost no text until its scripts run, and nothing here runs them. The preview and the checks may be missing most of it.</p>` : ""}
     <h2>Where eyes land<span>${seconds} s</span></h2>
-    <ul class="cardlist">${g.map(([k, x]) => `<li${x.found && x.reach >= 0.5 ? "" : ' class="half"'}><h3>${esc(x.label)}</h3><p>${x.found ? `${x.found} on the page. About ${pct(Math.max(0, x.reach - err))} to ${pct(Math.min(1, x.reach + err))} of viewers look at one of them in ${secs(seconds)}.` : "Not found on the page."}</p>${x.found ? `<div class="bits"><button type="button" class="bit yes" data-mark="${k}">Show me where</button></div>` : ""}<p class="src">${sourceLink(SITE_SOURCES[x.sourceId])} and ${sourceLink(SITE_SOURCES.ueyes)}</p></li>`).join("")}</ul>
+    <ul class="cardlist">${g.map(([k, x]) => `<li${x.found && x.placement >= 0.5 ? "" : ' class="half"'}><h3>${esc(x.label)}</h3><p>${x.found ? `${x.found} on the page. About ${pct(Math.max(0, x.reach - err))} to ${pct(Math.min(1, x.reach + err))} of viewers look at one of them in ${secs(seconds)}. It sits at ${pct(x.low)} to ${pct(x.high)} of the best spot for something its size, which would be ${pct(x.best)}.` : "Not found on the page."}</p>${x.found ? `<div class="bits"><button type="button" class="bit yes" data-mark="${k}">Show me where</button></div>` : ""}<p class="src">${sourceLink(SITE_SOURCES[x.sourceId])} and ${sourceLink(SITE_SOURCES.ueyes)}</p></li>`).join("")}</ul>
     <h2>What employers said they read<span>${r.evidence.length}</span></h2><ul class="cardlist">${r.evidence.map(check).join("")}</ul>
     <h2>Page standards<span>${r.standards.length}</span></h2><ul class="cardlist">${r.standards.map(check).join("")}</ul>
+    <div id="p-vitals"></div>
     ${howSite()}`;
+  vitals(page.url);
+}
+const ms = (v) => (v >= 1000 ? `${(v / 1000).toFixed(1)} s` : `${Math.round(v)} ms`);
+/** Load speed from Google, if this site has a key for it. A card between the checks and the explanation; the scores do not use it. */
+async function vitals(url) {
+  let v;
+  try { const r = await fetch(`/api/vitals?u=${encodeURIComponent(url)}`); if (r.status === 501) return; v = await r.json(); } catch { return; }
+  const box = $("#p-vitals");
+  if (!box || page?.url !== url || v.error) return;
+  const verdict = (ok) => (ok == null ? "" : ok ? "good" : "slow");
+  const lines = [v.field && `Real visitors, at the 75th percentile: ${[["LCP", v.field.lcp, ms, 2500], ["INP", v.field.inp, ms, 200], ["CLS", v.field.cls, (x) => x.toFixed(2), 0.1]].filter(([, m]) => m).map(([n, m, f, limit]) => `${n} ${f(m.value)} (${m.value <= limit ? "good" : "needs work"})`).join(", ")}.`,
+    v.lab.lcp != null && `One test on a phone: the biggest thing appeared after ${ms(v.lab.lcp)} (${verdict(v.lab.lcpGood)}), and the page shifted ${v.lab.cls?.toFixed(2)} (${verdict(v.lab.clsGood)}).`].filter(Boolean);
+  if (!lines.length) return;
+  box.innerHTML = `<h2>Load speed</h2><ul class="cardlist"><li${v.field?.passes ?? v.lab.lcpGood ? "" : ' class="half"'}><h3>${v.field ? (v.field.passes ? "Real visitors find it fast" : "Real visitors find part of it slow") : "Speed from one test"}</h3>${lines.map((l) => `<p>${esc(l)}</p>`).join("")}<p class="src"><a href="https://web.dev/articles/vitals">web.dev: Core Web Vitals</a> (good is LCP 2.5 s, INP 200 ms, CLS 0.1) and Google PageSpeed Insights. Not part of the scores.</p></li></ul>`;
 }
 function howSite() {
   return `<details><summary>How the scores work</summary>
-    <p class="quiet"><b>Visibility</b> is the chance that a viewer looks at least once at your name (the first big heading), at a link to your code, and at a way to reach you, averaged. It comes from where 62 people looked on 495 web pages in UEyes, a free-viewing eye-tracking study (CHI 2023). On pages the model had not seen it was off by about ${points(reachError(1))}, ${points(reachError(3))} and ${points(reachError(7))} at 1, 3 and 7 seconds, which is why it is shown with a margin. Those people were not recruiters and had no task, and none of the pages was a portfolio.</p>
+    <p class="quiet"><b>Visibility</b> asks, for your name (the first big heading), your links to code and your ways to be reached: how likely is a viewer to look at it, compared with the best spot on the screen for something that size? A small link can never be looked at by most viewers, so it is judged against what its size allows, and the three are averaged. The likelihood comes from where 62 people looked on 495 web pages in UEyes, a free-viewing eye-tracking study (CHI 2023). On pages the model had not seen, the chance of looking at a region with something in it was off by about ${points(reachError(1, true))}, ${points(reachError(3, true))} and ${points(reachError(7, true))} at 1, 3 and 7 seconds, which is why it is shown with a margin. Those people were not recruiters and had no task, and none of the pages was a portfolio.</p>
     <p class="quiet"><b>Standards</b> counts the page checks that pass. <b>Evidence</b> counts the two things employers in a 2013 interview study said they read: your code and your GitHub. No study links any of these to interviews or offers.</p>
-    <p class="quiet"><b>Overall</b> blends the three. The usual weights are 45, 30 and 25; the range is the lowest and highest result under five sets of weights, with the visibility margin added: ${esc(weightsText(SITE_WEIGHTS))}. Read the range, not the middle.</p>
+    <p class="quiet"><b>Overall</b> is how well the page does what a portfolio is for, Visibility (60%) and Evidence (40%), held back by up to 30% when the page fails its standards checks, so a clean page cannot make up for hiding your work. The range is the lowest and highest result under five ways of weighing these, with the visibility margin added: ${esc(setsText(SITE_WEIGHTS))}. Read the range, not the middle.</p>
     <p class="quiet">The "whole visit" colours use Nielsen Norman Group's published shares, 57% of viewing above the fold and 80% on the left half, from 120 people on pages in general. Sources for every number: <a href="${SOURCE_FILE}">research/reviewer/SOURCES.md</a>.</p></details>`;
 }
 
@@ -114,7 +129,7 @@ function githubResults(user, data) {
     <p class="quiet">GitHub does not show pinned repositories without signing in, so the three most recently updated repositories you own stand in for them. It also does not let other pages display your profile, so there is no heat map. <label class="link">Add a screenshot<input class="sr" type="file" accept="image/*"></label> of your profile to see where eyes land on it.</p>
     <details><summary>How the scores work</summary>
     <p class="quiet"><b>Work</b> counts three things that employers in a 2013 interview study (13 people, 7 of them employers) said they trusted: work you own, recent commits, and contributions other projects accepted. <b>Repositories</b> is GitHub's own community health percentage, which counts which recommended files a repository has. Recent activity is limited by GitHub to the last 30 days and 300 public events.</p>
-    <p class="quiet"><b>Overall</b> blends the two. The usual weights are 50 and 50; the range is the lowest and highest under three sets: ${esc(weightsText(GITHUB_WEIGHTS))}. No study links any of this to interviews or offers. Sources: <a href="${SOURCE_FILE}">research/reviewer/SOURCES.md</a>.</p></details>`;
+    <p class="quiet"><b>Overall</b> is Work, held back by up to 40% when the repositories you show lack what GitHub's checklist asks for. The range is the lowest and highest under three ways of weighing this: ${esc(setsText(GITHUB_WEIGHTS))}. No study links any of this to interviews or offers. Sources: <a href="${SOURCE_FILE}">research/reviewer/SOURCES.md</a>.</p></details>`;
 }
 
 // ---------------------------------------------------------------- opening things
