@@ -1,4 +1,4 @@
-// Serves the site behind a password, and watches employers' job boards every 30 seconds.
+// Serves the site behind a password, and watches employers' job boards every 10 seconds.
 //
 // The password is a Cloudflare secret named SITE_PASSWORD. It is never in this repo.
 // Changing it signs everyone out.
@@ -224,11 +224,12 @@ async function isOpen(target) {
 
 // ------------------------------------------------------------ the watcher
 
-const EVERY = 30_000;
+const EVERY = 10_000;
 const PER_TICK = 44;    // the free plan allows 50 requests each time it wakes
-const HOT = 100;        // the first boards on the list, asked every 2 minutes
-const HOT_TICK = 25;    // everything else takes turns with what is left, about every 37 minutes
+const HOT = 100;        // the first boards on the list, asked every 40 seconds
+const HOT_TICK = 25;    // everything else takes turns with what is left, about every 12 minutes
 const KEEP = 36 * 3600_000;
+const PURGE = 3600_000; // how often postings older than KEEP are dropped
 const INTERN = /\b(interns?|internships?|co-?ops?|externs?|externships?|summer (?:analyst|associate)|student (?:engineer|researcher|trainee))\b/i;
 const NOT_INTERN = /\bintern(?:ship)?s?\s*(?:&|and|\/)?\s*(?:program|recruit\w*|early careers?|talent)?\s*(?:manager|coordinator|director|recruiter|supervisor|specialist|advisor|lead)\b|\b(?:manager|director|coordinator|head|recruiter)\b\s*(?:of|for|,)\s*(?:\w+\s){0,2}(?:interns|internships|intern(?:ship)? program\w*)\b/i;
 const wanted = (title) => INTERN.test(title) && !NOT_INTERN.test(title);
@@ -266,7 +267,15 @@ export class Watcher extends DurableObject {
     this.sql = ctx.storage.sql;
     this.sql.exec(`CREATE TABLE IF NOT EXISTS boards (id TEXT PRIMARY KEY, etag TEXT, keys TEXT);
                    CREATE TABLE IF NOT EXISTS found (k TEXT PRIMARY KEY, at INTEGER, row TEXT);
-                   CREATE TABLE IF NOT EXISTS closed (k TEXT PRIMARY KEY, at INTEGER);`);
+                   CREATE TABLE IF NOT EXISTS closed (k TEXT PRIMARY KEY, at INTEGER);
+                   CREATE INDEX IF NOT EXISTS found_at ON found (at);
+                   CREATE INDEX IF NOT EXISTS closed_at ON closed (at);`);
+    // The free plan counts every row a query reads, 5 million a day. So nothing here may scan a table each round:
+    // boards are read once and kept in memory, the purge runs hourly on an index, and /live is rebuilt only after a change.
+    this.seen = null;         // board id -> { etag, keys }, loaded on first use
+    this.purgedAt = 0;
+    this.live = null;         // { jobs, closed } as of the last change to found/closed
+    this.armed = false;       // an alarm is known to be booked
     this.boards = null;       // [reader, ident, company, ...]
     this.listed = 0;          // when the board list was read
     this.builtAt = 0;         // when the build's new postings were read
@@ -278,19 +287,22 @@ export class Watcher extends DurableObject {
   }
 
   async fetch(request) {
-    if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now() + 1000);
+    if (!this.armed && (await this.ctx.storage.getAlarm()) === null) { await this.ctx.storage.setAlarm(Date.now() + 1000); this.armed = true; }
     if (!request.url.endsWith("/live")) return new Response("ok");
-    const rows = (q) => this.sql.exec(q).toArray();
-    return json({
-      now: Date.now(), every: EVERY, asked: this.asked, boards: this.boards?.length || 0,
-      jobs: rows("SELECT k, at, row FROM found ORDER BY at DESC LIMIT 300").map((r) => ({ k: r.k, at: r.at, ...JSON.parse(r.row) })),
-      closed: rows("SELECT k FROM closed ORDER BY at DESC LIMIT 2000").map((r) => r.k),
-    });
+    if (!this.live) {
+      const rows = (q) => this.sql.exec(q).toArray();
+      this.live = {
+        jobs: rows("SELECT k, at, row FROM found ORDER BY at DESC LIMIT 300").map((r) => ({ k: r.k, at: r.at, ...JSON.parse(r.row) })),
+        closed: rows("SELECT k FROM closed ORDER BY at DESC LIMIT 2000").map((r) => r.k),
+      };
+    }
+    return json({ now: Date.now(), every: EVERY, asked: this.asked, boards: this.boards?.length || 0, ...this.live });
   }
 
   async alarm() {
     // Booked first: whatever happens below, the next round is on.
     await this.ctx.storage.setAlarm(Date.now() + EVERY);
+    this.armed = true;
     // One of these a round, to stay inside the free plan's limit
     if (Date.now() - this.listed > 15 * 60_000) await this.readBoards();
     else if (Date.now() - this.builtAt > 10 * 60_000) await this.readBuilt();
@@ -314,8 +326,12 @@ export class Watcher extends DurableObject {
       try { await this.env.ACCOUNTS.getByName("main").found(this.news); this.news = []; }
       catch (e) { console.error("alerts", e); }  // kept, and handed over next round
     }
-    this.sql.exec("DELETE FROM found WHERE at < ?", now - KEEP);
-    this.sql.exec("DELETE FROM closed WHERE at < ?", now - KEEP);
+    if (now - this.purgedAt > PURGE) {
+      this.purgedAt = now;
+      this.sql.exec("DELETE FROM found WHERE at < ?", now - KEEP);
+      this.sql.exec("DELETE FROM closed WHERE at < ?", now - KEEP);
+      this.live = null;
+    }
   }
 
   async readBoards() {
@@ -340,7 +356,8 @@ export class Watcher extends DurableObject {
 
   async look(board) {
     const id = `${board[0]}:${board[1]}`;
-    const [was] = this.sql.exec("SELECT etag, keys FROM boards WHERE id = ?", id).toArray();
+    if (!this.seen) this.seen = new Map(this.sql.exec("SELECT id, etag, keys FROM boards").toArray().map((r) => [r.id, r]));
+    const was = this.seen.get(id);
     const got = await READERS[board[0]](board, was?.etag);
     if (!got) return;
     const now = Date.now(), keys = got.jobs.map((j) => j.k);
@@ -356,14 +373,18 @@ export class Watcher extends DurableObject {
           this.news.push({ k: j.k, ...row });
         }
         this.sql.exec("DELETE FROM closed WHERE k = ?", j.k);
+        this.live = null;
       }
       if (got.whole) {
         const live = new Set(keys);
-        for (const k of before) if (!live.has(k)) { this.sql.exec("DELETE FROM found WHERE k = ?", k); this.sql.exec("INSERT OR REPLACE INTO closed VALUES (?, ?)", k, now); }
+        for (const k of before) if (!live.has(k)) { this.sql.exec("DELETE FROM found WHERE k = ?", k); this.sql.exec("INSERT OR REPLACE INTO closed VALUES (?, ?)", k, now); this.live = null; }
       }
     }
     const next = got.whole ? keys : [...new Set([...keys, ...(before || [])])].slice(0, 400);
     const text = JSON.stringify(next);
-    if (!was || was.keys !== text || (got.etag || null) !== was.etag) this.sql.exec("INSERT OR REPLACE INTO boards VALUES (?, ?, ?)", id, got.etag || null, text);
+    if (!was || was.keys !== text || (got.etag || null) !== was.etag) {
+      this.sql.exec("INSERT OR REPLACE INTO boards VALUES (?, ?, ?)", id, got.etag || null, text);
+      this.seen.set(id, { id, etag: got.etag || null, keys: text });
+    }
   }
 }
