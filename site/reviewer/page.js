@@ -2,18 +2,18 @@
 
 import { Viewer } from "./heatmap.js";
 import { check, clarity, degreeFit, degreeScore, habits, mostRead, overall, totals, WEIGHTS, worth } from "./check.js";
-import { scoreParts } from "./score.js";
+import { LISTED_ROLES as LISTED, askedFound as foundOf, askedOf, scoreRole } from "./score.js";
 import { quality, WEIGHTS as QUALITY_WEIGHTS } from "./quality.js";
-import { fieldSkills, postingAsked, postingRole, roleField, roleTitles } from "./target.js";
+import { postingRole, roleField } from "./target.js";
 import { onPosting, posting } from "./posting-panel.js";
+import { CALIBRATION } from "./calibration.js";
 import { HIS } from "./hisshare.js";
 import { NEEDS } from "./needs.js";
-import { BUILT, LISTS, NAMES } from "./asked.js";
+import { BUILT, LISTS } from "./asked.js";
 
 /** When the counts of what postings ask for were made, and how many months old that is once it passes five. */
 const builtOn = () => new Date(`${BUILT}T12:00:00`).toLocaleDateString("en", { month: "long", year: "numeric" });
 const stale = () => { const months = Math.floor((Date.now() - Date.parse(BUILT)) / (30.44 * 864e5)); return months >= 5 ? months : 0; };
-import { skillFind } from "./skills.js";
 import * as ONET from "./onet.js";
 
 const $ = (s) => document.querySelector(s);
@@ -30,25 +30,14 @@ const viewer = new Viewer($("#sheet"), async (data) => {
   pdf.GlobalWorkerOptions.workerSrc = new URL("pdf.worker.min.mjs", import.meta.url).href;
   return pdf.getDocument({ data }).promise;
 });
-// Every role: his list where he made one, and the roles postings alone define (keys i-… and j-… in asked.js).
-const LISTED = { ...NEEDS };
-for (const [k, v] of Object.entries(LISTS)) if (v[5]) { const [kind, group, name, search] = v[5]; LISTED[k] = { level: kind, group, name, search, videos: 0, needs: null }; }
 // A job posting, once read, is the first role in the list (key "posting") and the one judged.
 let ROLES = LISTED;
 let seconds = 20, role = "software", level;
 try { const last = localStorage.getItem("resume-role"); if (ROLES[last]) role = last; } catch { /* private window */ }
 
-/** What the postings behind a role ask for, as a list for check(), and the degree and majors they name. */
-function asked(key) {
-  if (key === "posting") return postingAsked(posting());
-  const a = LISTS[key];
-  if (!a) return null;
-  const pairs = (flat) => Array.from({ length: flat.length / 2 }, (_, i) => [NAMES[flat[i * 2]], flat[i * 2 + 1]]);
-  return { n: a[0], employers: a[1], parts: pairs(a[2]).map(([name, share]) => ({ name, share, find: skillFind(name) })), majors: pairs(a[3]), degrees: a[4], pooled: !!a[6], citizen: a[7]?.[0] ?? 0, clearance: a[7]?.[1] ?? 0 };
-}
-/** check() over the postings' list. Each skill is its own item, and asking for one is a share of postings, not a rule. */
-const askedFound = (key) => check(viewer.layout, { needs: asked(key).parts.map((p) => ({ say: p.name, share: p.share, label: p.label, parts: [{ name: p.name, find: p.find }] })) });
-
+/** What the postings behind a role ask for, and check() over it. */
+const asked = (key) => askedOf(key, posting());
+const askedFound = (key) => foundOf(viewer.layout, asked(key));
 /** The education section against what the postings name. */
 function educationHTML(a, fit) {
   const stat = a.degrees[0] ? `${a.degrees[0]}% of the postings that name a degree ask for a bachelor's.` : "";
@@ -75,16 +64,10 @@ const scores = new Map();   // role -> its four parts and the overall, for this 
 let neat = null;            // clarity does not depend on the role
 let built = null;           // nor does how well the resume is built
 const strength = () => (built ??= quality(viewer.layout));
-/** The four parts of the overall score for one role. Requirements and visibility are the postings' list where there is one. */
-function partsOf(key, found = asked(key) ? askedFound(key) : check(viewer.layout, NEEDS[key])) {
-  const a = asked(key);
+/** The parts of the overall score for one role. Requirements and visibility are the postings' list where there is one. */
+function partsOf(key, found) {
   neat ??= clarity(habits(viewer.layout));
-  // Relevance asks about the role's whole field: for a role from the list, the skills of every role in its group that at least a quarter of postings name;
-  // for a posting, its own skills (a required one counts in full, a preferred one half) and, if it names a field, that field's.
-  // His list counts each of its skills the same.
-  const own = a ? a.parts.map((p) => ({ key: p.name, find: p.find, weight: p.share })) : NEEDS[key].needs.filter((n) => !n.extra && !n.ask).flatMap((n) => n.parts.map((p) => ({ key: p.name, find: p.find, weight: 1 })));
-  const field = key === "posting" ? { titles: ROLES[key].titles, field: ROLES[key].field, fieldName: ROLES[key].posting.group } : { ...roleTitles(ROLES[key]), fieldName: roleField(ROLES[key]) };
-  return scoreParts(viewer.layout, viewer.scans, { found, own, ...field, list: !!a, degree: a ? degreeScore(degreeFit(viewer.layout, a)) : null, clarity: neat });
+  return scoreRole(viewer.layout, viewer.scans, ROLES, key, { posting: posting(), clarity: neat, found });
 }
 const scoreOf = (key) => {
   if (!scores.has(key)) { const parts = partsOf(key); scores.set(key, { parts, ...overall(parts, { relevanceGate: parts.relMargin }) }); }
@@ -208,7 +191,9 @@ function results() {
   scores.set(role, { parts, ...whole });
   $(".overall b").textContent = pct(whole.score);
   $(".overall span").textContent = `Fit for ${r.name}`;
-  $(".range").textContent = `Likely range ${pct(whole.low)} to ${pct(whole.high)}. A judgement, not a measurement.`;
+  // What real resumes score, so the number can be read: the same scoring run on resumes people actually made (research/resumes/calibrate.mjs).
+  const real = role === "posting" ? CALIBRATION.fit[r.posting.group] : CALIBRATION.fit[roleField(r)];
+  $(".range").textContent = `Likely range ${pct(whole.low)} to ${pct(whole.high)}. A judgement, not a measurement.${real ? ` Real resumes in this field (${real.resumes} of them) scored a median of ${pct(real.p50)} for roles like this, and the best quarter ${pct(real.p75)} or more.` : ""}`;
   const cells = [["requirements", "Requirements", post ? "of what postings ask for is on your resume" : "of his list is on your resume"], ["visibility", "Visibility", `of the skills you show get noticed in ${Math.round(seconds)} seconds`], ["relevance", "Relevance", parts.relevance == null ? "no jobs or projects found to judge" : "of your work is about this role"], ["clarity", "Clarity", "of the layout and wording checks pass"]];
   document.querySelectorAll(".nums > div").forEach((el, i) => {
     const [k, name, what] = cells[i];
@@ -216,7 +201,7 @@ function results() {
   });
   const strong = strength();
   $(".quality b").textContent = pct(strong.score);
-  $(".qrange").textContent = `Likely range ${pct(strong.low)} to ${pct(strong.high)}. Does not depend on the role.`;
+  $(".qrange").textContent = `Likely range ${pct(strong.low)} to ${pct(strong.high)}. Does not depend on the role. Real resumes (${CALIBRATION.quality.resumes} of them) scored a median of ${pct(CALIBRATION.quality.p50)} and the best quarter ${pct(CALIBRATION.quality.p75)} or more.`;
   $(".sub").textContent = post ? `Requirements gives a skill full credit in a bullet under a job about this role, less under a job about something else, and half when it is only in a skills list${a?.posting ? "" : ", weighted by how many postings name it"}. An applicant tracking system looking anywhere on the page would find ${pct(parts.listed)} of the list; ${pct(parts.bullets)} of it is in a bullet at all.` : "";
 
   const reads = post && gaps.length ? mostRead(viewer.layout, viewer.scans, 2) : [];

@@ -5,21 +5,30 @@
 // entries averaged, the newest first counting most, so a good fit in an old job cannot carry a resume whose recent work is about something else.
 // The numbers are a judgement, not measured; the page says so. No page code here, so it can be tested.
 
-import { isWork, joined, linesOf } from "./check.js";
+import { isWork, joined, linesOf, workLines } from "./check.js";
 import { plainTitle } from "./target.js";
 
 const MAX_ENTRIES = 6;          // a resume's first entries are its newest
-const DECAY = 0.8;              // each older entry counts this much of the one above it
-const TITLE = 0.4;              // of an entry: whether its title line is in the field; the rest is its bullets
-const FULL = 0.34;             // a third of an entry's lines naming the field's skills is full marks for its bullets: plenty of good bullets name no tool
-const FULL_RANGE = [0.5, 0.25]; // the score is also worked out with a stricter and a looser cutoff, and the page shows the spread, since the cutoff is a judgement
-const FLOOR = 0.5;             // an entry whose title is in the field is about the field even if its bullets name no tool ("wrote the on-call runbook"): its bullets count for at least this
-const LISTY = 4;               // a line naming this many of the field's skills is a list of keywords, not a sentence about work
+/**
+ * Judgements, in one place so research/resumes/tune.mjs can try others on real resumes.
+ * DECAY: each older entry counts this much of the one above it. TITLE: of an entry, whether its title line is in the field; the rest is its bullets.
+ * FULL: a third of an entry's lines naming the field's skills is full marks for its bullets, because plenty of good bullets name no tool; the score is also
+ * worked out with a stricter and a looser cutoff (RANGE times it) and the page shows the spread. FLOOR: an entry whose title is in the field is about the
+ * field even if its bullets name no tool ("wrote the on-call runbook"), so its bullets count for at least this. LISTY: a line naming this many of the
+ * field's skills is a list of keywords, not a sentence about work.
+ */
+export const TUNE = { DECAY: 0.8, TITLE: 0.4, FULL: 0.34, RANGE: [1.5, 0.75], FLOOR: 0.5, LISTY: 4 };
 
 const body = (l) => l.kind === "lead" || l.kind === "text";
 
 /** The jobs and projects on a resume: { head: the title lines, body: the bullet lines under them }, in the order they appear. */
 export function entries(layout) {
+  const work = workLines(layout);
+  if (!work.real) {
+    // No section was recognised, so there are no jobs to tell apart: the resume's work is one entry, titled by its first line (the headline).
+    const head = work.ids.find((i) => layout.lines[i].kind === "role");
+    return work.ids.length ? [{ head: head === undefined ? [] : [head], body: work.ids.filter((i) => i !== head) }] : [];
+  }
   const out = [];
   for (const section of layout.sections) {
     if (!isWork(section)) continue;
@@ -59,7 +68,7 @@ export function relevance(layout, { titles = null, field = null, others = null, 
     const every = [...e.head, ...e.body], text = joined(layout, every), named = new Map();
     for (const s of main) for (const id of linesOf(text, s.find)) named.set(id, (named.get(id) ?? 0) + 1);
     // A line that names four or more of the field's skills reads as a list of keywords, not as work, so it counts for half.
-    const hits = new Set(named.keys()), lines = every.length ? [...named.values()].reduce((a, n) => a + (n >= LISTY ? 0.5 : 1), 0) / every.length : 0;
+    const hits = new Set(named.keys()), lines = every.length ? [...named.values()].reduce((a, n) => a + (n >= TUNE.LISTY ? 0.5 : 1), 0) / every.length : 0;
     const title = judged ? !!(titles?.test(plainTitle(e.head.map((id) => layout.lines[id].text).join(" "))) || field?.test(plainTitle(layout.lines[e.head[0]]?.text ?? ""))) : null;
     const first = plainTitle(layout.lines[e.head[0]]?.text ?? "");
     return { head: e.head, body: e.body, hits: [...hits], title, lines, known: !others || title !== false || hits.size > 0 || others.test(first) };
@@ -68,11 +77,11 @@ export function relevance(layout, { titles = null, field = null, others = null, 
   if (!said.length) return null;
   // One entry's score, under a cutoff for how many lines naming a skill is full marks for its bullets.
   const entry = (r, full) => {
-    const bullets = main.length ? (r.title ? Math.max(FLOOR, Math.min(1, r.lines / full)) : Math.min(1, r.lines / full)) : null;
-    return r.title == null ? bullets : bullets == null ? (r.title ? 1 : 0) : TITLE * (r.title ? 1 : 0) + (1 - TITLE) * bullets;
+    const bullets = main.length ? (r.title ? Math.max(TUNE.FLOOR, Math.min(1, r.lines / full)) : Math.min(1, r.lines / full)) : null;
+    return r.title == null ? bullets : bullets == null ? (r.title ? 1 : 0) : TUNE.TITLE * (r.title ? 1 : 0) + (1 - TUNE.TITLE) * bullets;
   };
   // Newest first counts most.
-  const total = (full) => { let sum = 0, weight = 0; said.forEach((r, i) => { sum += DECAY ** i * entry(r, full); weight += DECAY ** i; }); return sum / weight; };
-  const [strict, loose] = FULL_RANGE.map(total);
-  return { score: total(FULL), low: strict, high: loose, entries: rows.map((r) => ({ ...r, score: entry(r, FULL) })) };
+  const total = (full) => { let sum = 0, weight = 0; said.forEach((r, i) => { sum += TUNE.DECAY ** i * entry(r, full); weight += TUNE.DECAY ** i; }); return sum / weight; };
+  const [strict, loose] = TUNE.RANGE.map((r) => total(TUNE.FULL * r));
+  return { score: total(TUNE.FULL), low: strict, high: loose, entries: rows.map((r) => ({ ...r, score: entry(r, TUNE.FULL) })) };
 }

@@ -12,6 +12,28 @@ const YEAR = /\b(?:19|20)\d{2}\b/;
 
 export const isWork = (s) => WORK.has(s.type) || (s.type === "activities" && CLUBS.test(s.title));
 
+const OUTSIDE = new Set(["name", "contact", "education", "skills"]);
+const worked = new WeakMap();
+/**
+ * The lines that are the body of a resume's work: bullets under jobs and projects, in the order they appear. { ids, set, real }.
+ * real: an experience or projects section was recognised. Many resumes do not style their headings in a way the reader can tell from the text
+ * (the same size and weight as everything else), so no section is found and every bullet would be called a skills list. Then every line outside
+ * education, skills and contact counts as work, instead of reading a resume as having none.
+ */
+export function workLines(layout) {
+  if (worked.has(layout)) return worked.get(layout);
+  const real = layout.sections.some(isWork);
+  const ids = layout.lines.map((_, i) => i).filter((i) => {
+    const line = layout.lines[i], section = layout.sections[line.section];
+    if (!section) return false;
+    if (real) return isWork(section) && (line.kind === "lead" || line.kind === "text");
+    return !OUTSIDE.has(section.type) && line.kind !== "heading" && line.kind !== "name" && line.kind !== "contact";
+  });
+  const found = { ids, set: new Set(ids), real };
+  worked.set(layout, found);
+  return found;
+}
+
 // Lines joined into one text, so a phrase that wraps is still found, with the way back to the line numbers.
 export function joined(layout, ids) {
   let text = "";
@@ -31,8 +53,7 @@ export function linesOf({ text, starts }, pattern) {
 /** state: "shown" in a bullet, "listed" only where he ignores it, or "missing". lines: where it is shown. */
 export function check(layout, role) {
   const ids = layout.lines.map((_, i) => i), section = (i) => layout.sections[layout.lines[i].section];
-  const body = (i) => layout.lines[i].kind === "lead" || layout.lines[i].kind === "text";
-  const bullets = joined(layout, ids.filter((i) => isWork(section(i)) && body(i)));
+  const bullets = joined(layout, workLines(layout).ids);
   const everything = joined(layout, ids);
   const education = joined(layout, ids.filter((i) => section(i).type === "education"));
   return role.needs.map((need) => {
@@ -102,7 +123,7 @@ export const worth = (results, one) => {
 export function mostRead(layout, scans, count = 3) {
   const looks = scans.map((s) => new Set(s.map((f) => f.line)));
   if (!looks.length) return [];
-  const body = (i) => (layout.lines[i].kind === "lead" || layout.lines[i].kind === "text") && isWork(layout.sections[layout.lines[i].section]);
+  const body = (i) => workLines(layout).set.has(i);
   return layout.lines.map((_, i) => i).filter(body).map((i) => [i, looks.filter((l) => l.has(i)).length / looks.length])
     .filter(([, p]) => p > 0).sort((a, b) => b[1] - a[1]).slice(0, count).map(([i, p]) => ({ line: i, seen: p, text: layout.lines[i].text }));
 }
@@ -121,10 +142,10 @@ export function habits(layout) {
   const beside = ids.filter((i) => ids.some((j) => lines[j].page === lines[i].page && lines[j].section !== lines[i].section
     && lines[i].x + lines[i].w < lines[j].x && Math.min(lines[i].y + lines[i].h, lines[j].y + lines[j].h) - Math.max(lines[i].y, lines[j].y) > lines[i].h * 0.4));
   const courses = ids.filter((i) => /\bcourse ?work\b|\brelevant courses\b/i.test(lines[i].text));
-  const percents = ids.filter((i) => isWork(sections[lines[i].section]) && lines[i].kind !== "role" && /\d ?%/.test(lines[i].text));
+  const inWork = workLines(layout), percents = ids.filter((i) => inWork.set.has(i) && lines[i].kind !== "role" && /\d ?%/.test(lines[i].text));
   const school = first("education"), work = first("experience", "projects");
   // Bullets: the lines under a job or project that are not its title line.
-  const bullets = ids.filter((i) => isWork(sections[lines[i].section]) && (lines[i].kind === "text" || lines[i].kind === "lead"));
+  const bullets = inWork.ids;
   const plain = bullets.filter((i) => !/\d/.test(lines[i].text));
   const weak = bullets.filter((i) => WEAK.test(lines[i].text));
 

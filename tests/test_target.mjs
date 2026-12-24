@@ -2,8 +2,10 @@
 import assert from "node:assert/strict";
 import { check, clarity, degreeFit, degreeScore, habits, overall, totals, worth } from "../site/reviewer/check.js";
 import { entries, relevance } from "../site/reviewer/relevance.js";
+import { workLines } from "../site/reviewer/check.js";
 import { quality } from "../site/reviewer/quality.js";
-import { credit, gate, scoreParts } from "../site/reviewer/score.js";
+import { GATE, credit, gate, requirementsScale, scoreParts } from "../site/reviewer/score.js";
+import { CALIBRATION } from "../site/reviewer/calibration.js";
 import { FIELDS, fieldSkills, fieldTitles, plainTitle, postingAsked, postingNeeds, postingRole, roleField, roleScore, roleTitles, termsOf, textFit, titleFind } from "../site/reviewer/target.js";
 import { skillFind } from "../site/reviewer/skills.js";
 import { review as reviewSite } from "../site/reviewer/portfolio.js";
@@ -238,6 +240,25 @@ const POSTING = { title: "Embedded Software Intern", company: "Acme", level: "in
 assert.equal(roleScore({ skills: null, field: true }), null);
 assert.equal(roleScore({ skills: 0.5, field: null }), 0.5);
 assert.equal(textFit("Rust and C++", { ...POSTING, required: [], preferred: [] }).skills, null);
+// ---- a resume whose headings the reader could not tell from the text
+{
+  // no experience or projects section was found: everything outside education, skills and contact is the resume's work
+  const flat = resume(["summary", "Headline", [["role", "Embedded Software Engineer"], ["role", "Wrote the motor driver for an RTOS in C"], ["text", "Debugged SPI faults with an oscilloscope"]]],
+    ["education", "Education", [["role", "Texas A&M University"]]], ["skills", "Skills", [["text", "Python, RTOS"]]]);
+  const work = workLines(flat);
+  assert.equal(work.real, false);
+  assert.deepEqual(work.ids.map((i) => flat.lines[i].text), ["Embedded Software Engineer", "Wrote the motor driver for an RTOS in C", "Debugged SPI faults with an oscilloscope"]);
+  const found = check(flat, { needs: postingNeeds(POSTING) });
+  assert.equal(found.find((f) => f.say === "RTOS").parts[0].state, "shown", "a bullet counts as a bullet even when no heading said it was work");
+  assert.equal(found.find((f) => f.say === "Python").parts[0].state, "listed", "the skills list is still a list");
+  const [only] = entries(flat);
+  assert.deepEqual([only.head.map((i) => flat.lines[i].text), only.body.length], [["Embedded Software Engineer"], 2], "one entry, titled by its first line");
+  assert.ok(relevance(flat, { titles: titleFind(["embedded"]), skills: [{ find: skillFind("RTOS"), weight: 50 }] }).score > 0.9);
+  // with a real section, the lines outside it are not work
+  assert.equal(workLines(resume(school, job("Intern", "Built a thing"), ["summary", "Summary", [["text", "Loves C"]]])).real, true);
+  assert.equal(workLines(resume(school)).ids.length, 0);
+}
+
 // ---- an entry that says nothing about its field is not counted against the resume
 {
   const titles = titleFind(["embedded"]), skills = [{ find: /\bRTOS\b/, weight: 50 }], others = fieldTitles("Office and service");
@@ -254,8 +275,23 @@ assert.equal(textFit("Rust and C++", { ...POSTING, required: [], preferred: [] }
 
 // ---- where a skill sits, and what is counted
 {
-  near(gate(0.15), 0, 1e-12, "as unrelated as resumes get"); near(gate(0.7), 1, 1e-12, "what a resume plainly about the role scores");
-  near(gate(0.425), 0.5, 1e-12, "in proportion between"); assert.equal(gate(0), 0); assert.equal(gate(1), 1);
+  near(gate(GATE.low), 0, 1e-12, "as unrelated as resumes get"); near(gate(GATE.high), 1, 1e-12, "what a resume plainly about the role scores");
+  near(gate((GATE.low + GATE.high) / 2), 0.5, 1e-12, "in proportion between"); assert.equal(gate(0), 0); assert.equal(gate(1), 1);
+  assert.ok(GATE.low > 0 && GATE.low < GATE.high && GATE.high <= 1, "the ends come from real resumes and must stay in order");
+  // fields are scaled so they are comparable: every scale is inside its bounds, and a field that was not measured is left alone
+  for (const [field, s] of Object.entries(CALIBRATION.requirements.scale)) assert.ok(s >= 0.6 && s <= 2.5, `${field} ${s}`);
+  assert.equal(requirementsScale("A field nobody measured"), 1);
+  // how many skills only listed count: as many as the work shows, and never fewer than TUNE.FREE
+  {
+    const mk = (state, share) => ({ share, parts: [{ state, lines: state === "shown" ? [3] : [] }] });
+    const found = [mk("shown", 50), ...Array.from({ length: 10 }, (_, i) => mk("listed", 40 - i))];
+    credit(found, { score: 1, entries: [{ head: [2], body: [3], score: 1 }] }, 0.5);
+    assert.equal(found.filter((r) => r.credit > 0).length, 1 + 2, "one skill shown: the free two more from the list count");
+    assert.deepEqual(found.slice(1, 3).map((r) => r.credit > 0), [true, true], "the ones worth most");
+    const many = [...Array.from({ length: 6 }, () => mk("shown", 30)), ...Array.from({ length: 10 }, (_, i) => mk("listed", 20 - i))];
+    credit(many, { score: 1, entries: [{ head: [2], body: [3], score: 1 }] }, 0.5);
+    assert.equal(many.filter((r) => r.credit > 0).length, 6 + 6, "six shown: six listed count");
+  }
   const found = [{ parts: [{ state: "shown", lines: [3] }] }, { parts: [{ state: "listed", lines: [] }] }, { parts: [{ state: "missing", lines: [] }] },
     { any: true, parts: [{ state: "missing", lines: [] }, { state: "shown", lines: [3] }] }, { parts: [{ state: "shown", lines: [3] }, { state: "missing", lines: [] }] }];
   const rel = { score: 0.5, entries: [{ head: [2], body: [3], score: 0.5 }] };

@@ -7,7 +7,7 @@
 // from 0 to 1, blended under several sets of weights so the page can show a range, as blend.js does for the fit score. No page code here.
 
 import { blend } from "./blend.js";
-import { WEAK, habits, isWork } from "./check.js";
+import { WEAK, habits, workLines } from "./check.js";
 import { SKILLS } from "./skills.js";
 
 const GLYPH = /^[•◦▪●○‣∙·*–—-]\s*/;
@@ -23,7 +23,7 @@ const cap = (v, target) => (v == null ? null : Math.min(1, v / target));
 
 /** Lines of bullets under jobs and projects. A line that opens a bullet: one with a glyph, a first line under a title, or (when the PDF has no such marks) any line starting with a capital. */
 function bulletLines(layout) {
-  const { lines, sections } = layout, work = lines.map((_, i) => i).filter((i) => isWork(sections[lines[i].section]) && (lines[i].kind === "lead" || lines[i].kind === "text"));
+  const { lines } = layout, work = workLines(layout).ids;
   const marked = work.filter((i) => lines[i].bullet || lines[i].kind === "lead" || GLYPH.test(lines[i].text));
   const openers = marked.length ? marked : work.filter((i) => /^[A-Z]/.test(lines[i].text));
   return { all: work, openers };
