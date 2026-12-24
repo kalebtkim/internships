@@ -73,6 +73,10 @@ build.refresh(two, 1)
 assert sorted(asked[-1]) == sorted([LOUD, CHIP2, "greenhouse:aero"]), asked[-1]
 assert [w[2] for w in json.loads((tmp / "work" / "watch.json").read_text())][0] == "Chip"
 assert [w[1] for w in json.loads((tmp / "work" / "watch.json").read_text())][1:] == ["aero", "loud"]
+# the wider list may spell a board the way no record does; it is still named by the spelling the list used
+WIDE, WIDE2 = "workday:wide.wd1.myworkdayjobs.com/Jobs", "workday:wide.wd1.myworkdayjobs.com/jobs"
+fresh.boards_from_lists = lambda lists=None: (collections.Counter({WIDE2: 1}), {WIDE2: "Wide"}) if lists else (collections.Counter(), {})
+build.refresh({"w": row("w", WIDE)}, 1)
 fresh.boards_from_lists, fresh.poll = kept
 build.POLLED.write_text(json.dumps({WD: build.NOW, GH: build.NOW}))
 
@@ -180,4 +184,37 @@ assert shown(own(post=NINE), copy(post=build.NOW)) == NINE
 assert shown(own(post=None), copy(post=NINE)) == NINE
 assert shown(own(post=None)) is None
 assert shown(own(post=build.NOW, seen=NINE)) == NINE
+# SmartRecruiters: the board says who is an intern, a record already made stays open while it is listed, and a long board closes nothing
+SR = "smartrecruiters:acme"
+listing = [{"id": "1", "name": "Software Developer", "typeOfEmployment": {"id": "intern"}}, {"id": "2", "name": "Werkstudent Marketing", "typeOfEmployment": {"id": "part-time"}},
+           {"id": "3", "name": "Senior Engineer", "typeOfEmployment": {"id": "permanent"}}, {"id": "4", "name": "Analyst", "typeOfEmployment": {"id": "permanent"}},
+           {"id": "5", "name": "Intern Program Manager", "typeOfEmployment": {"id": "intern"}}]
+
+
+def sr_getj(url, data=None, **kw):
+    if "/postings?" in url:
+        offset = int(url.split("offset=")[1])
+        return {"totalFound": len(listing), "content": listing[offset:offset + 100]}
+    return {"name": "Software Developer", "company": {"name": "Acme"}, "releasedDate": "2026-12-23T18:10:28.576Z", "postingUrl": "https://jobs.smartrecruiters.com/acme/1-x",
+            "location": {"fullLocation": "Austin, TX, United States", "country": "us", "remote": False, "hybrid": True}, "function": {"label": "Engineering"}, "typeOfEmployment": {"id": "intern"},
+            "jobAd": {"sections": {"jobDescription": {"title": "Role", "text": "<p>Build things</p>"}, "companyDescription": {"title": "Us", "text": "ignored"}}}}
+
+
+fresh.getj = sr_getj
+live, new = fresh.smartrecruiters("acme", {"smartrecruiters:4"})
+assert live == {"smartrecruiters:1", "smartrecruiters:2", "smartrecruiters:4"}, live
+job = {j["key"]: j for j in new}
+assert set(job) == {"smartrecruiters:1", "smartrecruiters:2"} and job["smartrecruiters:1"]["employment_type"] == "INTERN", job
+assert job["smartrecruiters:1"]["country_iso"] == "US" and job["smartrecruiters:1"]["workplace_type"] == "hybrid" and "ignored" not in job["smartrecruiters:1"]["description"]
+assert fresh.smartrecruiters("acme", set(), pages=1, max_new=0)[0] == {"smartrecruiters:1", "smartrecruiters:2"}   # all of it fit
+listing += [{"id": str(n), "name": "Clerk", "typeOfEmployment": {"id": "permanent"}} for n in range(10, 110)]
+assert fresh.smartrecruiters("acme", set(), pages=1)[0] is None                                                       # it did not
+for src, url, board in (("smartrecruiters", "https://jobs.smartrecruiters.com/Aumovio/744000168796919-intern?oga=true", "smartrecruiters:Aumovio"),
+                        ("smartrecruiters", "https://jobs.smartrecruiters.com/oneclick-ui/company/Acme/publication/1", ""), ("smartrecruiters", "https://example.com/1", "")):
+    assert fresh.board_of(src, url) == board, url
+# the Cloudflare watcher has no reader for it, so it never goes on the list the watcher is given
+fresh.boards_from_lists = lambda lists=None: (collections.Counter(), {}) if lists else (collections.Counter({SR: 1}), {SR: "Acme"})
+fresh.poll = lambda boards, known, deadline: []
+build.refresh({"s": row("s", SR)}, 1)
+assert SR.split(":")[1] not in [w[1] for w in json.loads((tmp / "work" / "watch.json").read_text())]
 print("all pass")

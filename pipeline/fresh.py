@@ -22,10 +22,10 @@ from urllib.parse import urlparse
 from extract import IS_INTERN, NOT_INTERN
 
 UA = "internship-index/1.0 (+https://github.com/kalebtkim/internships)"
-HOST_LIMIT = {"boards-api.greenhouse.io": 12, "api.ashbyhq.com": 6, "api.lever.co": 1, "api.eu.lever.co": 1}
-PAUSE = {"api.lever.co": 1.0, "api.eu.lever.co": 1.0}  # their robots.txt asks for one second
+HOST_LIMIT = {"boards-api.greenhouse.io": 6, "api.ashbyhq.com": 6, "api.lever.co": 1, "api.eu.lever.co": 1, "api.smartrecruiters.com": 4}
+PAUSE = {"api.lever.co": 1.0, "api.eu.lever.co": 1.0, "api.smartrecruiters.com": 0.25}  # Lever's robots.txt asks for one second
 # Boards asked at once, per platform. Each has its own queue, so a slow one never holds up the rest.
-WORKERS = {"workday": 4, "greenhouse": 12, "ashby": 6, "lever": 1, "lever-eu": 1}
+WORKERS = {"workday": 4, "greenhouse": 6, "ashby": 6, "lever": 1, "lever-eu": 1, "smartrecruiters": 4}
 REFUSALS = 12  # this many "too many requests" in a row and a platform is left alone until the next run
 _slots = collections.defaultdict(lambda: threading.Semaphore(2))
 for _h, _n in HOST_LIMIT.items():
@@ -134,6 +134,45 @@ def lever(slug, known, host="api.lever.co"):
     return {f"lever:{j['id']}" for j in hits}, out
 
 
+def smartrecruiters(company, known, pages=15, max_new=60):
+    """SmartRecruiters lists every posting with its employment type, so an intern is told by the board, not only by its title."""
+    base = f"https://api.smartrecruiters.com/v1/companies/{company}/postings"
+    posts = []
+    for page in range(pages):
+        r = getj(f"{base}?limit=100&offset={page * 100}")
+        posts += r["content"]
+        if len(r["content"]) < 100 or len(posts) >= r["totalFound"]:
+            complete = True
+            break
+    else:
+        complete = False      # more postings than fit: new ones still count, but silence closes nothing
+
+    def is_intern(p):
+        return not NOT_INTERN.search(p["name"] or "") and ((p.get("typeOfEmployment") or {}).get("id") == "intern" or wanted(p["name"]))
+
+    live, out = set(), []
+    for p in posts:
+        key = f"smartrecruiters:{p['id']}"
+        hit = is_intern(p)
+        if hit or key in known:
+            live.add(key)         # what a record already says it is stays open for as long as the board lists it
+        if not hit or key in known or len(out) >= max_new:
+            continue
+        try:
+            d = getj(f"{base}/{p['id']}", tries=1)
+        except (urllib.error.URLError, TimeoutError, ConnectionError, Gone):
+            continue              # still new next time
+        sections = ((d.get("jobAd") or {}).get("sections")) or {}
+        loc = d.get("location") or {}
+        out.append({"key": key, "source": "smartrecruiters", "title": d["name"], "company": (d.get("company") or {}).get("name"), "location": loc.get("fullLocation"),
+                    "country_iso": (loc.get("country") or "").upper() or None,
+                    "description": "\n".join(f"<h3>{s.get('title') or ''}</h3>{s.get('text') or ''}" for k in ("jobDescription", "qualifications", "additionalInformation") if (s := sections.get(k))),
+                    "posted_at": d.get("releasedDate"), "url": d.get("postingUrl"), "department": (d.get("function") or {}).get("label"),
+                    "employment_type": "INTERN" if (d.get("typeOfEmployment") or {}).get("id") == "intern" else None,
+                    "workplace_type": "remote" if loc.get("remote") else "hybrid" if loc.get("hybrid") else None})
+    return (live if complete else None), out
+
+
 def _facet(facets):
     best = None
     for f in facets or []:
@@ -205,7 +244,7 @@ def workday(board, known, max_new=60):
     return (live if complete else None), out
 
 
-READ = {"greenhouse": greenhouse, "ashby": ashby, "lever": lever, "lever-eu": lambda s, k: lever(s, k, "api.eu.lever.co"), "workday": workday}
+READ = {"greenhouse": greenhouse, "ashby": ashby, "lever": lever, "lever-eu": lambda s, k: lever(s, k, "api.eu.lever.co"), "workday": workday, "smartrecruiters": smartrecruiters}
 
 
 def board_of(source, url, key=""):
@@ -223,6 +262,9 @@ def board_of(source, url, key=""):
     if source == "workday":
         m = re.search(r"https?://([\w-]+\.wd\d+\.myworkdayjobs\.com)/(?:[a-z]{2}-[A-Z]{2}/)?([^/?#]+)/job/", u)
         return f"workday:{m[1].lower()}/{m[2]}" if m else ""
+    if source == "smartrecruiters":
+        m = re.search(r"smartrecruiters\.com/(?:oneclick-ui/company/)?([\w.-]+)/\d", u)
+        return f"smartrecruiters:{m[1]}" if m else ""
     return ""
 
 

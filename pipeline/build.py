@@ -165,16 +165,18 @@ def refresh(records, minutes):
     for r in records.values():
         if r["src"] == "greenhouse" and not r["board"] and r["co"].lower() in directory:
             r["board"] = "greenhouse:" + directory[r["co"].lower()]
+        elif not r["board"]:
+            r["board"] = fresh.board_of(r["src"], r["url"])      # a reader added after the record was made
         if r["board"]:
             r["board"] = same.get(r["board"], r["board"])
             count[r["board"]] += 1
             wished[r["board"]] += r["cc"] in ("US", "") and (r["cat"] in FAST_FIELDS or bool(FAST.search(r["t"])))
             names.setdefault(r["board"], r["co"])
-    for b, n in wider.items():
-        b = same.get(b, b)
+    for raw, n in wider.items():
+        b = same.get(raw, raw)
         if not hot[b]:
             count[b] += 0      # known to the rotation, with no postings of its own yet
-            names.setdefault(b, wider_names[b])
+            names.setdefault(b, wider_names[raw])
     # Boards the lists point at, or with several internships, every run. The rest take turns.
     every = [b for b in set(hot) | set(count) if hot[b] or count[b] >= 4]
     turn = int(NOW // 3600) % 6
@@ -229,7 +231,8 @@ def refresh(records, minutes):
     watch = []
     for b in sorted(every, key=lambda b: (-wished[b], -worth(b))):
         kind, ident = b.split(":", 1)
-        if fresh.SIZE.get(b, 0) > 2_500_000 or kind == "workday" and not fresh.FACETS.get(b) or kind.startswith("lever"):
+        # The watcher on Cloudflare reads only these three
+        if fresh.SIZE.get(b, 0) > 2_500_000 or kind == "workday" and not fresh.FACETS.get(b) or kind not in ("greenhouse", "ashby", "workday"):
             continue
         watch.append([kind, ident, names.get(b) or ident, *(fresh.FACETS.get(b) or [])[:2]])
     (ROOT / "work" / "watch.json").write_text(json.dumps(watch, ensure_ascii=False))
