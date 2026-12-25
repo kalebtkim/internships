@@ -27,9 +27,26 @@ function set(next, remember = true) {
 const say = (text, busy = false) => { const el = $("#posting-say"); el.hidden = !text; el.textContent = text; el.classList.toggle("busy", busy); };
 const count = (n, one) => `${n} ${one}`;
 
+/** Where else on the page a visitor can give a posting: a button on each start screen, and a line above each picture, both saying what it is for. */
+function drawPrompts(p) {
+  const name = p ? esc(p.title || "your job posting") + (p.company ? `, ${esc(p.company)}` : "") : "";
+  document.querySelectorAll(".posting-cta").forEach((el) => {
+    const what = el.dataset.for;
+    el.innerHTML = p
+      ? `<button type="button" class="btn on" popovertarget="posting"><b>Matching: ${name}</b><span>change the job description, or go back to a listed role</span></button>`
+      : `<button type="button" class="btn" popovertarget="posting"><b>Paste a job description</b><span>to see what percent of it your ${what} matches</span></button>`;
+  });
+  document.querySelectorAll("[data-strip]").forEach((el) => {
+    el.innerHTML = p
+      ? `<p>Judged against <b>${name}</b>: ${p.required.length + p.preferred.length} skills it asks for. <button type="button" class="link" popovertarget="posting">Change</button></p>`
+      : `<p><b>How do you compare with a job?</b> Paste its description and the scores are judged against what it asks for. <button type="button" class="link" popovertarget="posting">Paste a job description</button></p>`;
+  });
+}
+
 function draw() {
   const box = $("#posting-read"), p = current;
-  $("#posting-label").textContent = p ? `Posting: ${(p.title || "your job posting").slice(0, 28)}` : "Job posting";
+  drawPrompts(p);
+  $("#posting-label").textContent = p ? `Matching: ${(p.title || "your job posting").slice(0, 28)}` : "Paste a job description";
   $("#posting-btn").classList.toggle("on", !!p);
   $("#posting-clear").hidden = !p;
   box.hidden = !p;

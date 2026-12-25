@@ -1,8 +1,9 @@
 // The portfolio and GitHub reviewer: the attention model, the page and profile checks, and the fetcher's limits.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { COLS, ROWS, bestShare, density, featuresFromPixels, mass, positionDensity, reach, reachError, pageDensity, reachedDepth, scaleFor, scrolled, secondsToReach, visitShare } from "../site/reviewer/attention.js";
+import { MASK_FLOOR, COLS, ROWS, bestShare, density, detailMap, maskAlpha, meanLuma, featuresFromPixels, mass, positionDensity, reach, reachError, pageDensity, reachedDepth, scaleFor, scrolled, secondsToReach, visitShare } from "../site/reviewer/attention.js";
 import { DATA } from "../site/reviewer/attention-data.js";
+import { sample, scanPath } from "../site/reviewer/scan.js";
 import { blend } from "../site/reviewer/blend.js";
 import { assess, kindOf, onScreen, overall, review, topFixes } from "../site/reviewer/portfolio.js";
 import { LimitError, load, parseTarget, review as reviewGithub } from "../site/reviewer/github.js";
@@ -58,13 +59,13 @@ const near = (a, b, eps, what) => assert.ok(Math.abs(a - b) <= eps, `${what}: ${
   assert.deepEqual(scaleFor(1024, 768), { k: 1, width: 1024, height: 768 });
 }
 
-// ---- a whole visit: Nielsen Norman Group's published shares
+// ---- a whole visit: Nielsen Norman Group's published shares by depth, and how 89 students' fixations spread across the screen
 {
   const tall = 6000, full = (y0, y1) => visitShare([0, y0, 1920, y1], tall), across = (x0, x1) => visitShare([x0, 0, x1, tall], tall);
   near(full(0, 1080), 0.57, 1e-9, "above the fold"); near(full(1080, 2160), 0.17, 1e-9, "second screenful"); near(full(0, 2160), 0.74, 1e-9, "two screenfuls");
   near(full(0, 3240), 0.81, 1e-9, "three screenfuls"); near(full(0, tall), 1, 1e-9, "all of it");
   near(full(0, 540), 0.57 * 0.65, 1e-9, "top half of the first screen");
-  near(across(0, 960), 0.80, 1e-9, "left half"); near(across(0, 192), 0.06, 1e-9, "leftmost 192 px"); near(across(0, 1920), 1, 1e-9, "all across");
+  near(across(0, 960), 0.67, 1e-9, "left half"); near(across(0, 192), 0.03, 1e-9, "leftmost 192 px"); near(across(576, 960), 0.37, 1e-9, "the content column, tenths 4 and 5"); near(across(0, 1920), 1, 1e-9, "all across");
   near(visitShare([0, 0, 1920, 2000], 2000), 1, 1e-9, "a short page is all there is to look at");
   assert.ok(visitShare([0, 0, 600, 300], 3000) > visitShare([1300, 0, 1900, 300], 3000), "left beats right");
   assert.equal(visitShare([2000, 0, 3000, 300], 3000), 0, "off the page to the right");
@@ -317,5 +318,39 @@ const full = () => [
   // a screenful that is more interesting draws more of the looking: the map is asked for at each place the screen has got to
   const asked = []; pageDensity(30, 8000, (off) => { asked.push(off); return positionDensity(7); });
   assert.equal(asked[0], 0); assert.ok(asked.length >= 24 && asked.every((o, i) => i === 0 || o >= asked[i - 1]), "asked from the top down");
+}
+// the picture the heat is drawn on: dark or light, and where it has something in it
+{
+  const px = (w, h, f) => { const a = new Uint8ClampedArray(w * h * 4); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) a.set(f(x, y), (y * w + x) * 4); return a; };
+  assert.ok(meanLuma(px(40, 40, () => [13, 17, 23, 255])) < 0.1, "a dark page");
+  assert.ok(meanLuma(px(40, 40, () => [255, 255, 255, 255])) > 0.99, "a white page");
+  // text on the right half only: lines every 4 px
+  const w = 64, h = 64, d = detailMap(px(w, h, (x, y) => (x >= 32 && y % 4 < 2 ? [0, 0, 0, 255] : [255, 255, 255, 255])), w, h, 8);
+  assert.equal(d.cw, 8); assert.equal(d.ch, 8);
+  const at = (r, c) => d.data[r * d.cw + c];
+  assert.ok(at(4, 6) > 0.9, "where the text is"); assert.ok(at(4, 1) < 0.05, "the blank margin");
+  assert.equal(detailMap(px(32, 32, () => [255, 255, 255, 255]), 32, 32).data.every((v) => v === 0), true, "a blank picture has no detail, and does not divide by zero");
+  assert.equal(maskAlpha(0), MASK_FLOOR); assert.equal(maskAlpha(1), 1); assert.ok(maskAlpha(0.25) > MASK_FLOOR && maskAlpha(0.25) < 1); assert.equal(maskAlpha(9), 1);
+}
+// watching a scan: fixations are drawn from the map, in time, on the part of the page the viewer is on
+{
+  const seq = (...v) => { let i = 0; return () => v[i++ % v.length]; };
+  const corner = [[0, 0], [0, 5]];
+  const p = scanPath({ seconds: 7, at: () => ({ grid: corner, y0: 0, y1: 0.5 }) });
+  assert.ok(p.length >= 15 && p.length <= 40, `a seven second look is about 3 fixations a second: ${p.length}`);
+  assert.ok(p.every((f) => f.x >= 0.5 && f.x < 1 && f.y >= 0.25 && f.y < 0.5), "only the cell with any looking in it");
+  assert.ok(p.every((f) => f.dur >= 0.1 && f.dur <= 0.8) && p.every((f, i) => i === 0 || f.t > p[i - 1].t + p[i - 1].dur), "in order, never overlapping");
+  assert.ok(p.at(-1).t < 7, "no fixation starts after the look ends");
+  // the screen moves: a later fixation is placed in the part of the page the viewer has scrolled to
+  const moving = scanPath({ seconds: 30, at: (t) => ({ grid: [[1]], y0: t < 15 ? 0 : 0.5, y1: t < 15 ? 0.5 : 1 }) });
+  assert.ok(moving.filter((f) => f.t < 15).every((f) => f.y < 0.5) && moving.filter((f) => f.t >= 15).every((f) => f.y >= 0.5));
+  // cells are chosen in proportion to their share of the looking, and a map with none still answers
+  const counts = [0, 0]; for (let i = 0; i < 20000; i++) counts[sample([[1, 3]]).col]++;
+  near(counts[1] / 20000, 0.75, 0.02, "three times the share, three times as often");
+  assert.deepEqual(sample([[0, 0]]), { row: 0, col: 0 });
+  // given the last fixation, a nearer cell is chosen more often than an equally bright far one
+  const flat = [Array(32).fill(1)]; const close = [0, 0]; for (let i = 0; i < 20000; i++) close[sample(flat, Math.random, { row: 0, col: 2 }).col < 10 ? 0 : 1]++;
+  assert.ok(close[0] / 20000 > 0.7, `near cells win: ${close[0] / 20000}`);
+  assert.deepEqual(sample([[1, 1], [1, 1]], seq(0.99)), { row: 1, col: 1 });
 }
 console.log("reviewer ok");

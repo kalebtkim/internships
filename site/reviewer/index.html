@@ -23,7 +23,7 @@
     <a href="/reviewer/" aria-current="true">Reviewer</a>
     <a href="/#alerts">Alerts</a>
   </nav>
-  <button type="button" class="btn posting-btn" id="posting-btn" popovertarget="posting" aria-haspopup="dialog"><span id="posting-label">Job posting</span></button>
+  <button type="button" class="btn posting-btn" id="posting-btn" popovertarget="posting" aria-haspopup="dialog"><span id="posting-label">Paste a job description</span></button>
   <div class="switch modes" id="modes" role="group" aria-label="What to review">
     <button type="button" data-mode="resume" aria-pressed="true">Resume</button><button type="button" data-mode="portfolio" aria-pressed="false">Portfolio<span class="wide"> or GitHub</span></button>
   </div>
@@ -51,6 +51,7 @@
       <p>Where their eyes go in the first few seconds, and what one recruiter would say is missing for the role you want.</p>
       <label class="zone"><b>Choose your resume</b><span>or drop the PDF anywhere on this page</span><input class="sr" type="file" accept="application/pdf,.pdf"></label>
       <p class="quiet">It is read in your browser and never uploaded. <button type="button" class="link" id="sample">Try a sample instead</button></p>
+      <p class="posting-cta" data-for="resume"></p>
       <p class="say" id="say" role="status" hidden></p>
     </div>
     <img src="sample.webp" alt="A sample resume with red where recruiters look longest and blue where they glance" width="900" height="1165">
@@ -66,6 +67,7 @@
         <button type="button" class="btn" id="hide">Hide colors</button>
         <label class="btn other">New file<input class="sr" type="file" accept="application/pdf,.pdf"></label>
       </div>
+      <div class="posting-strip" data-strip></div>
       <div class="desk" id="desk"><div id="sheet"></div></div>
       <ul class="key"><li><i class="long"></i>Longest look</li><li><i class="glance"></i>Quick glance</li><li><i></i>Skipped</li></ul>
     </section>
@@ -96,6 +98,7 @@
         <button class="btn" type="submit">Review</button>
       </form>
       <p class="quiet">Or <label class="link">add a screenshot<input class="sr" type="file" accept="image/*"></label> of any page, such as your GitHub profile, or drop an image anywhere. A screenshot stays in your browser. An address is fetched once by this site for you and not stored.</p>
+      <p class="posting-cta" data-for="portfolio or GitHub"></p>
       <p class="say" id="p-say" role="status" hidden></p>
     </div>
     <svg class="demo" viewBox="0 0 600 420" role="img" aria-label="A web page with red where viewers look longest and blue where they glance">
@@ -118,12 +121,14 @@
         <div class="switch" id="p-times" role="group" aria-label="How long the viewer looks">
           <button type="button" data-s="1" aria-pressed="false">1 s</button><button type="button" data-s="3" aria-pressed="false">3 s</button><button type="button" data-s="7" aria-pressed="false">7 s</button><button type="button" data-s="15" aria-pressed="false">15 s</button><button type="button" data-s="30" aria-pressed="true">30 s</button><button type="button" data-s="60" aria-pressed="false">1 min</button><button type="button" data-s="120" aria-pressed="false">2 min</button><button type="button" data-s="visit" aria-pressed="false">Whole visit</button>
         </div>
+        <button type="button" class="btn" id="p-play">Watch a scan</button>
         <button type="button" class="btn" id="p-look" hidden>Show the cleaned page</button>
         <button type="button" class="btn" id="p-hide">Hide colors</button>
         <button type="button" class="btn other" id="p-again">Another page</button>
       </div>
+      <div class="posting-strip" data-strip></div>
       <div class="pages" id="p-pages" role="group" aria-label="Pages of this site" hidden></div>
-      <div class="desk" id="p-desk"><div id="p-sheet"><iframe id="p-frame" title="Your page" tabindex="-1" hidden></iframe><img id="p-shot" alt="Your screenshot" hidden><canvas id="p-heat" class="heat"></canvas><div id="p-reach" hidden></div><div id="p-marks"></div></div></div>
+      <div class="desk" id="p-desk"><div id="p-sheet"><iframe id="p-frame" title="Your page" tabindex="-1" hidden></iframe><img id="p-shot" alt="Your screenshot" hidden><canvas id="p-heat" class="heat"></canvas><canvas id="p-scan"></canvas><div id="p-reach" hidden></div><div id="p-marks"></div></div></div>
       <ul class="key"><li><i class="long"></i>Longest look</li><li><i class="glance"></i>Quick glance</li><li><i></i>Skipped</li></ul>
     </section>
     <section class="score" id="p-results" aria-label="Review" tabindex="-1"></section>

@@ -142,7 +142,9 @@ label.link:has(input:focus-visible) { outline: 2px solid var(--accent); outline-
 #p-frame { position: absolute; left: 0; top: 0; border: 0; background: #fff; transform-origin: 0 0; }
 #p-shot { display: block; width: 100%; height: auto; }
 #p-sheet canvas { position: absolute; left: 0; top: 0; }
-#p-sheet .heat { mix-blend-mode: normal; filter: blur(6px); }
+#p-sheet .heat { mix-blend-mode: normal; filter: blur(3px); transition: opacity 200ms ease; }
+#p-scan { z-index: 2; pointer-events: none; }
+#portfolio-mode.scanning .heat { opacity: 0.15; }
 #portfolio-mode.visit .heat { filter: blur(28px); }
 #portfolio-mode.bare .heat { opacity: 0; }
 #p-marks { position: absolute; inset: 0; pointer-events: none; }
@@ -150,7 +152,7 @@ label.link:has(input:focus-visible) { outline: 2px solid var(--accent); outline-
 .work.only { grid-template: "paper" auto "score" auto / minmax(0, 720px); justify-content: center; }
 .work.only .paper { position: static; }
 .work.only .tools { padding-bottom: 0; }
-.work.only :is(.desk, .key, #p-times, #p-hide) { display: none; }
+.work.only :is(.desk, .key, #p-times, #p-hide, #p-play) { display: none; }
 .what { margin: 6px 0 0; font-size: clamp(24px, 2.2vw, 32px); font-weight: 200; line-height: 1.25; }
 .what small { font-size: 14px; font-weight: 300; color: var(--ink-faint); }
 .nums.two { grid-template-columns: repeat(2, 1fr); }
@@ -200,3 +202,15 @@ label.link:has(input:focus-visible) { outline: 2px solid var(--accent); outline-
 .bit small { margin-left: 7px; font-size: 11.5px; color: var(--ink-faint); }
 /* A long posting title stays on one line; the full name is in the Fit line below. */
 .role span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* the job description prompts: a button on each start screen, and a line above each picture */
+.start .posting-cta { margin: 18px 0 0; }
+.posting-cta .btn { display: grid; gap: 2px; justify-items: start; min-height: 52px; padding: 8px 16px; text-align: left; border: 1px solid var(--accent); }
+.posting-cta .btn b { font-size: 15px; font-weight: 400; color: var(--ink); }
+.posting-cta .btn span { font-size: 12.5px; color: var(--ink-soft); }
+.posting-cta .btn.on { background: var(--raised); }
+.posting-strip { margin: 0 0 10px; padding: 8px 12px; font-size: 13px; line-height: 1.5; color: var(--ink-soft); background: var(--raised); border-left: 3px solid var(--accent); }
+.posting-strip p { margin: 0; }
+.posting-strip b { font-weight: 400; color: var(--ink); }
+.posting-strip .link { color: var(--ink); background: var(--under); cursor: pointer; }
+#p-play { min-width: 128px; font-variant-numeric: tabular-nums; }

@@ -1,6 +1,7 @@
 // The Portfolio side of the reviewer page: an address (a portfolio site or a GitHub profile) or a screenshot in, a heat map and checks out.
 
-import { ROWS, SCREEN, density, featuresFromPixels, pageDensity, reachError, reachedDepth, scaleFor, secondsToReach, visitShare } from "./attention.js";
+import { ROWS, SCREEN, density, detailMap, featuresFromPixels, maskAlpha, meanLuma, pageDensity, reachError, reachedDepth, scaleFor, scrolled, secondsToReach, visitShare } from "./attention.js";
+import { scanPath } from "./scan.js";
 import { DATA } from "./attention-data.js";
 import { clean, show } from "./read.js";
 import { pacer } from "./pace.js";
@@ -26,6 +27,8 @@ const scored = () => Math.min(seconds, 7);
 // What a real browser photographed of the whole page (a site, or a GitHub profile), when the server could: { url, img, width, height }. `look` is which
 // of the site's two pictures is on the desk: the photograph ("shot") or the cleaned page the checks measure ("page").
 let real = null, look = "page", photoNote = "";
+// What the picture on the desk is like, for drawing the heat on it: { dark, detail } from readShot (attention.js meanLuma and detailMap), or null where the desk shows the cleaned page.
+let shotMeta = null;
 // The site being read: { pages: [{ url, label, kind, page, cleaned, photo, features }], current, links, reading, skipped }. Pages after the first arrive while it is read.
 // catOpen: the open or closed state the visitor chose for each category of the review (the default is open when something in it fails).
 let site = null, runId = 0, catOpen = new Map();
@@ -37,23 +40,45 @@ const say = (text, busy = false) => { const el = $("#p-say"); el.hidden = !text;
 
 // ---------------------------------------------------------------- the heat
 
-const STOPS = [[0, [47, 102, 255, 0.34]], [0.5, [154, 77, 240, 0.5]], [1, [255, 44, 54, 0.62]]];
-function color(v) {
-  if (v < 0.1) return [0, 0, 0, 0];
-  const t = (v - 0.1) / 0.9;
-  const [lo, hi] = t < 0.5 ? [STOPS[0], STOPS[1]] : [STOPS[1], STOPS[2]], f = (t - lo[0]) / (hi[0] - lo[0]);
-  return lo[1].map((c, i) => c + (hi[1][i] - c) * f);
+// Blue to purple to red. Over a dark picture the same three colours are brighter and are added to it (blend mode "screen"), because blue on black does not show.
+const RAMPS = {
+  light: [[0, [47, 102, 255, 0.34]], [0.5, [154, 77, 240, 0.58]], [1, [255, 44, 54, 0.76]]],
+  dark: [[0, [84, 146, 255, 0.6]], [0.5, [196, 112, 255, 0.8]], [1, [255, 96, 84, 0.95]]],
+};
+/** Colour for a share v of the strongest looking: a power of 0.7 lifts the weak tail (a long page's lower screens) enough to see without flattening the peaks, and the faintest is left clear. */
+function color(v, ramp) {
+  const t = v ** 0.7;
+  if (t < 0.1) return [0, 0, 0, 0];
+  const u = (t - 0.1) / 0.9;
+  const [lo, hi] = u < 0.5 ? [ramp[0], ramp[1]] : [ramp[1], ramp[2]], f = (u - lo[0]) / (hi[0] - lo[0]);
+  const c = lo[1].map((x, i) => x + (hi[1][i] - x) * f);
+  c[3] *= Math.min(1, u / 0.18);
+  return c;
 }
-/** A grid of looking as a smooth picture, rows x columns of colour stretched over w x h px. */
-function paint(canvas, grid, w, h) {
-  const ratio = devicePixelRatio || 1;
+/**
+ * A grid of looking as a smooth picture, rows x columns of colour stretched over w x h px. meta: the picture it is drawn on (see shotMeta), whose
+ * dark or light decides the colours and whose detail dims the heat over blank parts, so it sits on what is there. covered: the share of the picture's height this canvas spans.
+ * The detail is only for how it looks: the scores and the percentages do not read it.
+ */
+function paint(canvas, grid, w, h, meta = null, covered = 1) {
+  const ratio = devicePixelRatio || 1, dark = !!meta?.dark;
   canvas.width = Math.round(w * ratio); canvas.height = Math.round(h * ratio); canvas.style.width = `${w}px`; canvas.style.height = `${h}px`;
+  canvas.style.mixBlendMode = dark ? "screen" : "normal";
   const small = document.createElement("canvas"); small.width = grid[0].length; small.height = grid.length;
-  const sctx = small.getContext("2d"), img = sctx.createImageData(small.width, small.height), top = Math.max(...grid.flat());
-  grid.forEach((row, r) => row.forEach((v, c) => { const [R, G, B, A] = color(v / top), i = (r * small.width + c) * 4; img.data.set([R, G, B, Math.round(A * 255)], i); }));
+  const sctx = small.getContext("2d"), img = sctx.createImageData(small.width, small.height), top = Math.max(...grid.flat()), ramp = RAMPS[dark ? "dark" : "light"];
+  grid.forEach((row, r) => row.forEach((v, c) => { const [R, G, B, A] = color(v / top, ramp), i = (r * small.width + c) * 4; img.data.set([R, G, B, Math.round(A * 255)], i); }));
   sctx.putImageData(img, 0, 0);
   const ctx = canvas.getContext("2d"); ctx.clearRect(0, 0, canvas.width, canvas.height); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
   ctx.drawImage(small, 0, 0, canvas.width, canvas.height);
+  if (meta?.detail) {
+    const { cw, ch, data } = meta.detail, mask = document.createElement("canvas"); mask.width = cw; mask.height = ch;
+    const mctx = mask.getContext("2d"), m = mctx.createImageData(cw, ch);
+    data.forEach((d, i) => m.data.set([0, 0, 0, Math.round(255 * maskAlpha(d))], i * 4));
+    mctx.putImageData(m, 0, 0);
+    ctx.globalCompositeOperation = "destination-in";
+    ctx.drawImage(mask, 0, 0, cw, Math.max(1, Math.round(ch * covered)), 0, 0, canvas.width, canvas.height);
+    ctx.globalCompositeOperation = "source-over";
+  }
 }
 /** A whole visit: NN/g's shares by depth and by left/right, as a grid over the whole page. */
 function visitGrid(pageHeight) {
@@ -62,21 +87,24 @@ function visitGrid(pageHeight) {
   return g;
 }
 
+/** True where the desk shows a photograph or screenshot (not the cleaned page), and how much of the top the glance maps cover, in its px. */
+const lookArea = () => { const photo = !!(picture || (real && look === "shot")); return { photo, first: Math.min(height, photo ? width * (SCREEN.height / SCREEN.width) : SCREEN.height) }; };
+
 function draw() {
   const scale = sheet.clientWidth / width;
-  const first = Math.min(height, picture || (real && look === "shot") ? width * (SCREEN.height / SCREEN.width) : SCREEN.height);   // how much of the top the glance maps cover
+  const { photo, first } = lookArea(), meta = photo ? shotMeta : null;
   const line = $("#p-reach");
   line.hidden = true;
-  if (view === "visit") paint(heat, visitGrid(height), width * scale, height * scale);
+  if (view === "visit") paint(heat, visitGrid(height), width * scale, height * scale, meta);
   else if (seconds > 7) {
     // A longer look: the screen moves down the page at the speed people scrolled, so the colours cover as far as a viewer gets (attention.js pageDensity).
     const h = (height * SCREEN.width) / width, px = width / SCREEN.width;
-    paint(heat, pageDensity(seconds, h, (offset) => density(7, slicer ? slicer(offset * px) : null)), width * scale, height * scale);
+    paint(heat, pageDensity(seconds, h, (offset) => density(7, slicer ? slicer(offset * px) : null)), width * scale, height * scale, meta);
     heat.style.height = `${height * scale}px`;
     const depth = reachedDepth(seconds, h);
     if (depth < h - 1) { line.hidden = false; line.style.top = `${depth * px * scale}px`; line.dataset.label = `About as far as a viewer gets in ${seconds >= 60 ? `${seconds / 60} min` : `${seconds} s`}`; }
   } else {
-    paint(heat, density(seconds, seconds > 1 ? (picture ? features : siteFeatures) : null), width * scale, first * scale);
+    paint(heat, density(seconds, seconds > 1 ? (picture ? features : siteFeatures) : null), width * scale, first * scale, meta, first / height);
     heat.style.height = `${first * scale}px`;
   }
   root.classList.toggle("visit", view === "visit");
@@ -89,8 +117,80 @@ function fit() {
   frame.style.transform = `scale(${scale})`; sheet.style.height = `${height * scale}px`;
   if (!frame.hidden) frame.style.transformOrigin = "0 0";
   if (page || picture) draw();
+  if (scanning) { sizeScan(); drawScan(scanning.clock); }
 }
 new ResizeObserver(() => { if (!$("#p-work").hidden) fit(); }).observe(desk);
+
+// ---------------------------------------------------------------- watch a scan
+//
+// One simulated viewer's fixations, drawn at random from the heat map on the desk (scan.js) and played back at the pace of real looking: dots where the eye rests, as
+// big as the stay is long, joined in order. For a look over 7 seconds the viewer's screen moves down the page at the speed people scrolled (attention.js scrolled),
+// and the desk follows it. Looks over 30 seconds are played faster, so a two minute look takes 30 seconds to watch.
+
+const scanCanvas = $("#p-scan"), playButton = $("#p-play");
+let scanning = null;   // { path, seconds, speed, start, clock, raf, done }
+const scanSeconds = () => (view === "visit" ? 60 : seconds);
+
+/** Where the viewer's screen is at second t, as scan.js asks: the map of looking over the part of the page it shows. */
+function scanAt(t) {
+  const { first } = lookArea(), f = picture ? features : siteFeatures;
+  if (scanning.seconds <= 7) return { grid: density(Math.min(t < 1 ? 1 : t < 3 ? 3 : 7, scanning.seconds), f), y0: 0, y1: first / height };
+  const h = (height * SCREEN.width) / width, px = width / SCREEN.width, top = Math.min(scrolled(t), Math.max(0, h - SCREEN.height)), shown = Math.min(SCREEN.height, h);
+  return { grid: density(7, slicer ? slicer(top * px) : null), y0: top / h, y1: (top + shown) / h };
+}
+function sizeScan() {
+  const scale = sheet.clientWidth / width, ratio = devicePixelRatio || 1;
+  scanCanvas.width = Math.round(width * scale * ratio); scanCanvas.height = Math.round(height * scale * ratio);
+  scanCanvas.style.width = `${width * scale}px`; scanCanvas.style.height = `${height * scale}px`;
+}
+/** The scan up to `clock` seconds: lines in order, a dot at each fixation (numbered while there are few), and a ring on the one happening now. */
+function drawScan(clock) {
+  const ctx = scanCanvas.getContext("2d"), W = scanCanvas.width, H = scanCanvas.height, k = (devicePixelRatio || 1) * Math.max(0.6, Math.min(1.4, sheet.clientWidth / 700));
+  ctx.clearRect(0, 0, W, H);
+  const seen = scanning.path.filter((f) => f.t <= clock), now = seen.at(-1), numbered = scanning.path.length <= 60;
+  ctx.lineJoin = ctx.lineCap = "round";
+  for (const [halo, colour, w] of [["rgba(0,0,0,0.55)", null, 5], [null, "rgba(255,255,255,0.9)", 2]]) {
+    ctx.beginPath(); ctx.strokeStyle = halo ?? colour; ctx.lineWidth = w * k;
+    seen.forEach((f, i) => (i ? ctx.lineTo(f.x * W, f.y * H) : ctx.moveTo(f.x * W, f.y * H)));
+    ctx.stroke();
+  }
+  seen.forEach((f, i) => {
+    const r = (5 + 26 * f.dur) * k, current = f === now && clock < f.t + f.dur;
+    ctx.beginPath(); ctx.arc(f.x * W, f.y * H, r, 0, 2 * Math.PI);
+    ctx.fillStyle = current ? "rgba(255,60,70,0.75)" : "rgba(255,60,70,0.4)"; ctx.fill();
+    ctx.lineWidth = (current ? 3 : 1.5) * k; ctx.strokeStyle = "#fff"; ctx.stroke();
+    if (numbered && r > 8 * k) { ctx.fillStyle = "#fff"; ctx.font = `${Math.round(10 * k)}px sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(i + 1, f.x * W, f.y * H); }
+  });
+  return now;
+}
+function tick(at) {
+  if (!scanning) return;
+  scanning.start ??= at;
+  const clock = Math.min(scanning.seconds, ((at - scanning.start) / 1000) * scanning.speed);
+  scanning.clock = clock;
+  const now = drawScan(clock);
+  // a longer look moves down the page: keep the viewer's fixation on the desk
+  if (now && scanning.seconds > 7) { const y = now.y * scanCanvas.clientHeight; if (y < desk.scrollTop + 40 || y > desk.scrollTop + desk.clientHeight - 40) desk.scrollTo({ top: Math.max(0, y - desk.clientHeight / 2), behavior: "smooth" }); }
+  if (clock >= scanning.seconds) { scanning.done = true; playButton.textContent = "Show heat map"; return; }
+  playButton.textContent = `Stop (${clock.toFixed(1)} s)`;
+  scanning.raf = requestAnimationFrame(tick);
+}
+/** Ends a scan (or the picture of a finished one) and brings the heat map back. */
+function stopScan() {
+  if (!scanning) return;
+  cancelAnimationFrame(scanning.raf); scanning = null;
+  scanCanvas.getContext("2d").clearRect(0, 0, scanCanvas.width, scanCanvas.height);
+  root.classList.remove("scanning"); playButton.textContent = "Watch a scan";
+}
+function startScan() {
+  if (!page && !picture) return;
+  const total = scanSeconds();
+  scanning = { seconds: total, speed: Math.max(1, total / 30), start: null, clock: 0, raf: 0, done: false, path: [] };
+  scanning.path = scanPath({ seconds: total, at: scanAt });
+  root.classList.add("scanning"); sizeScan(); desk.scrollTo({ top: 0 });
+  scanning.raf = requestAnimationFrame(tick);
+}
+playButton.addEventListener("click", () => (scanning ? stopScan() : startScan()));
 
 // ---------------------------------------------------------------- results
 
@@ -182,7 +282,23 @@ async function vitals(url) {
   const lines = [v.field && `Real visitors, at the 75th percentile: ${[["LCP", v.field.lcp, ms, 2500], ["INP", v.field.inp, ms, 200], ["CLS", v.field.cls, (x) => x.toFixed(2), 0.1]].filter(([, m]) => m).map(([n, m, f, limit]) => `${n} ${f(m.value)} (${m.value <= limit ? "good" : "needs work"})`).join(", ")}.`,
     v.lab.lcp != null && `One test on a phone: the biggest thing appeared after ${ms(v.lab.lcp)} (${verdict(v.lab.lcpGood)}), and the page shifted ${v.lab.cls?.toFixed(2)} (${verdict(v.lab.clsGood)}).`].filter(Boolean);
   if (!lines.length) return;
-  box.innerHTML = `<h2>Load speed</h2><ul class="cardlist"><li${v.field?.passes ?? v.lab.lcpGood ? "" : ' class="half"'}><h3>${v.field ? (v.field.passes ? "Real visitors find it fast" : "Real visitors find part of it slow") : "Speed from one test"}</h3>${lines.map((l) => `<p>${esc(l)}</p>`).join("")}<p class="src"><a href="https://web.dev/articles/vitals">web.dev: Core Web Vitals</a> (good is LCP 2.5 s, INP 200 ms, CLS 0.1) and Google PageSpeed Insights. Not part of the scores.</p></li></ul>`;
+  box.innerHTML = `<h2>Load speed</h2><ul class="cardlist"><li${v.field?.passes ?? v.lab.lcpGood ? "" : ' class="half"'}><h3>${v.field ? (v.field.passes ? "Real visitors find it fast" : "Real visitors find part of it slow") : "Speed from one test"}</h3>${lines.map((l) => `<p>${esc(l)}</p>`).join("")}<p class="base">Across the web, 54% of sites pass all three on a phone and 62% on a computer (Chrome UX Report, November 2026). By how a site is built, on a phone: Wix 82%, Squarespace 73%, Webflow 75%, Astro 75%, GitHub Pages 70%, Netlify 47%, Vercel 48%, Next.js 41%.</p><p class="src"><a href="https://web.dev/articles/vitals">web.dev: Core Web Vitals</a> (good is LCP 2.5 s, INP 200 ms, CLS 0.1), Google PageSpeed Insights, and <a href="https://httparchive.org/reports/techreport/landing">HTTP Archive Technology Report</a> for the shares. Not part of the scores.</p></li></ul>`;
+}
+/**
+ * What surveys of people who hire say about portfolios and GitHub, each with who was asked, how many and who paid for it. Read from the sources in December 2026
+ * (research/datasets/portfolio/hiring_claims.csv has the rest, and the ones that could not be traced). None measures who got an interview.
+ */
+const SURVEYS = [
+  ["38% of 222 engineering leaders hiring across industries name side projects or portfolios as a top sign an early-career engineer is ready, outside interviews, and 34% name public code such as GitHub (technical interviews 54%, internship 35%).", "CodePath 2025, a nonprofit that trains CS students", "https://www.codepath.org/news/what-do-tech-companies-want-from-new-hires"],
+  ["Only 11% of recruiters say reviewing a portfolio best reflects on-the-job ability (developers say 23%); 60% say a technical discussion or live coding does. “Portfolio review” was not defined.", "CoderPad 2026, 650+ developers and recruiters, a vendor of coding interviews", "https://coderpad.io/survey-reports/coderpad-state-of-tech-hiring-2026/"],
+  ["86% of HR professionals check a candidate's online presence at least sometimes; a personal website or blog is seen as a plus by 29% and as neutral by 67%. All industries, not only tech.", "Novoresume 2025, 200+ HR professionals, a resume builder", "https://novoresume.com/career-blog/hr-survey"],
+  ["All 15 recruiters said a GitHub profile shows ability more reliably than a resume. 13 valued the languages shown and 12 the frequency of commits.", "Academic interview study, 2024, 15 recruiters, mostly at large companies", "https://labsoft-ufmg.github.io/publications/2024/ijseke-johnatan-2024.pdf"],
+  ["All 13 people interviewed (7 employers, 6 job seekers) believed a GitHub account shows ability more reliably than a resume.", "Marlow and Dabbish, CSCW 2013", "https://www.cs.cmu.edu/~xia/resources/Documents/Marlow-cscw13.pdf"],
+  ["Of 10 people comparing 5 candidates' GitHub and Stack Overflow profiles, all started at the profile page and one opened the code.", "Kuttal et al. 2021, 10 participants", "https://par.nsf.gov/servlets/purl/10357418"],
+];
+function surveysHTML() {
+  return `<details><summary>What surveys of people who hire say</summary><ul class="cardlist">${SURVEYS.map(([claim, who, url]) => `<li><p>${esc(claim)}</p><p class="src"><a href="${esc(url)}">${esc(who)}</a></p></li>`).join("")}</ul>
+    <p class="quiet">Surveys, not studies of who got interviews, and some are paid for by companies that sell a related service. A portfolio is useful to some employers and ignored by most, which is why the review treats it as one thing a resume cannot show, not as a requirement.</p></details>`;
 }
 function howSite() {
   return `<details><summary>How the scores work</summary>
@@ -191,7 +307,7 @@ function howSite() {
     <p class="quiet"><b>Links</b> are asked for by this site's server, one request each, up to 25. Only an answer saying the page is gone (404, 410, a server error) counts as broken; a site that turns the request away proves nothing and is left out.</p>
     <p class="quiet"><b>Role fit</b>, when a job posting is given, is the weighted share of its skills that appear in the text of the pages read (required in full, preferred half) and, for a quarter, whether the title, description or top headings use the posting's words for its field. A skill has to be written on the page to count.</p>
     <p class="quiet"><b>Overall</b> is how well the site does what a portfolio is for, First seconds (30%), Projects (40%) and Reach (30%) and, with a posting, Role fit, held back by up to 30% when it is unreliable, so a clean page cannot make up for hiding your work. The range is the lowest and highest result under ${Object.keys(SITE_WEIGHTS).length} ways of weighing these, with the first-seconds margin added: ${esc(setsText(SITE_WEIGHTS))}. Read the range, not the middle.</p>
-    <p class="quiet">The "whole visit" colours use Nielsen Norman Group's published shares, 57% of viewing above the fold and 80% on the left half, from 120 people on pages in general. Sources for every number: <a href="${SOURCE_FILE}">research/reviewer/SOURCES.md</a>.</p></details>`;
+    <p class="quiet">The "whole visit" colours use Nielsen Norman Group's published depth, 57% of viewing above the fold (120 people on pages in general), and how 89 students' eyes spread across the screen while they searched the web: 67% on the left half, most of it in the content column. Nielsen Norman's own 80% on the left half is the figure for Google result pages, which three free-viewing studies and two browsing studies did not reproduce on pages in general. Sources for every number: <a href="${SOURCE_FILE}">research/reviewer/SOURCES.md</a>.</p></details>${surveysHTML()}`;
 }
 
 function githubResults(user, data) {
@@ -212,7 +328,7 @@ function githubResults(user, data) {
     <details><summary>How the scores work</summary>
     <p class="quiet"><b>Work</b> counts three things that employers in a 2013 interview study (13 people, 7 of them employers) said they trusted: work you own, recent commits, and contributions other projects accepted. <b>Repositories</b> is GitHub's own community health percentage, which counts which recommended files a repository has. Recent activity is limited by GitHub to the last 30 days and 300 public events.</p>
     <p class="quiet"><b>Role fit</b>, when a job posting is given, is the weighted share of its skills named in your bio, profile README and your repositories' names, descriptions, topics, languages and READMEs (the three most recent), and, for a quarter, whether your bio or README opening uses the posting's words for its field.</p>
-    <p class="quiet"><b>Overall</b> is Work and, with a posting, Role fit, held back by up to 40% when the repositories you show lack what GitHub's checklist asks for. The range is the lowest and highest under ${Object.keys(GITHUB_WEIGHTS).length} ways of weighing this: ${esc(setsText(GITHUB_WEIGHTS))}. No study links any of this to interviews or offers. Sources: <a href="${SOURCE_FILE}">research/reviewer/SOURCES.md</a>.</p></details>`;
+    <p class="quiet"><b>Overall</b> is Work and, with a posting, Role fit, held back by up to 40% when the repositories you show lack what GitHub's checklist asks for. The range is the lowest and highest under ${Object.keys(GITHUB_WEIGHTS).length} ways of weighing this: ${esc(setsText(GITHUB_WEIGHTS))}. No study links any of this to interviews or offers. Sources: <a href="${SOURCE_FILE}">research/reviewer/SOURCES.md</a>.</p></details>${surveysHTML()}`;
 }
 
 // ---------------------------------------------------------------- opening things
@@ -254,6 +370,7 @@ function loadFrame() {
 }
 /** Puts the site's photograph or its cleaned page on the desk. Marks and measurements belong to the cleaned page, so they are shown on it. */
 function setLook(next) {
+  stopScan();
   look = real ? next : "page";
   const onShot = look === "shot";
   if (!onShot) loadFrame();
@@ -264,8 +381,10 @@ function setLook(next) {
 }
 /** Puts page i of the site on the desk, with its heat, and keeps looking at the photograph if it has one. */
 function showPage(i) {
+  stopScan();
   site.current = i;
   const p = site.pages[i];
+  shotMeta = p.photo ?? null;
   page = p.page; siteFeatures = p.features ?? null; slicer = p.photo?.featuresAt ?? p.slicer ?? null; real = p.photo ? { url: p.photo.url, img: p.photo.img, width: p.photo.img.naturalWidth, height: p.photo.img.naturalHeight } : null;
   if (real) shot.src = real.url;
   renderPageStrip();
@@ -376,7 +495,7 @@ async function runGithub(user) {
   const taken = await photo;
   say(""); page = null; real = null; look = "page"; github = { user, data }; view = "glance"; siteFeatures = null;
   if (taken) {
-    features = taken.features; slicer = taken.featuresAt; shot.src = taken.url; width = taken.img.naturalWidth; height = taken.img.naturalHeight; picture = { top: taken.top };
+    shotMeta = taken; features = taken.features; slicer = taken.featuresAt; shot.src = taken.url; width = taken.img.naturalWidth; height = taken.img.naturalHeight; picture = { top: taken.top };
     open("github", true); $("#p-look").hidden = true;
     await new Promise((r) => requestAnimationFrame(r)); fit();
   } else { picture = null; features = null; open("github"); }
@@ -391,13 +510,14 @@ async function readShot(file) {
   const ctx = canvas.getContext("2d", { willReadFrequently: true }); ctx.imageSmoothingQuality = "high"; ctx.drawImage(img, 0, 0, w, h);
   // A screenshot of a whole long page is not one screenful. The model learned on screenfuls (height at most 1.11 times the width), so it reads the top of the picture,
   // and for a longer look each screenful down the page in turn (featuresAt, in steps of 30 scaled px so the same one is not read twice).
+  const everything = ctx.getImageData(0, 0, w, h).data, dark = meanLuma(everything) < 0.45, detail = detailMap(everything, w, h);
   const top = Math.min(h, Math.round(w * 0.625)), cache = new Map();
   const featuresAt = (offset) => {
     const y0 = Math.max(0, Math.min(h - top, Math.round(((offset * h) / img.naturalHeight) / 30) * 30));
     if (!cache.has(y0)) cache.set(y0, featuresFromPixels(ctx.getImageData(0, y0, w, top).data, w, top));
     return cache.get(y0);
   };
-  return { url, img, top: top / h, features: featuresAt(0), featuresAt };
+  return { url, img, top: top / h, features: featuresAt(0), featuresAt, dark, detail };
 }
 /** A screenshot of the page already open: it sharpens the visibility estimate and changes nothing else. */
 async function addSiteShot(file) {
@@ -411,7 +531,7 @@ async function runShot(file) {
   const read = await readShot(file);
   if (!read) return say("That could not be read as an image. Choose a PNG or JPG screenshot.");
   const { url, img } = read;
-  features = read.features; slicer = read.featuresAt;
+  shotMeta = read; features = read.features; slicer = read.featuresAt;
   shot.src = url; width = img.naturalWidth; height = img.naturalHeight; picture = { top: read.top };
   open("shot"); view = "glance"; page = null; real = null; siteFeatures = null; github = null; say(""); $("#p-look").hidden = true;
   await new Promise((r) => requestAnimationFrame(r)); fit();
@@ -430,6 +550,7 @@ $("#p-form").addEventListener("submit", (e) => {
 root.addEventListener("change", (e) => { const input = e.target; if (input.matches("input[type=file]")) { (input.dataset.for === "site" ? addSiteShot : runShot)(input.files[0]); input.value = ""; } });
 $("#p-times").addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b || (!site && !picture)) return;
+  stopScan();
   if (b.dataset.s === "visit") view = "visit"; else { view = "glance"; seconds = +b.dataset.s; if (site) siteResults(); }   // the review changes only across the 7 s line, but its text names the time
   draw();
 });
@@ -442,7 +563,7 @@ $("#p-results").addEventListener("click", (e) => {
   setTimeout(() => { catOpen.set(d.id.slice(4), d.open); syncToggle(); });
 });
 $("#p-hide").addEventListener("click", () => { const off = root.classList.toggle("bare"); $("#p-hide").textContent = off ? "Show colors" : "Hide colors"; });
-$("#p-again").addEventListener("click", () => { $("#p-start").hidden = false; $("#p-work").hidden = true; page = null; picture = null; siteFeatures = null; slicer = null; github = null; real = null; look = "page"; site = null; runId++; $("#p-url").focus(); });
+$("#p-again").addEventListener("click", () => { stopScan(); $("#p-start").hidden = false; $("#p-work").hidden = true; page = null; picture = null; siteFeatures = null; slicer = null; github = null; real = null; look = "page"; site = null; runId++; $("#p-url").focus(); });
 $("#p-look").addEventListener("click", () => setLook(look === "shot" ? "page" : "shot"));
 root.addEventListener("click", (e) => {
   const pg = e.target.closest("[data-page]"); if (pg && site) { showPage(+pg.dataset.page); siteResults(); return; }

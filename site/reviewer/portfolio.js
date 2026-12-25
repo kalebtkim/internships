@@ -31,7 +31,18 @@ export const SOURCES = {
   viewport: { name: "Lighthouse: viewport", url: "https://developer.chrome.com/docs/lighthouse/best-practices/viewport" },
   links: { name: "Lighthouse: link text", url: "https://developer.chrome.com/docs/lighthouse/seo/link-text" },
   crawl: { name: "Lighthouse: is-crawlable", url: "https://developer.chrome.com/docs/lighthouse/seo/is-crawlable" },
+  almanac: { name: "HTTP Archive, Web Almanac 2025: 15.4 million mobile home pages, July 2025", url: "https://almanac.httparchive.org/en/2025/seo" },
+  webaim: { name: "WebAIM Million 2026: the 1,000,000 most visited home pages", url: "https://webaim.org/projects/million/" },
 };
+
+// How many real home pages pass each page check, from the HTTP Archive's July 2025 crawl behind the Web Almanac (mobile pages; the desktop figure is within
+// 2 points of each). These are popular sites (those with enough Chrome traffic to be in the Chrome UX Report), not student portfolios, so the page says "popular".
+// research/datasets/portfolio/benchmarks.json has them with the sheet each came from. alt: of the pages that have images. webaim: the same check in WebAIM's own count.
+const WEB = {
+  title: { pass: 98.6 }, description: { pass: 66.3 }, lang: { pass: 88.5, webaim: 86.5 }, alt: { pass: 69.1, webaim: 46.9 }, links: { pass: 86.6 }, crawl: { pass: 98.1 }, viewport: { pass: 94.9 },
+};
+/** The sentence saying how common passing a page check is among popular home pages, or undefined for a check with no count. */
+const common = (id) => (WEB[id] ? `${WEB[id].pass}% of popular home pages pass${WEB[id].webaim ? ` (${WEB[id].webaim}% in WebAIM's stricter count)` : ""}` : undefined);
 
 const GENERIC = new Set(["click here", "click this", "go", "here", "this", "start", "right here", "more", "learn more"]);   // Lighthouse's list
 const CODE_HOSTS = /^(?:www\.)?(?:github\.com|gitlab\.com|bitbucket\.org)$/i;
@@ -150,12 +161,12 @@ export function review(page, { seconds = 7, grid = positionDensity(seconds), now
   const generic = links.filter((l) => GENERIC.has(l.text.trim().toLowerCase().replace(/[.!…]+$/, "")));
   const noAlt = page.images.filter((i) => i.alt == null);
   const standards = [
-    { id: "title", ok: !!page.title.trim(), label: page.title.trim() ? "The page has a title" : "The page has no title", fix: "Add a <title> that says who you are and what you do.", source: SOURCES.title },
-    { id: "description", ok: !!page.description.trim(), label: page.description.trim() ? "The page has a meta description" : "The page has no meta description", fix: "Add <meta name=\"description\" content=\"…\">. Search results show it.", source: SOURCES.description },
-    { id: "lang", ok: !!page.lang.trim(), label: page.lang.trim() ? "The page says what language it is in" : "The page does not say what language it is in", fix: "Add lang=\"en\" to the <html> tag.", source: SOURCES.lang },
-    { id: "alt", ok: !noAlt.length, label: noAlt.length ? `${noAlt.length} of ${page.images.length} images have no text alternative` : "Every image has a text alternative", fix: "Give each image alt text, or alt=\"\" if it is only decoration.", source: SOURCES.alt, n: noAlt.length, applies: page.images.length > 0 },
-    { id: "links", ok: !generic.length, label: generic.length ? `${generic.length} links say only “${[...new Set(generic.map((l) => l.text.trim()))].slice(0, 3).join("”, “")}”` : "Links say where they go", fix: "Name the place: “Rover firmware on GitHub”, not “here” or “learn more”.", source: SOURCES.links, n: generic.length },
-    { id: "crawl", ok: !/noindex/i.test(page.robots), label: /noindex/i.test(page.robots) ? "The page asks search engines not to list it" : "Search engines may list the page", fix: "Remove noindex, or searching your name will not find it.", source: SOURCES.crawl },
+    { id: "title", ok: !!page.title.trim(), label: page.title.trim() ? "The page has a title" : "The page has no title", fix: "Add a <title> that says who you are and what you do.", source: SOURCES.title, base: common("title"), also: SOURCES.almanac },
+    { id: "description", ok: !!page.description.trim(), label: page.description.trim() ? "The page has a meta description" : "The page has no meta description", fix: "Add <meta name=\"description\" content=\"…\">. Search results show it.", source: SOURCES.description, base: common("description"), also: SOURCES.almanac },
+    { id: "lang", ok: !!page.lang.trim(), label: page.lang.trim() ? "The page says what language it is in" : "The page does not say what language it is in", fix: "Add lang=\"en\" to the <html> tag.", source: SOURCES.lang, base: common("lang"), also: SOURCES.almanac },
+    { id: "alt", ok: !noAlt.length, label: noAlt.length ? `${noAlt.length} of ${page.images.length} images have no text alternative` : "Every image has a text alternative", fix: "Give each image alt text, or alt=\"\" if it is only decoration.", source: SOURCES.alt, base: common("alt"), also: SOURCES.almanac, n: noAlt.length, applies: page.images.length > 0 },
+    { id: "links", ok: !generic.length, label: generic.length ? `${generic.length} links say only “${[...new Set(generic.map((l) => l.text.trim()))].slice(0, 3).join("”, “")}”` : "Links say where they go", fix: "Name the place: “Rover firmware on GitHub”, not “here” or “learn more”.", source: SOURCES.links, base: common("links"), also: SOURCES.almanac, n: generic.length },
+    { id: "crawl", ok: !/noindex/i.test(page.robots), label: /noindex/i.test(page.robots) ? "The page asks search engines not to list it" : "Search engines may list the page", fix: "Remove noindex, or searching your name will not find it.", source: SOURCES.crawl, base: common("crawl"), also: SOURCES.almanac },
   ].filter((c) => c.applies !== false);
 
   return {
@@ -214,7 +225,7 @@ export function assess(pages, { seconds = 7, grids = [], posting = null, now = n
       return { id: "linksWork", ok: !bad.length, label: bad.length ? `${bad.length} of ${checked} checked links are broken` : checked ? `All ${checked} checked links open` : "No link could be checked", fix: `Fix or remove: ${bad.slice(0, 3).join(", ")}${bad.length > 3 ? ` and ${bad.length - 3} more` : ""}. Three in four reviewers stop at a broken link.`, base: "75% of 100+ hiring decision-makers stop at a broken link (design portfolios)", source: SOURCES.uxfolio, also: SOURCES.profy, n: bad.length, applies: checked > 0 };
     })()] : []),
     { id: "noscript", ok: !noScripts[0], applies: home.rawKnown, label: noScripts[0] ? "The page is almost empty until its scripts run" : "The page has text before any script runs", fix: "Make the page show its text without scripts. Link previews, crawlers and some assistants see only that. 13 of 100 developer portfolios showed nothing without scripts.", base: "13 of 100 developer portfolios showed no content without scripts", source: SOURCES.audit },
-    { id: "viewport", ok: reviews.every((r) => r.viewport), label: reviews.every((r) => r.viewport) ? "The pages are set up for phones" : "A page is not set up for phones", fix: "Add <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">. Reviewers often open portfolios on a phone.", source: SOURCES.viewport, also: SOURCES.uxfolio },
+    { id: "viewport", ok: reviews.every((r) => r.viewport), label: reviews.every((r) => r.viewport) ? "The pages are set up for phones" : "A page is not set up for phones", fix: "Add <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">. Design hiring managers often open portfolios on a phone (UXfolio 2026).", base: common("viewport"), source: SOURCES.viewport, also: SOURCES.almanac },
     ...standards,
   ].filter((c) => c.applies !== false);
 

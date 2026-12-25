@@ -4,9 +4,12 @@
 // The position prior is the mean fixation map; at 3 and 7 seconds a screenshot's own contrast, edges, brightness and colour
 // improve it (tested on pages the model had not seen: research/reviewer/content.py). Data in attention-data.js.
 //
-// Whole visit (a task, scrolling): Nielsen Norman Group's published shares by depth and by left/right, 120+ people, 1920x1080:
+// Whole visit (a task, scrolling). By depth, Nielsen Norman Group's published shares, 120+ people, 1920x1080:
 //   57% of viewing time above the fold, 17% in the second screenful, 7% in the third (81% in three), 26% below the second.
-//   80% on the left half, 6% on the leftmost 192 px.
+// Across the page, 89 students' fixations while searching the open web on 1920x1080 screens (Salem et al., doi 10.6084/m9.figshare.35051584.v1, 1.04 million fixations, 110 hours,
+// research/datasets/gaze): by tenths of the screen's width, left to right, .03 .08 .19 .19 .18 .14 .11 .06 .01 .01, so 67% on the left half and 3% on the leftmost 192 px,
+// with the most in the content column. This replaces NN/g's published 80% on the left half and 6% on the leftmost 192 px, which three free-viewing sets (UEyes 63.5%,
+// FiWI 66.1%, WebSaliency 71.1%) and two browsing studies (students 66.5%, ETTAC 59 to 61%) do not reproduce on pages in general; only Google result pages reach it (82%).
 // The tail below the third screenful has no published shape, so it is spread evenly. Depth and left/right are taken as independent.
 
 import { DATA } from "./attention-data.js";
@@ -172,7 +175,7 @@ function above(y, height) {
   if (tail && y > FROM) got += tail * (Math.min(y, height) - FROM) / (height - FROM);
   return got / total;
 }
-const COLUMNS = [[0, 192, 0.06], [192, 960, 0.74], [960, 1920, 0.20]];
+const COLUMNS = [.03, .08, .19, .19, .18, .14, .11, .06, .01, .01].map((m, i) => [i * 192, (i + 1) * 192, m]);
 const left = (x) => COLUMNS.reduce((a, [lo, hi, m]) => a + (x > lo ? m * (Math.min(x, hi) - lo) / (hi - lo) : 0), 0);
 
 /** Share of a whole visit's looking inside a rectangle in px (x0, y0, x1, y1) on a 1920 px wide page `height` px tall. */
@@ -180,3 +183,43 @@ export function visitShare([x0, y0, x1, y1], height) {
   const cx = (v) => Math.min(1920, Math.max(0, v)), cy = (v) => Math.min(height, Math.max(0, v));
   return Math.max(0, (above(cy(y1), height) - above(cy(y0), height)) * (left(cx(x1)) - left(cx(x0))));
 }
+
+// ---- drawing the heat: what a picture is like, for display only. The scores never read these.
+
+/** The mean luminance (0 black to 1 white) of RGBA pixels, from every 7th pixel. The heat is drawn in brighter colours over a dark picture. */
+export function meanLuma(rgba) {
+  let sum = 0, n = 0;
+  for (let i = 0; i < rgba.length; i += 28) { sum += 0.2126 * rgba[i] + 0.7152 * rgba[i + 1] + 0.0722 * rgba[i + 2]; n++; }
+  return n ? sum / n / 255 : 1;
+}
+
+/**
+ * Where a picture has something in it, at a finer grain than the attention grid (which is 32 x 20 for a screenful): the mean edge size in each `cell` px
+ * block, smoothed over its neighbours and scaled so the 90th percentile of the non-blank blocks is 1. { cw, ch, data } with data row by row. The heat is
+ * laid over this so it sits on text, pictures and buttons instead of spilling into the margins; see maskAlpha for how little it is allowed to take away.
+ */
+export function detailMap(rgba, w, h, cell = 8) {
+  const cw = Math.max(1, Math.ceil(w / cell)), ch = Math.max(1, Math.ceil(h / cell));
+  const lum = new Float32Array(w * h);
+  for (let i = 0, j = 0; j < lum.length; i += 4, j++) lum[j] = 0.2126 * rgba[i] + 0.7152 * rgba[i + 1] + 0.0722 * rgba[i + 2];
+  const sum = new Float32Array(cw * ch), n = new Uint16Array(cw * ch);
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const i = y * w + x, ci = Math.floor(y / cell) * cw + Math.floor(x / cell);
+    sum[ci] += Math.hypot(lum[i + 1] - lum[i - 1], lum[i + w] - lum[i - w]); n[ci]++;
+  }
+  const mean = sum.map((s, i) => (n[i] ? s / n[i] : 0)), data = new Float32Array(cw * ch);
+  for (let r = 0; r < ch; r++) for (let c = 0; c < cw; c++) {
+    let s = 0, k = 0;
+    for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) { const rr = r + dr, cc = c + dc; if (rr >= 0 && rr < ch && cc >= 0 && cc < cw) { s += mean[rr * cw + cc]; k++; } }
+    data[r * cw + c] = s / k;
+  }
+  const live = [...data].filter((v) => v > 0).sort((a, b) => a - b), p = live.length ? live[Math.floor(live.length * 0.9)] : 0;
+  return { cw, ch, data: p > 0 ? data.map((v) => Math.min(1, v / p)) : data };
+}
+
+/**
+ * How much of the heat a block of the picture keeps, 0 to 1. A block with nothing in it keeps MASK_FLOOR of it: in the eye tracking, a viewer's chance of looking at a
+ * blank region was 30% at 7 seconds against 41% for one with content (research/reviewer/content.py), so blank is dimmed, not removed.
+ */
+export const MASK_FLOOR = 0.55;
+export const maskAlpha = (detail) => MASK_FLOOR + (1 - MASK_FLOOR) * Math.sqrt(Math.min(1, Math.max(0, detail)));
