@@ -8,6 +8,7 @@
 //   /api/live    postings found since the listings were last built
 //   /api/check   is this one posting still open?
 //   /api/page    one web page's HTML, for the portfolio reviewer (pagefetch.js)
+//   /api/snapshot, /api/screenshot  a real browser opens one page and photographs all of it (screenshot.js), only if the BROWSER binding is there
 //   /api/vitals  load speed from PageSpeed Insights, only if the secret PSI_KEY is set (vitals.js)
 //   /api/posting a pasted job posting, read into the skills it asks for by Workers AI (posting.js)
 //   /resume/     moved to /reviewer/
@@ -16,6 +17,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { accounts, privacy, unsubscribe } from "./accounts.js";
 import { fetchPage } from "./pagefetch.js";
+import { picture, snapshot } from "./screenshot.js";
 import { readPosting } from "./posting.js";
 import { fetchVitals } from "./vitals.js";
 export { Accounts } from "./accounts.js";
@@ -122,6 +124,16 @@ export default {
     if (url.pathname === "/api/page") {
       const { success } = await env.CHECK_LIMIT.limit({ key: `page ${request.headers.get("CF-Connecting-IP") || "unknown"}` });
       return success ? json(await fetchPage(url.searchParams.get("u") || "")) : json({ error: "That is too many in a minute. Wait a bit." }, 429);
+    }
+    if (url.pathname === "/api/snapshot" || url.pathname === "/api/screenshot") {
+      if (!env.BROWSER) return json({ error: "not set up" }, 501);
+      // A browser run costs real time (the free plan allows 10 minutes a day), so fewer than the rest.
+      const { success } = await env.SNAPSHOT_LIMIT.limit({ key: request.headers.get("CF-Connecting-IP") || "unknown" });
+      if (!success) return json({ error: "That is too many in a minute. Wait a bit." }, 429);
+      const u = url.searchParams.get("u") || "";
+      if (url.pathname === "/api/snapshot") return json(await snapshot(u, env.BROWSER));
+      const shot = await picture(u, env.BROWSER);
+      return shot.error ? json(shot) : new Response(shot.bytes, { headers: { "Content-Type": shot.type, "Cache-Control": "no-store" } });
     }
     if (url.pathname === "/api/posting") {
       if (!env.AI) return json({ error: "not set up" }, 501);

@@ -16,6 +16,9 @@ const secs = (n) => `${n} ${n === 1 ? "second" : "seconds"}`;
 const root = $("#portfolio-mode");
 const frame = $("#p-frame"), shot = $("#p-shot"), heat = $("#p-heat"), marks = $("#p-marks"), sheet = $("#p-sheet"), desk = $("#p-desk");
 let seconds = 7, view = "glance", page = null, picture = null, features = null, siteFeatures = null, height = SCREEN.height, width = SCREEN.width, github = null;
+// What a real browser photographed of the whole page (a site, or a GitHub profile), when the server could: { url, img, width, height }. `look` is which
+// of the site's two pictures is on the desk: the photograph ("shot") or the cleaned page the checks measure ("page").
+let real = null, look = "page", photoNote = "";
 
 const say = (text, busy = false) => { const el = $("#p-say"); el.hidden = !text; el.textContent = text; el.classList.toggle("busy", busy); };
 
@@ -48,7 +51,7 @@ function visitGrid(pageHeight) {
 
 function draw() {
   const scale = sheet.clientWidth / width;
-  const first = Math.min(height, picture ? width * (SCREEN.height / SCREEN.width) * 1.0 : SCREEN.height);   // how much of the top the glance maps cover
+  const first = Math.min(height, picture || (real && look === "shot") ? width * (SCREEN.height / SCREEN.width) : SCREEN.height);   // how much of the top the glance maps cover
   if (view === "visit") paint(heat, visitGrid(height), width * scale, height * scale);
   else {
     paint(heat, density(seconds, seconds > 1 ? (picture ? features : siteFeatures) : null), width * scale, first * scale);
@@ -95,7 +98,7 @@ function siteResults() {
     <h2 class="what">${esc(page.title || new URL(page.url).hostname)}</h2>
     ${hero(o, "Overall for this portfolio")}
     <div class="nums${r.role ? " four" : ""}">${cell("Visibility", r.parts.visibility, `how well your name, your code and a way to reach you are placed for the first ${secs(seconds)}, as a share of the best spot for things their size, give or take ${points(r.margin)}`)}${cell("Standards", r.parts.standards, "of the page checks pass, each from Lighthouse or WCAG")}${cell("Evidence", r.parts.evidence, "of the two things employers said they read are here")}${roleCell(r)}</div>
-    <p class="quiet sub">${siteFeatures && seconds > 1 ? "Visibility also reads your screenshot's contrast and edges." : `Visibility is estimated from where things sit, so a page that does not fill the screen, like one narrow column, is under-estimated. <label class="link">Add a screenshot<input class="sr" type="file" accept="image/*" data-for="site"></label> of the top of this page and it also reads the page's contrast and edges, which tested more accurate at 3 and 7 seconds.`}</p>
+    <p class="quiet sub">${photoNote ? `${esc(photoNote)} ` : ""}${real ? "A browser opened your page and photographed all of it. The colours are drawn on that photograph, and Visibility reads its contrast and edges as well as where things sit. Show the cleaned page to see what the checks measured." : siteFeatures && seconds > 1 ? "Visibility also reads your screenshot's contrast and edges." : `Visibility is estimated from where things sit, so a page that does not fill the screen, like one narrow column, is under-estimated. <label class="link">Add a screenshot<input class="sr" type="file" accept="image/*" data-for="site"></label> of the top of this page and it also reads the page's contrast and edges, which tested more accurate at 3 and 7 seconds.`}</p>
     ${r.nojs ? `<p class="quiet sub">This page has almost no text until its scripts run, and nothing here runs them. The preview and the checks may be missing most of it.</p>` : ""}
     ${r.role ? roleHTML(r.role, posting(), "Your page") : ""}
     <h2>Where eyes land<span>${seconds} s</span></h2>
@@ -142,7 +145,7 @@ function githubResults(user, data) {
     <h2>Shown, not scored</h2>
     <ul class="cardlist"><li><h3>At a glance</h3><p>${g.own} repositories you own, ${g.forks} forks, ${g.stars} stars, ${g.followers} followers, on GitHub since ${since}. ${r.languages.length ? `Languages: ${esc(r.languages.slice(0, 5).map(([l, n]) => `${l} (${n})`).join(", "))}.` : ""}${r.capped ? " Only the 100 most recently updated are counted." : ""}</p><p>Stars, followers and forks are not scored: the employers interviewed did not trust them, and said forking a project shows nothing by itself.</p><p class="src">${sourceLink(SITE_SOURCES.marlow)}</p></li>
     <li class="${g.profileReadme ? "" : "half"}"><h3>${g.profileReadme ? "You have a profile README" : "No profile README"}</h3><p>${g.profileReadme ? "It shows at the top of your profile." : `Make a public repository named ${esc(user)} with a README.md in it and GitHub shows it on your profile.`}</p><p class="src"><a href="https://docs.github.com/en/account-and-profile/how-tos/profile-customization/managing-your-profile-readme">GitHub: profile README</a></p></li></ul>
-    <p class="quiet">GitHub does not show pinned repositories without signing in, so the three most recently updated repositories you own stand in for them. It also does not let other pages display your profile, so there is no heat map. <label class="link">Add a screenshot<input class="sr" type="file" accept="image/*"></label> of your profile to see where eyes land on it.</p>
+    <p class="quiet">GitHub does not show pinned repositories without signing in, so the three most recently updated repositories you own stand in for them. It also does not let other pages display your profile, so ${picture ? "the colours are drawn on a photograph a browser took of it. They show where eyes land; the scores above do not use them." : `there is no heat map. <label class="link">Add a screenshot<input class="sr" type="file" accept="image/*"></label> of your profile to see where eyes land on it.`}</p>
     <details><summary>How the scores work</summary>
     <p class="quiet"><b>Work</b> counts three things that employers in a 2013 interview study (13 people, 7 of them employers) said they trusted: work you own, recent commits, and contributions other projects accepted. <b>Repositories</b> is GitHub's own community health percentage, which counts which recommended files a repository has. Recent activity is limited by GitHub to the last 30 days and 300 public events.</p>
     <p class="quiet"><b>Role fit</b>, when a job posting is given, is the weighted share of its skills named in your bio, profile README and your repositories' names, descriptions, topics, languages and READMEs (the three most recent), and, for a quarter, whether your bio or README opening uses the posting's words for its field.</p>
@@ -151,32 +154,81 @@ function githubResults(user, data) {
 
 // ---------------------------------------------------------------- opening things
 
-function open(kind) {
+function open(kind, withShot = false) {
   $("#p-start").hidden = true; $("#p-work").hidden = false;
-  frame.hidden = kind !== "site"; shot.hidden = kind !== "shot";
-  $("#p-work").classList.toggle("only", kind === "github");
+  frame.hidden = kind !== "site"; shot.hidden = !(kind === "shot" || withShot);
+  $("#p-work").classList.toggle("only", kind === "github" && !withShot);
   scrollTo({ top: 0 });
 }
+
+// ---- the photograph
+
+/** A JPEG sent as base64, as a Blob. */
+const blobOf = (base64, type = "image/jpeg") => new Blob([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))], { type });
+/** What the server's browser saw of a page: { html, url, screenshot } (the screenshot base64), { error } for words to show, or null where the service is not there. */
+async function snapshotOf(url) {
+  try {
+    const r = await fetch(`/api/snapshot?u=${encodeURIComponent(url)}`);
+    if (r.status === 501) return null;
+    return r.status === 401 ? { error: "You are signed out. Reload and sign in again." } : await r.json();
+  } catch { return null; }
+}
+/** The server's browser's photograph of one page, read as a screenshot (see readShot), or null. */
+async function pictureOf(url) {
+  try {
+    const r = await fetch(`/api/screenshot?u=${encodeURIComponent(url)}`);
+    if (!r.ok || !/^image\//.test(r.headers.get("content-type") ?? "")) return null;
+    return await readShot(await r.blob());
+  } catch { return null; }
+}
+/** Puts the site's photograph or its cleaned page on the desk. Marks and measurements belong to the cleaned page, so they are shown on it. */
+function setLook(next) {
+  look = real ? next : "page";
+  const onShot = look === "shot";
+  frame.hidden = onShot; shot.hidden = !onShot;
+  height = onShot ? real.height : page.height; width = onShot ? real.width : SCREEN.width;
+  $("#p-look").hidden = !real; $("#p-look").textContent = onShot ? "Show the cleaned page" : "Show the photograph";
+  fit();
+}
+
 async function runSite(url) {
-  say("Fetching your page", true);
-  let reply;
-  try { const r = await fetch(`/api/page?u=${encodeURIComponent(url)}`); reply = r.status === 401 ? { error: "You are signed out. Reload and sign in again." } : await r.json(); } catch { reply = { error: "Could not reach the site's page reader." }; }
-  if (reply.error) return say(reply.error);
+  say("Opening your page in a browser and photographing all of it", true);
+  let reply = await snapshotOf(url), taken = null;
+  photoNote = reply?.error ? `No photograph was taken: ${reply.error}` : "";
+  if (reply && !reply.error && reply.screenshot) taken = await readShot(blobOf(reply.screenshot));
+  if (!reply || reply.error || !reply.html) {
+    // The photograph service is not set up, is busy, or could not open the page: read the page's HTML as before, without a photograph.
+    say("Fetching your page", true);
+    try { const r = await fetch(`/api/page?u=${encodeURIComponent(url)}`); reply = r.status === 401 ? { error: "You are signed out. Reload and sign in again." } : await r.json(); } catch { reply = { error: "Could not reach the site's page reader." }; }
+    if (reply.error) return say(reply.error);
+    taken = null;
+  }
   say("Laying the page out", true);
   const cleaned = clean(reply.html, reply.url);
-  open("site"); view = "glance"; picture = null; features = null; siteFeatures = null; github = null; width = SCREEN.width;
-  page = { ...(await show(frame, cleaned)), url: reply.url };
+  open("site"); view = "glance"; picture = null; features = null; github = null; width = SCREEN.width;
+  real = taken ? { url: taken.url, img: taken.img, width: taken.img.naturalWidth, height: taken.img.naturalHeight } : null;
+  siteFeatures = taken ? taken.features : null;
+  if (real) shot.src = real.url;
+  page = { ...(await show(frame, cleaned)), url: reply.url };   // the frame must be on show while it is measured
   height = page.height; say("");
-  fit(); siteResults();
+  setLook(real ? "shot" : "page"); siteResults();
 }
 async function runGithub(user) {
-  say("Reading your GitHub", true);
+  say("Reading your GitHub and photographing your profile", true);
+  const photo = pictureOf(`https://github.com/${encodeURIComponent(user)}`);   // the browser works while GitHub's API is read
   let data;
   try { data = await loadGithub(user); } catch (e) {
     return say(e instanceof LimitError ? `GitHub only lets this page ask 60 times an hour without signing in, and that is used up${e.reset ? `. It resets at ${new Date(e.reset).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : ""}.` : "GitHub did not answer. Try again in a moment.");
   }
   if (!data) return say(`There is no GitHub user called ${user}.`);
-  say(""); open("github"); page = null; picture = null; github = { user, data }; githubResults(user, data);
+  const taken = await photo;
+  say(""); page = null; real = null; look = "page"; github = { user, data }; view = "glance"; siteFeatures = null;
+  if (taken) {
+    features = taken.features; shot.src = taken.url; width = taken.img.naturalWidth; height = taken.img.naturalHeight; picture = { top: taken.top };
+    open("github", true); $("#p-look").hidden = true;
+    await new Promise((r) => requestAnimationFrame(r)); fit();
+  } else { picture = null; features = null; open("github"); }
+  githubResults(user, data);
 }
 /** A screenshot's features, from the top screenful of the picture. null if it cannot be read as an image. */
 async function readShot(file) {
@@ -203,7 +255,7 @@ async function runShot(file) {
   const { url, img } = read;
   features = read.features;
   shot.src = url; width = img.naturalWidth; height = img.naturalHeight; picture = { top: read.top };
-  open("shot"); view = "glance"; page = null; siteFeatures = null; github = null; say("");
+  open("shot"); view = "glance"; page = null; real = null; siteFeatures = null; github = null; say(""); $("#p-look").hidden = true;
   await new Promise((r) => requestAnimationFrame(r)); fit();
   $("#p-results").innerHTML = `<h2 class="what">Your screenshot</h2>
     <p>The colours show where viewers' eyes land in the first ${secs(seconds)}. They combine where things sit on a page with this screenshot's own contrast, edges, brightness and colour.</p>
@@ -224,9 +276,11 @@ $("#p-times").addEventListener("click", (e) => {
   draw();
 });
 $("#p-hide").addEventListener("click", () => { const off = root.classList.toggle("bare"); $("#p-hide").textContent = off ? "Show colors" : "Hide colors"; });
-$("#p-again").addEventListener("click", () => { $("#p-start").hidden = false; $("#p-work").hidden = true; page = null; picture = null; siteFeatures = null; github = null; $("#p-url").focus(); });
+$("#p-again").addEventListener("click", () => { $("#p-start").hidden = false; $("#p-work").hidden = true; page = null; picture = null; siteFeatures = null; github = null; real = null; look = "page"; $("#p-url").focus(); });
+$("#p-look").addEventListener("click", () => setLook(look === "shot" ? "page" : "shot"));
 root.addEventListener("click", (e) => {
   const b = e.target.closest("[data-mark]"); if (!b || !page) return;
+  if (look === "shot") setLook("page");   // the marks are measured on the cleaned page
   const scale = sheet.clientWidth / width, r = reviewSite(page, { seconds }).groups[b.dataset.mark];
   marks.replaceChildren(...r.elements.map(([x0, y0, x1, y1]) => Object.assign(document.createElement("div"), { className: "spot", style: `left:${x0 * scale}px;top:${y0 * scale}px;width:${(x1 - x0) * scale}px;height:${(y1 - y0) * scale}px` })));
   marks.firstChild?.scrollIntoView({ block: "center", behavior: "smooth" });
