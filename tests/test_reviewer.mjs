@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { COLS, ROWS, bestShare, density, featuresFromPixels, mass, positionDensity, reach, reachError, scaleFor, visitShare } from "../site/reviewer/attention.js";
 import { DATA } from "../site/reviewer/attention-data.js";
 import { blend } from "../site/reviewer/blend.js";
-import { kindOf, onScreen, overall, review } from "../site/reviewer/portfolio.js";
+import { assess, kindOf, onScreen, overall, review, topFixes } from "../site/reviewer/portfolio.js";
 import { LimitError, load, parseTarget, review as reviewGithub } from "../site/reviewer/github.js";
 import { allowed, fetchPage } from "../pagefetch.js";
 import { fetchVitals, summarize } from "../vitals.js";
@@ -72,49 +72,125 @@ const near = (a, b, eps, what) => assert.ok(Math.abs(a - b) <= eps, `${what}: ${
 
 // ---- a portfolio page
 const rect = (x, y, w, h) => [x, y, x + w, y + h];
+const NOW = new Date("2026-12-24T12:00:00Z");
 const page = (over = {}) => ({
-  title: "Kaleb Kim", lang: "en", viewport: "width=device-width, initial-scale=1", description: "Computer engineering student", robots: "", words: 400, scripts: 2, height: 2400,
+  url: "https://kalebkim.dev/", title: "Kaleb Kim", lang: "en", viewport: "width=device-width, initial-scale=1", description: "Computer engineering student", robots: "", words: 400, scripts: 2, height: 2400,
   headings: [{ level: 1, text: "Kaleb Kim", rect: rect(80, 120, 600, 80) }],
   links: [{ text: "Rover firmware", href: "https://github.com/kalebtkim/rover", rect: rect(80, 400, 300, 30) }, { text: "Email me", href: "mailto:k@example.com", rect: rect(80, 1800, 200, 30) }],
   images: [{ alt: "Rover on a table", rect: rect(900, 300, 400, 300) }], ...over,
 });
+// a portfolio that does everything the checks ask, over two pages
+const full = () => [
+  page({ text: "Computer engineering student building firmware. 2026", description: "Firmware projects",
+    headings: [{ level: 1, text: "Kaleb Kim", rect: rect(80, 120, 600, 80) }, { level: 2, text: "Projects", rect: rect(80, 500, 300, 40) }, { level: 3, text: "Rover", rect: rect(80, 560, 300, 30) }, { level: 3, text: "RTOS port", rect: rect(80, 700, 300, 30) }, { level: 3, text: "Boot bench", rect: rect(80, 840, 300, 30) }],
+    links: [{ text: "Rover on GitHub", href: "https://github.com/kalebtkim/rover", rect: rect(500, 560, 300, 30) }, { text: "Live demo", href: "https://rover.example.org/", rect: rect(500, 600, 200, 30) }, { text: "Email me", href: "mailto:k@example.com", rect: rect(80, 300, 200, 30) },
+      { text: "Resume", href: "https://kalebkim.dev/resume.pdf", rect: rect(80, 340, 200, 30) }, { text: "LinkedIn", href: "https://www.linkedin.com/in/kaleb", rect: rect(300, 340, 200, 30) }, { text: "GitHub", href: "https://github.com/kalebtkim", rect: rect(520, 340, 200, 30) }] }),
+  page({ url: "https://kalebkim.dev/about", text: "I wrote the motor driver in C for a FreeRTOS board and debugged SPI with Python scripts. It cut boot time 30%.", links: [], images: [] }),
+];
 {
   assert.equal(kindOf("https://github.com/kalebtkim/rover"), "repo"); assert.equal(kindOf("https://github.com/kalebtkim"), "profile"); assert.equal(kindOf("https://github.com/"), "other");
   assert.equal(kindOf("mailto:a@b.co"), "contact"); assert.equal(kindOf("https://www.linkedin.com/in/someone"), "contact"); assert.equal(kindOf("https://www.linkedin.com/company/x"), "other");
   assert.equal(kindOf("https://example.com/projects"), "other"); assert.equal(kindOf("not a url"), "other");
   assert.deepEqual(onScreen(rect(0, 2000, 100, 100)), null); assert.deepEqual(onScreen(rect(1800, 1000, 400, 200)), [1800 / 1920, 1000 / 1080, 1, 1]);
 
+  // the first seconds: where the eye lands on what a viewer should get
   const good = review(page());
   assert.ok(good.groups.who.reach > good.groups.contact.reach, "a heading at the top is more likely seen than an email link below the fold");
   assert.equal(good.groups.contact.reach, 0, "below the fold has no chance in a glance");
-  assert.equal(good.groups.code.found, 1);
-  assert.ok(good.standards.every((c) => c.ok) && good.evidence.every((c) => c.ok));
-  assert.equal(good.parts.standards, 1); assert.equal(good.parts.evidence, 1);
-  near(good.parts.visibility, (good.groups.who.placement + good.groups.code.placement + good.groups.contact.placement) / 3, 1e-12, "visibility is the mean placement of the three");
+  assert.equal(good.groups.work.found, 1);
+  assert.ok(good.standards.every((c) => c.ok));
+  near(good.visibility, (good.groups.who.placement + good.groups.work.placement + good.groups.contact.placement) / 3, 1e-12, "the first seconds are the mean placement of the three");
   for (const g of Object.values(good.groups)) assert.ok(g.placement >= 0 && g.placement <= 1 && g.low <= g.placement + 1e-9 && g.placement <= g.high + 1e-9, "placement is a share with a range around it");
   assert.equal(good.groups.contact.placement, 0, "below the fold is as badly placed as it gets");
   // the same heading is better placed at the top left than in the middle of the screen, judged against what its size allows
   const at = (x, y) => review(page({ headings: [{ level: 1, text: "Kaleb Kim", rect: rect(x, y, 600, 80) }] })).groups.who;
   assert.ok(at(80, 100).placement > at(900, 600).placement && at(80, 100).placement > 0.5);
   assert.ok(at(80, 100).best === at(900, 600).best, "the best spot depends on size, not on where it is");
-  // a longer look reaches more
-  assert.ok(review(page(), { seconds: 7 }).groups.code.reach > review(page(), { seconds: 1 }).groups.code.reach);
-  // moving the email link up raises its chance; leaving it out is not the same as hiding it, but scores the same: nothing to see
+  assert.ok(review(page(), { seconds: 7 }).groups.work.reach > review(page(), { seconds: 1 }).groups.work.reach, "a longer look reaches more");
   const moved = review(page({ links: [...page().links.slice(0, 1), { text: "Email me", href: "mailto:k@example.com", rect: rect(80, 200, 200, 30) }] }));
-  assert.ok(moved.groups.contact.reach > 0 && moved.parts.visibility > good.parts.visibility);
-  const none = review(page({ links: [] }));
-  assert.equal(none.groups.contact.found, 0); assert.equal(none.groups.code.reach, 0); assert.equal(none.parts.evidence, 0);
+  assert.ok(moved.groups.contact.reach > 0 && moved.visibility > good.visibility, "moving the email link up raises its chance");
+  // a project card on the first screen counts as work there
+  assert.ok(review(page({ links: [], headings: [{ level: 1, text: "K", rect: rect(80, 100, 300, 60) }, { level: 2, text: "Projects", rect: rect(80, 300, 200, 30) }, { level: 3, text: "Rover", rect: rect(80, 360, 300, 30) }] })).groups.work.found === 1);
   // standards
-  const bad = review(page({ title: " ", lang: "", viewport: "", description: "", robots: "noindex, nofollow", images: [{ alt: null, rect: rect(0, 0, 10, 10) }, { alt: "", rect: rect(0, 0, 10, 10) }],
+  const bad = review(page({ title: " ", lang: "", description: "", robots: "noindex, nofollow", images: [{ alt: null, rect: rect(0, 0, 10, 10) }, { alt: "", rect: rect(0, 0, 10, 10) }],
     links: [{ text: "Click here", href: "https://example.com", rect: rect(0, 0, 10, 10) }, { text: "more…", href: "https://example.com/a", rect: rect(0, 0, 10, 10) }, { text: "My resume", href: "https://example.com/cv.pdf", rect: rect(0, 0, 10, 10) }] }));
-  assert.deepEqual(bad.standards.filter((c) => !c.ok).map((c) => c.id), ["title", "description", "lang", "viewport", "alt", "links", "crawl"]);
+  assert.deepEqual(bad.standards.filter((c) => !c.ok).map((c) => c.id), ["title", "description", "lang", "alt", "links", "crawl"]);
   assert.equal(bad.standards.find((c) => c.id === "alt").n, 1, "alt=\"\" marks decoration and is fine; a missing alt is not");
   assert.equal(bad.standards.find((c) => c.id === "links").n, 2);
   assert.equal(review(page({ images: [] })).standards.some((c) => c.id === "alt"), false, "no images, no image check");
+  assert.equal(review(page({ viewport: "" })).viewport, false);
   assert.equal(review(page({ words: 10, scripts: 5 })).nojs, true); assert.equal(review(page()).nojs, false);
-  const o = overall(good.parts);
+  assert.equal(review(page({ words: null, scripts: 5 })).rawKnown, false, "words the HTML said before scripts ran may be unknown");
+
+  // what a page states
+  const f = (over) => review(page(over), { now: NOW }).facts;
+  assert.equal(f({ text: "Embedded software engineer" }).says, true); assert.equal(f({ text: "Welcome to my corner of the internet", description: "", headings: [{ level: 1, text: "Hi", rect: rect(0, 0, 1, 1) }] }).says, false);
+  assert.equal(f({ text: "I cut load time by 40%" }).result, true); assert.equal(f({ text: "Built a thing" }).result, false); assert.equal(f({ text: "1,200 users signed up" }).result, true);
+  assert.equal(f({ text: "I built the whole backend" }).mine, true); assert.equal(f({ text: "The backend is built on Go" }).mine, false);
+  assert.equal(f({ text: "Reach me at kaleb@example.com" }).email, true); assert.equal(f({ text: "Get in touch", links: [] }).email, false);
+  assert.equal(f({ text: "I am open to internships this summer" }).open, true); assert.equal(f({ text: "Open source fan" }).open, false);
+  assert.equal(f({ links: [{ text: "My CV", href: "https://kalebkim.dev/kb.pdf", rect: rect(0, 0, 1, 1) }] }).resume, true);
+  assert.equal(f({ links: [{ text: "Download", href: "https://kalebkim.dev/Kaleb-resume.pdf", rect: rect(0, 0, 1, 1) }] }).resume, true);
+  assert.equal(f({ text: "© 2023 Kaleb. Updated 2024." }).latest, 2024); assert.equal(f({ text: "Founded in 2099" }).latest, null, "a year far ahead is not a date the site shows");
+  assert.equal(f({ text: "Wrote it in C, Python and FreeRTOS on an STM32" }).tools.size >= 3, true);
+  // projects: the headings under a Projects heading, or failing that the distinct repositories
+  const heads = (hs) => hs.map(([level, text], i) => ({ level, text, rect: rect(0, i * 50, 100, 30) }));
+  assert.equal(f({ headings: heads([[1, "Kaleb"], [2, "Projects"], [3, "Rover"], [3, "RTOS port"], [2, "About"], [3, "School"]]), links: [] }).projects.count, 2, "only what is under the projects heading");
+  assert.equal(f({ headings: heads([[1, "Kaleb"], [2, "Selected work"], [3, "A"], [4, "B"], [3, "C"]]), links: [] }).projects.count, 3);
+  assert.equal(f({ links: [{ text: "a", href: "https://github.com/k/a", rect: rect(0, 0, 1, 1) }, { text: "a again", href: "https://github.com/k/a/", rect: rect(0, 0, 1, 1) }, { text: "b", href: "https://github.com/k/b", rect: rect(0, 0, 1, 1) }] }).projects.count, 2, "the same repository twice is one project");
+  assert.equal(f({ headings: heads([[1, "Kaleb"], [2, "My thoughts on work and how it feels to do a lot of it"], [3, "x"]]), links: [] }).projects.count, 0, "a long heading is a sentence, not a Projects heading");
+
+  // the four scores, for a site that does everything and for one that does none of it
+  const site = assess(full(), { now: NOW });
+  assert.deepEqual(Object.keys(site.parts).sort(), ["first", "projects", "reach", "reliability", "role"]);
+  assert.equal(site.parts.projects, 1, JSON.stringify(site.categories.projects.filter((c) => !c.ok).map((c) => c.id)));
+  assert.equal(site.parts.reach, 1, JSON.stringify(site.categories.reach.filter((c) => !c.ok).map((c) => c.id)));
+  assert.equal(site.parts.reliability, 1, JSON.stringify(site.categories.reliability.filter((c) => !c.ok).map((c) => c.id)));
+  assert.equal(site.parts.role, null); assert.ok(site.parts.first > 0.3);
+  const empty = assess([page({ headings: [{ level: 1, text: "Welcome", rect: rect(80, 120, 600, 80) }], links: [], images: [], description: "" })], { now: NOW });
+  assert.equal(empty.parts.projects, 0); assert.ok(empty.parts.reach < 0.2, `${empty.parts.reach}`);
+  assert.ok(empty.parts.first < site.parts.first);
+  // the work and the contact details may be on another page: they count for the site, the first seconds count the home page only
+  const split = assess([page({ headings: [{ level: 1, text: "Kaleb Kim, firmware engineer", rect: rect(80, 100, 800, 80) }], links: [], images: [] }), page({ url: "https://kalebkim.dev/contact", links: [{ text: "Email", href: "mailto:k@x.com", rect: rect(0, 0, 1, 1) }], images: [] })], { now: NOW });
+  assert.equal(split.categories.reach.find((c) => c.id === "email").ok, true); assert.equal(split.reviews[0].groups.contact.found, 0);
+  // three projects is the target; fewer is partial credit, and the count is shown as it is
+  const withCount = (n) => assess([page({ headings: [{ level: 1, text: "K", rect: rect(80, 100, 300, 60) }, { level: 2, text: "Projects", rect: rect(80, 300, 200, 30) }, ...Array.from({ length: n }, (_, i) => ({ level: 3, text: `P${i}`, rect: rect(80, 360 + 50 * i, 300, 30) }))], links: [], images: [] })], { now: NOW }).categories.projects.find((c) => c.id === "count");
+  assert.deepEqual([withCount(0).partial, withCount(1).partial.toFixed(2), withCount(2).partial.toFixed(2), withCount(3).partial, withCount(9).partial], [0, "0.33", "0.67", 1, 1]); assert.equal(withCount(3).ok, true); assert.equal(withCount(2).ok, false);
+  // a site that looks abandoned; saying you are open to work is advice and is not scored
+  assert.equal(assess([page({ text: "© 2022" })], { now: NOW }).categories.reach.find((c) => c.id === "fresh").ok, false);
+  assert.equal(assess([page({ text: "© 2026" })], { now: NOW }).categories.reach.find((c) => c.id === "fresh").ok, true);
+  assert.equal(assess([page()], { now: NOW }).categories.reach.some((c) => c.id === "fresh"), false, "no year shown, nothing to judge");
+  assert.equal(assess([page()], { now: NOW }).categories.advice[0].advisory, true);
+  assert.equal(assess([page({ text: "I am open to work" })], { now: NOW }).parts.reach, assess([page({ text: "Nothing" })], { now: NOW }).parts.reach - 0, "open to work does not move the score");
+  // links: checked ones count, unknown ones are left out, and an unchecked site has no such check
+  const checked = (links) => assess(full(), { now: NOW, links }).categories.reliability.find((c) => c.id === "linksWork");
+  assert.equal(assess(full(), { now: NOW }).categories.reliability.some((c) => c.id === "linksWork"), false, "links not checked: no check");
+  assert.equal(checked({ "https://a.dev/1": "ok", "https://a.dev/2": "ok" }).ok, true);
+  assert.equal(checked({ "https://a.dev/1": "ok", "https://a.dev/2": "broken" }).n, 1);
+  assert.match(checked({ "https://a.dev/1": "ok", "https://a.dev/2": "broken" }).label, /1 of 2 checked links are broken/);
+  assert.equal(checked({ "https://a.dev/1": "unknown" }), undefined, "only unknown answers: nothing was checked, so nothing is held against the page");
+  // standards on several pages: a failure on one page is partial credit and says where
+  const two = assess([page(), page({ url: "https://kalebkim.dev/about", title: "" })], { now: NOW }).categories.reliability.find((c) => c.id === "title");
+  assert.equal(two.ok, false); assert.equal(two.partial, 0.5); assert.match(two.where, /\/about/);
+  // the page is empty until its scripts run
+  assert.equal(assess([page({ words: 10, scripts: 5 })], { now: NOW }).categories.reliability.find((c) => c.id === "noscript").ok, false);
+  assert.equal(assess([page({ words: null })], { now: NOW }).categories.reliability.some((c) => c.id === "noscript"), false, "unknown raw words: no check");
+
+  // what to fix first: the most valuable failing checks, none when everything passes, and a badly placed first screen is one of them
+  assert.deepEqual(topFixes(site), [], "nothing to fix when every check passes and the first seconds are well placed");
+  {
+    const fixes = topFixes(empty, 4);
+    assert.equal(fixes.length, 4); assert.equal(new Set(fixes.map((x) => x.id)).size, 4);
+    assert.ok(fixes.every((x) => x.label && x.fix && ["projects", "reach", "reliability", "first"].includes(x.cat)));
+    assert.ok(topFixes(empty, 40).some((x) => x.id === "first-work"), "no work on the first screen is a fix");
+    assert.ok(topFixes(empty, 40).every((x) => !x.advisory), "advice that is not scored is not listed as a fix");
+    const bare = topFixes(assess([page({ viewport: "", headings: [{ level: 1, text: "Welcome", rect: rect(80, 120, 600, 80) }], links: [], images: [], description: "" })], { now: NOW }), 40).map((x) => x.id);
+    assert.ok(bare.includes("viewport") && bare.indexOf("count") < bare.indexOf("viewport"), "projects before a missing viewport tag");
+  }
+  const o = overall(site.parts);
   assert.ok(o.low <= o.score && o.score <= o.high && o.high - o.low > 0.005);
-  assert.ok(o.score <= (0.6 * good.parts.visibility + 0.4 * good.parts.evidence) + 1e-9, "failing standards can only hold the score back");
+  assert.ok(overall({ ...site.parts, reliability: 0 }).score < overall(site.parts).score, "an unreliable site is held back");
+  assert.ok(overall({ first: 0, projects: 0, reach: 0, reliability: 1, role: null }).score === 0, "a reliable site with nothing on it scores nothing");
   // fit is a weighted mean; polish only holds it back, by at most its swing
   near(blend({ a: 0.8, b: 0.4, c: 1 }, { x: { fit: { a: 1, b: 1 }, polish: { c: 0.5 } } }).score, 0.6, 1e-12, "perfect polish changes nothing");
   near(blend({ a: 0.8, b: 0.4, c: 0 }, { x: { fit: { a: 1, b: 1 }, polish: { c: 0.5 } } }).score, 0.3, 1e-12, "no polish takes the swing off");
@@ -122,8 +198,8 @@ const page = (over = {}) => ({
   assert.deepEqual(blend({ a: 0.5, b: null }, { x: { fit: { a: 1, b: 1 } }, y: { fit: { a: 0.3, b: 0.7 } } }), { score: 0.5, low: 0.5, high: 0.5 }, "a part that does not apply is left out");
   assert.deepEqual(blend({ a: 0.5, b: 0.5 }, { x: { fit: { a: 1, b: 1 } } }, { a: 0.2 }), { score: 0.5, low: 0.4, high: 0.6 }, "an estimate's error widens the range");
   assert.deepEqual(blend({ a: 0.95 }, { x: { fit: { a: 1 } } }, { a: 0.2 }), { score: 0.95, low: 0.75, high: 1 }, "and stays within 0..1");
-  const wide = overall(good.parts, { visibility: good.margin + 0.1 }), narrow = overall(good.parts);
-  assert.ok(wide.low < narrow.low || wide.high > narrow.high, "the portfolio range covers the visibility error");
+  const wide = overall(site.parts, { first: site.margin + 0.1 }), narrow = overall(site.parts);
+  assert.ok(wide.low < narrow.low || wide.high > narrow.high, "the portfolio range covers the first-seconds error");
 }
 
 // ---- a GitHub profile

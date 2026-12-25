@@ -8,7 +8,7 @@ import { GATE, beats, credit, gate, requirementsScale, scoreParts } from "../sit
 import { CALIBRATION } from "../site/reviewer/calibration.js";
 import { FIELDS, fieldSkills, fieldTitles, plainTitle, postingAsked, postingNeeds, postingRole, roleField, roleScore, roleTitles, termsOf, textFit, titleFind } from "../site/reviewer/target.js";
 import { skillFind } from "../site/reviewer/skills.js";
-import { review as reviewSite } from "../site/reviewer/portfolio.js";
+import { assess } from "../site/reviewer/portfolio.js";
 import { review as reviewGithub } from "../site/reviewer/github.js";
 const near = (a, b, eps, what) => assert.ok(Math.abs(a - b) <= eps, `${what}: ${a} is not within ${eps} of ${b}`);
 
@@ -206,6 +206,7 @@ const POSTING = { title: "Embedded Software Intern", company: "Acme", level: "in
     links: [{ text: "Rover firmware", href: "https://github.com/kalebtkim/rover", rect: rect(80, 400, 300, 30) }],
     images: [], ...over,
   });
+  const reviewSite = (p, opts) => assess([p], opts);
   const none = reviewSite(page());
   assert.equal(none.role, null); assert.equal(none.parts.role, null);
   const r = reviewSite(page(), { posting: POSTING });
@@ -216,7 +217,7 @@ const POSTING = { title: "Embedded Software Intern", company: "Acme", level: "in
   const off = reviewSite(page({ title: "Kaleb Kim", description: "", text: "I like gardening.", headings: [{ level: 1, text: "Kaleb Kim", rect: rect(80, 120, 600, 80) }], links: [] }), { posting: POSTING });
   assert.deepEqual([off.role.skills, off.role.field, off.parts.role], [0, false, 0]);
   // a posting only changes the score through Role fit
-  assert.equal(none.parts.visibility, r.parts.visibility);
+  assert.equal(none.parts.first, r.parts.first);
   // a posting that lists no skills has nothing to judge, so it adds nothing
   assert.equal(reviewSite(page(), { posting: { ...POSTING, required: [], preferred: [] } }).parts.role, null);
 

@@ -9,6 +9,7 @@
 //   /api/check   is this one posting still open?
 //   /api/page    one web page's HTML, for the portfolio reviewer (pagefetch.js)
 //   /api/snapshot, /api/screenshot  a real browser opens one page and photographs all of it (screenshot.js), only if the BROWSER binding is there
+//   /api/links   whether up to 25 links of a portfolio open (links.js)
 //   /api/vitals  load speed from PageSpeed Insights, only if the secret PSI_KEY is set (vitals.js)
 //   /api/posting a pasted job posting, read into the skills it asks for by Workers AI (posting.js)
 //   /resume/     moved to /reviewer/
@@ -18,6 +19,7 @@ import { DurableObject } from "cloudflare:workers";
 import { accounts, privacy, unsubscribe } from "./accounts.js";
 import { fetchPage } from "./pagefetch.js";
 import { picture, snapshot } from "./screenshot.js";
+import { checkLinks } from "./links.js";
 import { readPosting } from "./posting.js";
 import { fetchVitals } from "./vitals.js";
 export { Accounts } from "./accounts.js";
@@ -124,6 +126,13 @@ export default {
     if (url.pathname === "/api/page") {
       const { success } = await env.CHECK_LIMIT.limit({ key: `page ${request.headers.get("CF-Connecting-IP") || "unknown"}` });
       return success ? json(await fetchPage(url.searchParams.get("u") || "")) : json({ error: "That is too many in a minute. Wait a bit." }, 429);
+    }
+    if (url.pathname === "/api/links") {
+      if (request.method !== "POST") return json({ error: "use POST" }, 405);
+      if (+request.headers.get("Content-Length") > 60_000) return json({ error: "That is too many links." }, 413);
+      const { success } = await env.CHECK_LIMIT.limit({ key: `links ${request.headers.get("CF-Connecting-IP") || "unknown"}` });
+      if (!success) return json({ error: "That is too many in a minute. Wait a bit." }, 429);
+      return json({ links: await checkLinks((await request.json().catch(() => ({}))).urls) });
     }
     if (url.pathname === "/api/snapshot" || url.pathname === "/api/screenshot") {
       if (!env.BROWSER) return json({ error: "not set up" }, 501);

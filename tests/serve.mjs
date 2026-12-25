@@ -7,6 +7,9 @@ import { join, normalize } from "node:path";
 const ROOT = "/home/caeroseoul/internships";
 const MIME = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".pdf": "application/pdf", ".css": "text/css", ".json": "application/json", ".jsonl": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp" };
 
+// The small site the stand-ins serve: a home page with navigation and three more pages, whatever host is asked for.
+const PAGES = { "/": "folio.html", "/projects": "projects.html", "/about": "about.html", "/contact": "contact.html" };
+const fixture = (u) => { let p = "/"; try { p = new URL(u.includes("://") ? u : `https://${u}`).pathname.replace(/\/+$/, "") || "/"; } catch {} return { url: `https://folio.example.org${p === "/" ? "/" : p}`, file: PAGES[p] ?? "folio.html" }; };
 const server = createServer(async (req, res) => {
   let path = decodeURIComponent(req.url.split("?")[0]);
   if (path === "/api/live") return res.writeHead(200, {"content-type":"application/json"}).end(JSON.stringify({now:Date.now(),asked:Date.now(),boards:1100,jobs:[],closed:[]}));
@@ -14,16 +17,24 @@ const server = createServer(async (req, res) => {
   // A stand-in for the posting reader, which needs Workers AI: any text gives the same software internship.
   if (path === "/api/posting") return res.writeHead(200, {"content-type":"application/json"}).end(JSON.stringify({ title: "Software Engineer Intern", company: "Acme", level: "internship", field: "software", group: "Software", titleTerms: ["software", "web", "backend"], required: ["Python", "SQL", "Git", "Docker"], preferred: ["Kubernetes", "AWS"], majors: ["Computer science"], citizen: false, clearance: false, source: "paste", chars: 900 }));
   // A stand-in for the page reader: one small portfolio.
-  if (path === "/api/page") return res.writeHead(200, {"content-type":"application/json"}).end(JSON.stringify({ url: "https://folio.example.org/", status: 200, html: `<!doctype html><html lang="en"><head><title>Kaleb Kim, firmware engineer</title><meta name="description" content="Embedded software projects"><meta name="viewport" content="width=device-width"></head><body style="font:20px sans-serif;margin:60px"><h1>Kaleb Kim</h1><p>I write firmware. I debugged a motor driver and ported an RTOS in C. Test scripts in Python.</p><h2>Projects</h2><p><a href="https://github.com/k/rover">Rover firmware</a></p><p><a href="mailto:k@example.org">Email me</a></p></body></html>` }));
+  if (path === "/api/page") { const at = fixture(new URL(req.url, "http://x").searchParams.get("u") ?? ""); return res.writeHead(200, {"content-type":"application/json"}).end(JSON.stringify({ url: at.url, status: 200, html: readFileSync(join(ROOT, "tests/fixtures", at.file), "utf8") })); }
   // Stand-ins for the browser that photographs a page (screenshot.js), which needs Cloudflare. An address containing "nosnap" gets the answer of a Worker
   // without the browser (501), so the fallback to reading the HTML alone can be tried; one containing "busy" gets the service's own error.
+  if (path === "/api/links") {
+    let body = ""; req.on("data", (c) => (body += c)); req.on("end", () => {
+      const urls = JSON.parse(body || "{}").urls ?? [];
+      res.writeHead(200, {"content-type":"application/json"}).end(JSON.stringify({ links: Object.fromEntries(urls.map((u) => [u, /broken|gone/.test(u) ? "broken" : /private|login/.test(u) ? "unknown" : "ok"])) }));
+    });
+    return;
+  }
   if (path === "/api/snapshot" || path === "/api/screenshot") {
     const u = new URL(req.url, "http://x").searchParams.get("u") ?? "";
     if (/nosnap/.test(u)) return res.writeHead(501, {"content-type":"application/json"}).end(JSON.stringify({ error: "not set up" }));
     if (/busy/.test(u)) return res.writeHead(200, {"content-type":"application/json"}).end(JSON.stringify({ error: "The screenshot service is busy, or out of time for today. Try again later, or add a screenshot yourself.", busy: true }));
     const fx = (f) => readFileSync(join(ROOT, "tests/fixtures", f));
     if (path === "/api/screenshot") return res.writeHead(200, {"content-type":"image/jpeg"}).end(fx("profile.jpg"));
-    return res.writeHead(200, {"content-type":"application/json"}).end(JSON.stringify({ url: "https://folio.example.org/", html: fx("folio.html").toString(), screenshot: fx("folio.jpg").toString("base64"), tooTall: false }));
+    const at = fixture(u);
+    return res.writeHead(200, {"content-type":"application/json"}).end(JSON.stringify({ url: at.url, html: fx(at.file).toString(), screenshot: fx(at.file === "folio.html" ? "folio.jpg" : "profile.jpg").toString("base64"), tooTall: false }));
   }
   if (path.startsWith("/data/")) path = join(ROOT, "out", path.slice(6));
   else path = join(ROOT, "site", path.endsWith("/") ? path + "index.html" : path);

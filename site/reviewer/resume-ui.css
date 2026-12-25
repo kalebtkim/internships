@@ -1,0 +1,104 @@
+/* Resume side of the reviewer: the role picker and the grouped feedback. Loaded after reviewer.css. */
+
+/* ====== role picker: best matches, then fields that open one at a time ====== */
+#roles .part { margin: 10px 0 2px; padding: 0 10px; font-size: 12.5px; letter-spacing: 0.02em; }
+#roles .part:first-child { margin-top: 2px; }
+#roles .group { border-top: 1px solid var(--rule); }
+#roles .group:last-child { border-bottom: 1px solid var(--rule); }
+#roles .group summary { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 10px; font-size: 14px; cursor: pointer; list-style: none; }
+#roles .group summary::-webkit-details-marker { display: none; }
+#roles .group summary::before { content: ""; flex: none; width: 6px; height: 6px; margin: -3px 4px 0 0; border: solid var(--ink-soft); border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); transition: transform 150ms ease; }
+#roles .group[open] summary::before { margin-top: -1px; transform: rotate(45deg); }
+#roles .group summary:hover { background: #30303a; }
+#roles .group summary:focus-visible { outline: 1.5px solid var(--ink-soft); outline-offset: -1.5px; }
+#roles .group summary small { font-size: 12.5px; color: var(--ink-faint); }
+#roles .group summary .opt-t { flex: 1; }
+#roles .group .opt { padding-left: 30px; }
+#roles .group[open] { padding-bottom: 6px; background: #1f1f26; }
+
+/* ====== first actions ====== */
+.found > .first { margin-top: 22px; padding: 14px 16px 10px; background: var(--raised); }
+.found .first h2 { margin: 0 0 6px; font-size: 18px; }
+.first .fine { margin: 0 0 6px; }
+.todo { margin: 0; padding: 0; list-style: none; counter-reset: act; }
+.todo > li { counter-increment: act; border-top: 1px solid var(--rule); }
+.todo > li:first-child { border-top: 0; }
+.todo summary::before { content: counter(act); flex: none; width: 22px; font-size: 13px; color: var(--ink-faint); font-variant-numeric: tabular-nums; }
+.todo summary > span { flex: 1; min-width: 0; }
+.pts { flex: none; font-size: 12.5px; color: var(--good); font-variant-numeric: tabular-nums; }
+
+/* a line that opens to say more */
+.found details.peek { margin: 0; border: 0; }
+.found details.peek > summary { display: flex; align-items: baseline; gap: 10px; min-height: 40px; padding: 9px 0; font-size: 14.5px; line-height: 1.4; color: var(--ink); cursor: pointer; list-style: none; }
+.found details.peek > summary::-webkit-details-marker { display: none; }
+.found details.peek > summary::after { content: ""; flex: none; align-self: center; width: 6px; height: 6px; margin-left: auto; border: solid var(--ink-faint); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); transition: transform 150ms ease; }
+.found details.peek[open] > summary::after { transform: rotate(-135deg); }
+.found details.peek > summary:hover { text-decoration: underline; text-decoration-color: var(--ink-faint); text-underline-offset: 4px; }
+.found details.peek > summary small { flex: none; margin-left: auto; padding-left: 10px; font-size: 12.5px; color: var(--ink-faint); }
+.found details.peek > summary small + * { margin-left: 0; }
+.found details.peek > summary small.good { color: var(--good); }
+.found details.peek > summary small.warn { color: var(--warn); }
+.found details.peek > summary .pts + * { margin-left: 0; }
+.found details.peek > summary .pts { margin-left: auto; }
+.found details.peek > p { margin: 0 0 8px; padding-left: 0; font-size: 13.5px; line-height: 1.5; color: var(--ink-soft); }
+.todo details.peek > p, .todo details.peek > .bits { margin-left: 32px; }
+.todo details.peek > .bits { margin-top: 0; margin-bottom: 8px; }
+.rows { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--rule); }
+.rows > li { border-bottom: 1px solid var(--rule); }
+.rows details.peek > summary { padding: 10px 0; }
+.rows details.peek > summary .what-t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.rows details.peek > p, .rows details.peek > .bits { margin-bottom: 10px; }
+.rows details.peek > .bits { margin-top: 0; }
+
+/* ====== tabs ====== */
+.tabs { position: relative; display: flex; gap: 2px; margin-top: 26px; overflow-x: auto; border-bottom: 1px solid var(--rule); scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+.tabs [role=tab] { display: inline-flex; align-items: center; gap: 8px; flex: none; min-height: 44px; padding: 0 12px; font-size: 14px; color: var(--ink-soft); white-space: nowrap; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.tabs [role=tab]:hover { color: var(--ink); }
+.tabs [role=tab][aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); }
+.tabs [role=tab]:focus-visible { outline: 1.5px solid var(--ink-soft); outline-offset: -3px; }
+.tabs .n { min-width: 20px; padding: 1px 6px; font-size: 12px; line-height: 1.5; text-align: center; color: var(--warn); background: color-mix(in srgb, var(--warn) 14%, var(--page-2)); font-variant-numeric: tabular-nums; }
+.found [role=tabpanel] { padding-top: 16px; outline: 0; }
+.found [role=tabpanel] > .fine:first-child { margin-top: 0; }
+.found .sub-h { display: flex; align-items: baseline; gap: 10px; margin: 26px 0 8px; font-size: 15px; font-weight: 300; }
+.found .sub-h span { font-size: 13px; color: var(--ink-faint); }
+.found [role=tabpanel] > .sub-h:first-child { margin-top: 4px; }
+.warnline { margin: 10px 0 0; padding-left: 12px; font-size: 13.5px; line-height: 1.5; color: var(--warn); border-left: 2px solid var(--warn); }
+.legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 14px 0 8px; font-size: 12.5px; color: var(--ink-faint); }
+.legend i, .skl.missing summary::before, .skl.listed summary::before { flex: none; width: 8px; height: 8px; border-radius: 50%; }
+.legend .missing, .skl.missing summary::before { background: #6a6a76; }
+.legend .listed, .skl.listed summary::before { background: var(--warn); }
+
+/* ====== chips ====== */
+.chiplist { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; margin-top: 10px; }
+.skl { min-width: 0; background: var(--page-2); }
+.skl > summary, button.skl { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 36px; padding: 6px 10px; font-size: 13.5px; line-height: 1.3; text-align: left; cursor: pointer; list-style: none; overflow-wrap: anywhere; }
+.skl > summary::-webkit-details-marker { display: none; }
+.skl > summary::before { content: ""; }
+.skl small { margin-left: auto; padding-left: 6px; font-size: 12px; color: var(--ink-faint); font-variant-numeric: tabular-nums; }
+.skl:hover, .skl[open] { background: #25252c; }
+.skl > summary:focus-visible, button.skl:focus-visible { outline: 1.5px solid var(--ink-soft); outline-offset: -1.5px; }
+.skl[open] { grid-column: 1 / -1; }
+.skl > div { padding: 2px 12px 12px 26px; }
+.skl > div p { margin: 6px 0 0; font-size: 13.5px; line-height: 1.5; color: var(--ink-soft); }
+.skl > div .bits { margin-top: 4px; }
+.skl.have { color: var(--ink-soft); background: transparent; border: 1px solid var(--rule); }
+.skl.have:hover { color: var(--ink); border-color: var(--good); }
+.skl.have small.low { color: var(--warn); }
+.found details.more { margin-top: 10px; }
+.found details.more > summary { padding: 6px 0; }
+
+/* ====== one folded explanation ====== */
+.found details.how { margin-top: 34px; }
+.found details.how .sub-h { margin-top: 18px; }
+
+@media (max-width: 620px) {
+  .chiplist { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+  .tabs [role=tab] { padding: 0 10px; font-size: 13.5px; }
+  .found > .first { margin-top: 16px; padding: 12px 12px 8px; }
+}
+.found details.skl { margin: 0; border: 0; }
+.skl small { flex: none; white-space: nowrap; }
+.skl > summary > :not(small) { min-width: 0; }
+.legend span:last-child { flex-basis: 100%; }
+.legend i + span { margin-right: 10px; }

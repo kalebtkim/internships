@@ -7,6 +7,7 @@ import { quality, WEIGHTS as QUALITY_WEIGHTS } from "./quality.js";
 import { postingRole, roleField } from "./target.js";
 import { onPosting, posting } from "./posting-panel.js";
 import { CALIBRATION } from "./calibration.js";
+import { distinct, mergeFixes, topActions } from "./advice.js";
 import { HIS } from "./hisshare.js";
 import { NEEDS } from "./needs.js";
 import { BUILT, LISTS } from "./asked.js";
@@ -53,9 +54,9 @@ function onetHTML(key) {
   const o = ONET.ROLES[ONET.ID[key]];
   if (!o) return "";
   const [names, , edu, tasks] = o;
-  return `<details><summary>What the work involves, from O*NET</summary><p class="quiet">Closest occupations: ${esc(names.join(", "))}.${edu ? ` Usual education: ${esc(edu[0].toLowerCase())} (${edu[1]}% of workers), ${edu[2]}% say a bachelor's or more.` : ""}</p>
+  return `<h3 class="sub-h">What the work involves, from O*NET</h3><p class="quiet">Closest occupations: ${esc(names.join(", "))}.${edu ? ` Usual education: ${esc(edu[0].toLowerCase())} (${edu[1]}% of workers), ${edu[2]}% say a bachelor's or more.` : ""}</p>
     <ul class="plain">${tasks.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>
-    <p class="quiet">The tasks workers rate most important. This page includes information from the <a href="https://www.onetcenter.org/database.html">O*NET 31.1 Database</a> by the U.S. Department of Labor, Employment and Training Administration (USDOL/ETA). Used under the <a href="https://www.onetcenter.org/license_db.html">CC BY 4.0</a> license. O*NET® is a trademark of USDOL/ETA. Kaleb Kim has modified all or some of this information: the occupations are matched to this role by job title and only the most important tasks are shown (<a href="https://github.com/kalebtkim/internships/blob/main/research/requirements/onet.mjs">how</a>). USDOL/ETA has not approved, endorsed, or tested these modifications.</p></details>`;
+    <p class="quiet">The tasks workers rate most important. This page includes information from the <a href="https://www.onetcenter.org/database.html">O*NET 31.1 Database</a> by the U.S. Department of Labor, Employment and Training Administration (USDOL/ETA). Used under the <a href="https://www.onetcenter.org/license_db.html">CC BY 4.0</a> license. O*NET® is a trademark of USDOL/ETA. Kaleb Kim has modified all or some of this information: the occupations are matched to this role by job title and only the most important tasks are shown (<a href="https://github.com/kalebtkim/internships/blob/main/research/requirements/onet.mjs">how</a>). USDOL/ETA has not approved, endorsed, or tested these modifications.</p>`;
 }
 
 // ---------------------------------------------------------------- choosing a role
@@ -74,20 +75,37 @@ const scoreOf = (key) => {
   return scores.get(key).score;
 };
 
-/** One kind of job at a time, or both once something is typed. */
+/** How many best matches the menu lists before the fields. */
+const BEST = 5;
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const opt = (k, r, kind) => `<button type="button" class="opt" data-role="${k}" aria-current="${k === role}"><span class="opt-t">${esc(r.name)}${kind ? ` <small>${r.level === "job" ? "Full-time" : "Internship"}</small>` : ""}</span><span class="opt-n">${pct(scoreOf(k))}</span></button>`;
+
+/**
+ * Something typed: a flat list of matches. Otherwise one kind of job: the best matches for this resume, then one collapsed row per field
+ * (one open at a time) so the menu is not a wall of roles.
+ */
 function drawRoles() {
   const want = $("#find-role").value.trim().toLowerCase();
-  const shown = Object.entries(ROLES).filter(([, r]) => want ? `${r.name} ${r.group}`.toLowerCase().includes(want) : r.level === level);
-  // A name that starts with it, then one that has it, then a group that has it.
-  const rank = (r) => { const n = r.name.toLowerCase(); return n.startsWith(want) ? 2 : n.includes(want) ? 1 : 0; };
-  if (want) shown.sort(([, a], [, b]) => rank(b) - rank(a));
-  $("#role-list").innerHTML = [...Map.groupBy(shown, ([, r]) => r.group)].map(([group, roles]) => `<p class="part">${group}</p>${roles.map(([k, r]) =>
-    `<button type="button" class="opt" data-role="${k}" aria-current="${k === role}"><span class="opt-t">${esc(r.name)}${want ? ` <small>${r.level === "job" ? "Full-time" : "Internship"}</small>` : ""}</span><span class="opt-n">${pct(scoreOf(k))}</span></button>`).join("")}`).join("") || `<p class="hint">No role has that name.</p>`;
+  const entries = Object.entries(ROLES);
+  let html;
+  if (want) {
+    const shown = entries.filter(([, r]) => `${r.name} ${r.group}`.toLowerCase().includes(want));
+    // A name that starts with it, then one that has it, then a group that has it.
+    const rank = (r) => { const n = r.name.toLowerCase(); return n.startsWith(want) ? 2 : n.includes(want) ? 1 : 0; };
+    html = shown.sort(([, a], [, b]) => rank(b) - rank(a)).map(([k, r]) => opt(k, r, true)).join("") || `<p class="hint">No role has that name.</p>`;
+  } else {
+    const shown = entries.filter(([, r]) => r.level === level), fits = new Map(shown.map(([k]) => [k, scoreOf(k)]));
+    const best = shown.filter(([k]) => fits.get(k) > 0).sort(([a], [b]) => fits.get(b) - fits.get(a)).slice(0, BEST);
+    const fields = [...Map.groupBy(shown, ([, r]) => r.group)];
+    html = (best.length ? `<p class="part">Best matches for your resume</p>${best.map(([k, r]) => opt(k, r)).join("")}` : "") + `<p class="part">Browse by field</p>`
+      + fields.map(([group, roles]) => `<details class="group" name="role-field"><summary><span class="opt-t">${esc(group)}</span><small>${plural(roles.length, "role")}</small><span class="opt-n">${pct(Math.max(...roles.map(([k]) => fits.get(k))))}</span></summary>${roles.map(([k, r]) => opt(k, r)).join("")}</details>`).join("");
+  }
+  $("#role-list").innerHTML = html;
   document.querySelectorAll("#level button").forEach((b) => b.setAttribute("aria-pressed", !want && b.dataset.level === level));
 }
 const menu = $("#roles");
 menu.addEventListener("beforetoggle", (e) => {
-  if (e.newState !== "open") return;
+  if (e.target !== menu || e.newState !== "open") return;
   const r = $("#role").getBoundingClientRect();
   menu.style.setProperty("--x", `${Math.max(12, Math.min(r.left, innerWidth - 352))}px`);
   menu.style.setProperty("--y", `${r.bottom + 6}px`);
@@ -97,14 +115,16 @@ menu.addEventListener("beforetoggle", (e) => {
   drawRoles();
 });
 menu.addEventListener("toggle", (e) => {
-  if (e.newState !== "open") return;
-  $("#role-list [aria-current=true]").scrollIntoView({ block: "center" });
+  if (e.target !== menu || e.newState !== "open") return;
+  menu.scrollTop = 0;
   if (matchMedia("(hover: hover)").matches) $("#find-role").focus({ preventScroll: true });
 });
+// An opened field scrolls into view in the menu.
+menu.addEventListener("toggle", (e) => { if (e.target.matches?.("details.group") && e.target.open) e.target.scrollIntoView({ block: "start" }); }, true);
 $("#find-role").addEventListener("input", drawRoles);
 menu.addEventListener("keydown", (e) => {
-  const step = { ArrowDown: 1, ArrowUp: -1 }[e.key], all = [...menu.querySelectorAll("[data-role]")];
-  if (e.key === "Enter" && e.target.id === "find-role") { e.preventDefault(); all[0]?.click(); }
+  const step = { ArrowDown: 1, ArrowUp: -1 }[e.key], all = [...menu.querySelectorAll("[data-role], summary")].filter((b) => b.checkVisibility());
+  if (e.key === "Enter" && e.target.id === "find-role") { e.preventDefault(); all.find((b) => b.dataset.role)?.click(); }
   if (!step) return;
   e.preventDefault();
   const at = all.indexOf(document.activeElement) + step;
@@ -124,41 +144,65 @@ menu.addEventListener("click", (e) => {
 
 const spot = (p) => `<button type="button" class="bit yes" data-lines="${p.lines}">${esc(p.name)}</button>`;
 const bit = (p) => p.state === "shown" ? spot(p) : `<span class="bit ${p.state}">${esc(p.name)}</span>`;
+const cards = (items) => items.length ? `<ul class="cardlist">${items.join("")}</ul>` : "";
+const show_me = (lines, text = "Show me where") => lines?.length ? `<div class="bits"><button type="button" class="bit listed" data-lines="${lines}">${text}</button></div>` : "";
+/** A line that opens to say more, so a long list stays short until something is wanted. */
+const row = (head, body, cls = "") => `<li><details class="peek ${cls}"><summary>${head}</summary>${body}</details></li>`;
+const rows = (items) => items.length ? `<ul class="rows">${items.join("")}</ul>` : "";
+const fixRow = (h) => row(esc(h.bad), `<p>${esc(h.why)}${h.video ? ` <a href="${watch(h.video, h.at)}">Hear him say it</a>` : ""}</p>${show_me(h.lines)}`);
 
-/** Something not fully there: what is missing first, then what only sits in a skills list, then what he would find. */
-function gapHTML(r) {
+/** What to say about a skill that is not fully there: what is missing first, then what only sits in a skills list, then what he would find. */
+function gapBody(r) {
   const order = ["missing", "listed", "shown"], parts = [...r.parts].sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state));
   const alone = parts.length === 1, listed = parts.filter((p) => p.state === "listed");
   // His items are often bundles ("SQL, APIs, cloud and AI") that no one posting names whole, so a bundle shows each skill's share instead.
   const one = r.parts.length === 1 || r.any, rare = r.named != null && one && r.named < 10;
   const spread = r.label ? `The posting lists it as ${r.label}.` : r.share != null ? `${r.share}% of the postings name it.` : r.named == null ? null : one ? `${r.named}% of the postings name ${r.parts.length === 1 ? "it" : "one of these"}.` : `Postings name: ${r.parts.map((p, i) => `${p.name} ${r.partShares[i]}%`).join(", ")}.`;
   const notes = [spread, rare && "Few postings ask for it, so it matters less than his list suggests.", r.any && !alone && "One of these is enough.", listed.length && `${alone ? "It is" : listed.length === 1 ? `${listed[0].name} is` : "The yellow ones are"} only in a skills list or a title, which recruiters skip. Use ${listed.length === 1 ? "it" : "them"} in a bullet.`, r.tip].filter(Boolean);
-  return `<li${r.covered ? ` class="half"` : ""}><h3>${esc(r.say)}</h3>${alone ? "" : `<div class="bits">${parts.map(bit).join("")}</div>`}${notes.map((n) => `<p>${esc(n)}</p>`).join("")}</li>`;
+  return `${alone ? "" : `<div class="bits">${parts.map(bit).join("")}</div>`}${notes.map((n) => `<p>${esc(n)}</p>`).join("")}`;
 }
-function haveHTML(r) {
-  const lines = r.parts.flatMap((p) => p.lines), low = r.seen < FEW;
-  return `<li><button type="button" data-lines="${[...new Set(lines)]}"><span>${esc(r.say)}</span><span${low ? ` class="low"` : ""}>${low ? "Only " : ""}${pct(r.seen)} notice</span></button></li>`;
-}
-const fixHTML = (h) => `<li class="half"><h3>${esc(h.bad)}</h3><p>${esc(h.why)}${h.video ? ` <a href="${watch(h.video, h.at)}">Hear him say it</a>` : ""}</p>${h.lines.length ? `<div class="bits"><button type="button" class="bit listed" data-lines="${h.lines}">Show me where</button></div>` : ""}</li>`;
-const block = (title, count, body) => body ? `<h2>${title}${count ? `<span>${count}</span>` : ""}</h2>${body}` : "";
-const cards = (items) => items.length ? `<ul class="cardlist">${items.join("")}</ul>` : "";
-
-/** The skills postings ask for, as chips: green when in a bullet, yellow when only listed, grey when missing. */
-function askedHTML(found) {
-  return `<div class="bits">${found.map((r) => { const p = r.parts[0], s = `<small>${r.share}%</small>`;
-    return p.state === "shown" ? `<button type="button" class="bit yes" data-lines="${p.lines}">${esc(r.say)} ${s}</button>` : `<span class="bit ${p.state}">${esc(r.say)} ${s}</span>`; }).join("")}</div>`;
+/** A skill not fully there as a chip with its share: grey when missing, yellow when only listed. It opens to the how-to. */
+const skillChip = (r) => `<details class="skl ${r.parts.some((p) => p.state === "missing") ? "missing" : "listed"}"><summary>${esc(r.say)}${r.label || r.share != null ? ` <small>${r.label ?? `${r.share}%`}</small>` : ""}</summary><div>${gapBody(r)}</div></details>`;
+/** A skill already there, muted; it marks its lines on the resume. */
+const haveChip = (r) => `<button type="button" class="skl have" data-lines="${[...new Set(r.parts.flatMap((p) => p.lines))]}" title="${pct(r.seen)} of recruiters notice it">${esc(r.say)} <small${r.seen < FEW ? ` class="low"` : ""}>${pct(r.seen)}</small></button>`;
+/** The most asked for come first and the rest fold away. */
+function chips(items, make, shown = 12, quiet = "") {
+  const more = items.slice(shown);
+  return `<div class="chiplist">${items.slice(0, shown).map(make).join("")}</div>${more.length ? `<details class="more"><summary>${more.length} more${quiet}</summary><div class="chiplist">${more.map(make).join("")}</div></details>` : ""}`;
 }
 
 /** How much of the resume's work is about the role: each job or project, newest first, with what made its score. */
+const aboutRole = (e) => e.known && e.score >= 0.67;
 function relevanceHTML(rel) {
   if (!rel) return "";
   const text = (ids) => ids.map((i) => viewer.layout.lines[i].text).join(" ");
   const items = rel.entries.map((e) => {
-    const name = e.head.length ? text(e.head) : "Bullets with no title line", verdict = !e.known ? "Not counted." : e.score >= 0.67 ? "About this role." : e.score >= 0.34 ? "Partly about this role." : "Not much about this role.";
+    const name = e.head.length ? text(e.head) : "Bullets with no title line", verdict = !e.known ? "Not counted" : e.score >= 0.67 ? "About this role" : e.score >= 0.34 ? "Partly about this role" : "Not much about this role";
     const why = !e.known ? "Nothing in it says what field it is in: its title is not a kind of job and its lines name none of the role's skills. Name the tools or the field and it will count." : [e.title === true && "Its title is in the field.", e.title === false && "Its title is not in the field.", `${pct(e.lines)} of its lines name a skill of the role's field.`].filter(Boolean).join(" ");
-    return `<li${e.known && e.score >= 0.67 ? "" : ` class="half"`}><h3>${esc(name.length > 80 ? `${name.slice(0, 79)}…` : name)}</h3><p>${verdict} ${why}</p>${e.hits.length ? `<div class="bits"><button type="button" class="bit yes" data-lines="${e.hits}">Show those lines</button></div>` : ""}</li>`;
+    return row(`<span class="what-t">${esc(name.length > 80 ? `${name.slice(0, 79)}…` : name)}</span><small class="${aboutRole(e) ? "good" : "warn"}">${verdict}</small>`, `<p>${esc(why)}</p>${show_me(e.hits, "Show those lines")}`, aboutRole(e) ? "" : "half");
   });
-  return block("Is your work about this role?", rel.entries.length, `<p class="fine">Naming the right skills does not help much if the jobs and projects they sit in are about something else. Each is judged on its title and on its bullets, and the newest count most.${rel.score < 0.4 ? " Most of your work here is about something else, which holds the overall score down. If a job or project does involve this field, say so in its title line and bullets." : ""}</p>${cards(items)}`);
+  return `<p class="fine">Naming the right skills does not help much if the jobs and projects they sit in are about something else. Each is judged on its title and on its bullets, and the newest count most.${rel.score < 0.4 ? " Most of your work here is about something else, which holds the overall score down. If a job or project does involve this field, say so in its title line and bullets." : ""}</p>${rows(items)}`;
+}
+
+// ---- the tabs under the first actions
+
+let tabPick = null;   // the tab he chose, kept while he switches roles
+/** Tabs with the count of things to fix on each. The one with the most to fix is open unless he chose another. */
+function tabsHTML(panels) {
+  const open = panels.some((p) => p.id === tabPick) ? tabPick : panels.reduce((best, p) => (p.count > best.count ? p : best)).id;
+  return `<div class="tabs" role="tablist" aria-label="What to look at">${panels.map((p) => `<button type="button" role="tab" id="tab-${p.id}" data-tab="${p.id}" aria-controls="panel-${p.id}" aria-selected="${p.id === open}" tabindex="${p.id === open ? 0 : -1}">${p.title}${p.count ? `<span class="n">${p.count}<span class="sr"> to fix</span></span>` : ""}</button>`).join("")}</div>`
+    + panels.map((p) => `<div role="tabpanel" id="panel-${p.id}" aria-labelledby="tab-${p.id}" tabindex="0"${p.id === open ? "" : " hidden"}>${p.html || `<p class="fine">Nothing here for this role.</p>`}</div>`).join("");
+}
+function pickTab(id, focus = false) {
+  tabPick = id;
+  document.querySelectorAll("#found [role=tab]").forEach((t) => { const on = t.dataset.tab === id; t.setAttribute("aria-selected", on); t.tabIndex = on ? 0 : -1; if (on && focus) t.focus(); });
+  document.querySelectorAll("#found [role=tabpanel]").forEach((p) => { p.hidden = p.id !== `panel-${id}`; });
+}
+
+/** The first few actions, one line each; the reason opens under it. */
+function firstHTML(actions) {
+  if (!actions.length) return `<section class="first"><h2>Do these first</h2><p class="fine">Nothing stands out to fix for this role. The tabs below have the detail.</p></section>`;
+  return `<section class="first"><h2>Do these first</h2><ol class="todo">${actions.map((x) => `<li><details class="peek"><summary><span>${esc(x.title)}</span>${x.points ? `<small class="pts">+${x.points} points</small>` : ""}</summary><p>${esc(x.why)}</p>${show_me(x.lines, "Show me where")}</details></li>`).join("")}</ol></section>`;
 }
 
 /** Where the sample leaves the share: at 95%, a share from n postings is within about 98/sqrt(n) points. */
@@ -173,7 +217,6 @@ function results() {
   // A skill that is not fully there: the most asked for first, since a rare one matters less. His list: the least covered first.
   const gaps = scored.filter((x) => x.covered < 1).sort((x, y) => post ? (y.share ?? 0) - (x.share ?? 0) : x.covered - y.covered);
   const listedOnly = gaps.flatMap((x) => x.parts).filter((p) => p.state === "listed").length;
-  const start = gaps.slice(0, 3);
   const extra = (his ?? []).filter((x) => x.extra), asks = (his ?? []).filter((x) => x.ask), layout = habits(viewer.layout), fixes = layout.filter((h) => !h.ok), good = layout.filter((h) => h.ok);
   const full = r.level === "job", hisScored = his ? his.filter((x) => x.scored) : [];
   const hisGaps = hisScored.filter((x) => x.covered < 1).sort((x, y) => x.covered - y.covered), hisHave = hisScored.filter((x) => x.covered === 1);
@@ -193,7 +236,8 @@ function results() {
   $(".overall span").textContent = `Fit for ${r.name}`;
   // What real resumes score, so the number can be read: the same scoring run on resumes people actually made (research/resumes/calibrate.mjs).
   const field = role === "posting" ? r.posting.group : roleField(r), real = CALIBRATION.fit[field], short = CALIBRATION.onePage?.fit[field];
-  $(".range").textContent = `Likely range ${pct(whole.low)} to ${pct(whole.high)}. A judgement, not a measurement.${real ? ` For roles like this, ${beats(real.q, whole.score)} of ${real.resumes} real resumes in this field scored lower${short ? `, and ${beats(short.q, whole.score)} of ${short.resumes} one-page resumes` : ""}. The first set is mostly experienced people, not interns.` : ""}`;
+  const lower = (b) => b[0].toUpperCase() + b.slice(1);
+  $(".range").textContent = `Likely range ${pct(whole.low)} to ${pct(whole.high)}. ${real ? `${lower(beats(real.q, whole.score))} of ${real.resumes} real resumes in this field scored lower. ` : ""}A judgement, not a measurement.`;
   const cells = [["requirements", "Requirements", post ? "of what postings ask for is on your resume" : "of his list is on your resume"], ["visibility", "Visibility", `of the skills you show get noticed in ${Math.round(seconds)} seconds`], ["relevance", "Relevance", parts.relevance == null ? "no jobs or projects found to judge" : "of your work is about this role"], ["clarity", "Clarity", "of the layout and wording checks pass"]];
   document.querySelectorAll(".nums > div").forEach((el, i) => {
     const [k, name, what] = cells[i];
@@ -201,31 +245,34 @@ function results() {
   });
   const strong = strength();
   $(".quality b").textContent = pct(strong.score);
-  $(".qrange").textContent = `Likely range ${pct(strong.low)} to ${pct(strong.high)}. Does not depend on the role. ${beats(CALIBRATION.quality.q, strong.score).replace(/^o/, "O")} of ${CALIBRATION.quality.resumes} real resumes scored lower${CALIBRATION.onePage ? `, and ${beats(CALIBRATION.onePage.quality.q, strong.score)} of ${CALIBRATION.onePage.quality.resumes} one-page resumes` : ""}.`;
+  $(".qrange").textContent = `Likely range ${pct(strong.low)} to ${pct(strong.high)}. ${lower(beats(CALIBRATION.quality.q, strong.score))} of ${CALIBRATION.quality.resumes} real resumes scored lower.`;
+  const calib = `<p class="quiet">The real resumes are mostly experienced people, not interns.${real && short ? ` Among one-page resumes, ${beats(short.q, whole.score)} of ${short.resumes} in this field scored lower than your fit.` : ""}${CALIBRATION.onePage ? ` ${lower(beats(CALIBRATION.onePage.quality.q, strong.score))} of ${CALIBRATION.onePage.quality.resumes} one-page resumes scored lower than your resume quality.` : ""}</p>`;
   $(".sub").textContent = post ? `Requirements gives a skill full credit in a bullet under a job about this role, less under a job about something else, and a quarter when it is only in a skills list${a?.posting ? "" : ", weighted by how many postings name it"}. An applicant tracking system looking anywhere on the page would find ${pct(parts.listed)} of the list; ${pct(parts.bullets)} of it is in a bullet at all.` : "";
 
   const reads = post && gaps.length ? mostRead(viewer.layout, viewer.scans, 2) : [];
-  const degrees = a ? cards([educationHTML(a, degreeFit(viewer.layout, a))].filter(Boolean)) : "";
+  const fitDegree = a ? degreeFit(viewer.layout, a) : null, entries = parts.rel?.entries ?? [];
+  const qfails = strong.checks.filter((c) => !c.ok), merged = mergeFixes(fixes, qfails);
+  const goods = [...good.map((h) => h.good), ...distinct(layout, strong.checks.filter((c) => c.ok)).map((c) => c.good)];
+  const actions = topActions({ gaps, points: (x) => worth(found, x), entries, habits: fixes, checks: qfails, degree: fitDegree, text: (ids) => ids.map((i) => viewer.layout.lines[i].text).join(" ") });
+
+  const how = post ? `<p class="fine">For each one, say what you did with it and what came of it, in a bullet under a job or project. Only add what is true.</p>` : "";
+  const warn = listedOnly ? `<p class="warnline">${listedOnly === 1 ? "One skill is" : `${listedOnly} skills are`} only in a skills list, which recruiters skip. Move ${listedOnly === 1 ? "it" : "them"} into a bullet (the yellow chips).</p>` : "";
+  const skills = (scored.length ? how + warn + (gaps.length ? `<p class="legend"><i class="missing"></i><span>Not on your resume</span><i class="listed"></i><span>Only in a skills list</span><span>Select a chip to see how to fix it.</span></p>${chips(gaps, skillChip, 12, a?.posting ? "" : ", asked by fewer postings")}` : `<p class="fine">Every skill on the list is on your resume.</p>`) : "")
+    + (reads.length ? `<p class="fine">Most recruiters read these lines first, so a true skill belongs in bullets like them: ${reads.map((x) => `<button type="button" class="bit yes" data-lines="${x.line}">${esc(x.text.length > 56 ? `${x.text.slice(0, 55)}…` : x.text)}</button>`).join(" ")}</p>` : "")
+    + (have.length ? `<h3 class="sub-h">Already there <span>${have.length}</span></h3><p class="fine">The number is how many recruiters notice it. Select one to see it on your resume.</p>${chips(have, haveChip, 40)}` : "")
+    + (extra.length ? `<h3 class="sub-h">Nice to have</h3>${extra.map((x) => `<div class="bits">${x.parts.map(bit).join("")}</div>`).join("")}` : "");
+  const hisRare = hisScored.filter((x) => x.named != null && (x.parts.length === 1 || x.any) && x.named < 10);
+  const hisBlock = post && his ? `<h3 class="sub-h">His list <span>${hisScored.length}</span></h3><p class="fine">${hisRare.length ? `Few postings ask for ${hisRare.map((x) => `${esc(x.say)} (${x.named}%)`).join(", ")}, so his list may not match what this role asks for. ` : ""}${hisScored.length === 1 ? "One item" : `${hisScored.length} items`}, and you show ${Math.round(hisTotals.covered * hisScored.length)} of them. He wants about ${pct(PASS)}. His list is short, so read it next to what postings ask for.</p>${chips(hisGaps, skillChip)}${hisHave.length ? `<p class="fine">Already there:</p>${chips(hisHave, haveChip, 40)}` : ""}` : "";
   const elig = a && (a.citizen >= 15 || a.clearance >= 15)
     ? cards([`<li class="half"><h3>Eligibility they name</h3><p>${[a.citizen >= 15 && `${a.citizen}% mention U.S. citizenship or export control`, a.clearance >= 15 && `${a.clearance}% a security clearance`].filter(Boolean).join(", ")}. A resume cannot change that, but if it applies to you, say so in one line near the top (for example "U.S. citizen").</p></li>`]) : "";
-  const first = start.length > 1 ? `<div class="start-here"><h2>Start here</h2><p>${start.map((x) => `<b>${esc(x.say)}</b>${x.label ? ` <small>${x.label}, +${worth(found, x)} points</small>` : x.share ? ` <small>${x.share}% name it, +${worth(found, x)} points</small>` : ""}`).join("; ")}.${listedOnly ? ` ${listedOnly === 1 ? "One skill is" : `${listedOnly} skills are`} only in a skills list, which recruiters skip. Move ${listedOnly === 1 ? "it" : "them"} into a bullet.` : ""} Add only what is true.</p>${reads.length ? `<p class="plain">Most recruiters read these lines first, so a true skill belongs in bullets like them: ${reads.map((x) => `<button type="button" class="bit yes" data-lines="${x.line}">${esc(x.text.length > 56 ? `${x.text.slice(0, 55)}…` : x.text)}</button>`).join(" ")}</p>` : ""}</div>` : "";
-  // The postings' list can be long. The most asked for come first and the rest fold away.
-  const SHOW = 12, shown = post ? gaps.slice(0, SHOW) : gaps, more = post ? gaps.slice(SHOW) : [];
-  const how = post ? `<p class="fine">For each one, say what you did with it and what came of it, in a bullet under a job or project. Only add what is true.</p>` : "";
-  const hisRare = hisScored.filter((x) => x.named != null && (x.parts.length === 1 || x.any) && x.named < 10);
-  const hisBlock = post && his ? block("His list", hisScored.length, `<p class="fine">${hisRare.length ? `Few postings ask for ${hisRare.map((x) => `${esc(x.say)} (${x.named}%)`).join(", ")}, so his list may not match what this role asks for. ` : ""}${hisScored.length === 1 ? "One item" : `${hisScored.length} items`}, and you show ${Math.round(hisTotals.covered * hisScored.length)} of them. He wants about ${pct(PASS)}. His list is short, so read it next to what postings ask for.</p>${cards(hisGaps.map(gapHTML))}${hisHave.length ? `<ul class="have">${hisHave.map(haveHTML).join("")}</ul>` : ""}`) : "";
-  $("#found").innerHTML = first + block("Fix these", gaps.length, how + cards(shown.map(gapHTML)) + (more.length ? `<details class="more"><summary>${more.length} more${a?.posting ? "" : ", asked by fewer postings"}</summary>${cards(more.map(gapHTML))}</details>` : ""))
-    + block("Already there", have.length, have.length ? `<ul class="have">${have.map(haveHTML).join("")}</ul>` : "")
-    + relevanceHTML(parts.rel)
-    + hisBlock
-    + block("Your degree", 0, degrees)
-    + block("Also asked", 0, elig)
-    + block("Layout and wording", fixes.length, `${cards(fixes.map(fixHTML))}${good.length ? `<p class="fine">Good: ${esc(good.map((h) => h.good.toLowerCase()).join(", "))}.</p>` : ""}`)
-    + block("How well it is built", strong.checks.filter((c) => !c.ok).length, `<p class="fine">These do not depend on the role: they are what makes a resume worth reading for any job.</p>${cards(strong.checks.filter((c) => !c.ok).map(fixHTML))}${strong.checks.some((c) => c.ok) ? `<p class="fine">Good: ${esc(strong.checks.filter((c) => c.ok).map((c) => c.good.toLowerCase()).join(", "))}.</p>` : ""}`)
-    + block("Ask yourself", 0, cards(asks.map((q) => `<li class="ask"><h3>${esc(q.say)}</h3><p>${esc(q.ask)}</p></li>`)))
-    + block("Nice to have", 0, extra.map((x) => `<div class="bits">${x.parts.map(bit).join("")}</div>`).join(""))
-    + onetHTML(role)
-    + `<details><summary>How the scores work</summary>
+  const degree = (a ? cards([educationHTML(a, fitDegree)].filter(Boolean)) : "") + elig + hisBlock + (asks.length ? `<h3 class="sub-h">Ask yourself</h3>${cards(asks.map((q) => `<li class="ask"><h3>${esc(q.say)}</h3><p>${esc(q.ask)}</p></li>`))}` : "");
+  $("#found").innerHTML = firstHTML(actions) + tabsHTML([
+    { id: "skills", title: "Skills", count: gaps.length, html: skills },
+    { id: "work", title: "Your work", count: entries.filter((e) => !aboutRole(e)).length, html: relevanceHTML(parts.rel) },
+    { id: "layout", title: "Layout and wording", count: merged.length, html: `${rows(merged.map(fixRow))}${goods.length ? `<p class="fine">Good: ${esc(goods.map((g) => g.toLowerCase()).join(", "))}.</p>` : ""}<p class="fine">Layout and wording mostly come from his videos. How well it is built does not depend on the role.</p>` },
+    { id: "degree", title: "Degree and his list", count: (fitDegree && (fitDegree.state === "none" || fitDegree.state === "other") ? 1 : 0) + (post ? hisGaps.length : 0), html: degree },
+  ])
+    + `<details class="how"><summary>How this is worked out</summary>${onetHTML(role)}${calib}
       <p class="quiet">The counts of what postings ask for were made on ${builtOn()} and are redone every few months (research/requirements/rebuild.sh).</p>
       <p class="quiet"><b>Requirements</b> ${a?.posting ? `is the share of the posting's skills that are on your resume. A required skill counts in full and a preferred one half, and it is out of everything the posting lists, so a resume that shows every required skill but no preferred one scores below 100%. The list was read by an AI model and checked against the posting's text.` : post ? `is how much of what postings ask for is on your resume, out of what a typical posting names: about ${parts.typical} of the ${found.length} skills listed, the most-named first. Showing that much scores 100%, because nobody needs every skill and a posting that names Python rarely names all the other languages. Each skill counts as many points as the share of postings that name it. Read it as how much of the usual wording you cover, not as a chance of an interview.` : "is the share of his list for this role that you show in a bullet."}${post ? ` Where a skill sits matters: in a bullet under a job or project that is about the role it counts in full; under one about something else it counts 20% plus the rest in proportion to how much that job is about the role; only in a skills list it counts half, scaled down again when the work behind the list is not about the role. And only the best few count: a typical posting names about ${parts.typical} of the skills, so that many of the skills worth most to your resume are measured against the same number of the most-named ones. So listing every skill under an unrelated job, or in a long skills list, does not score like doing the work.` : ""}</p>
       <p class="quiet"><b>Visibility</b> is, of the skills that count, the share the simulated recruiters would see on the lines they read in the time you chose, so a missing skill is held against Requirements and not twice. <b>Clarity</b> is the share of the layout and wording checks that pass, nearly all from his videos.</p>
@@ -259,7 +306,7 @@ async function open(read) {
   try {
     if (!await viewer.open(await read())) return;
     say("");
-    scores.clear(); neat = null; built = null;
+    scores.clear(); neat = null; built = null; tabPick = null;
     const [first] = viewer.layout.pages;
     $("#work").style.setProperty("--shape", first.width / first.height);
     $("#start").hidden = true;
@@ -330,7 +377,17 @@ function mark(ids) {
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 for (const type of ["pointerover", "focusin"]) $("#found").addEventListener(type, (e) => mark(linesIn(e)));
 for (const type of ["pointerleave", "focusout"]) $("#found").addEventListener(type, () => mark([]));
+$("#found").addEventListener("keydown", (e) => {
+  const tabs = [...document.querySelectorAll("#found [role=tab]")], at = tabs.indexOf(e.target);
+  if (at < 0) return;
+  const to = { ArrowRight: (at + 1) % tabs.length, ArrowLeft: (at + tabs.length - 1) % tabs.length, Home: 0, End: tabs.length - 1 }[e.key];
+  if (to === undefined) return;
+  e.preventDefault();
+  pickTab(tabs[to].dataset.tab, true);
+});
 $("#found").addEventListener("click", (e) => {
+  const tab = e.target.closest("[role=tab]");
+  if (tab) return pickTab(tab.dataset.tab);
   const lines = linesIn(e);
   if (!lines.length) return;
   mark(lines);

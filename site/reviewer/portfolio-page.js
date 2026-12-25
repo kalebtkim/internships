@@ -3,7 +3,8 @@
 import { ROWS, SCREEN, density, featuresFromPixels, reachError, scaleFor, visitShare } from "./attention.js";
 import { DATA } from "./attention-data.js";
 import { clean, show } from "./read.js";
-import { SOURCES as SITE_SOURCES, WEIGHTS as SITE_WEIGHTS, overall as siteOverall, review as reviewSite } from "./portfolio.js";
+import { pickPages } from "./crawl.js";
+import { SOURCES as SITE_SOURCES, WEIGHTS as SITE_WEIGHTS, assess, overall as siteOverall, review as reviewSite, topFixes } from "./portfolio.js";
 import { LimitError, WEIGHTS as GITHUB_WEIGHTS, load as loadGithub, parseTarget, review as reviewGithub } from "./github.js";
 import { onPosting, posting } from "./posting-panel.js";
 
@@ -19,6 +20,8 @@ let seconds = 7, view = "glance", page = null, picture = null, features = null, 
 // What a real browser photographed of the whole page (a site, or a GitHub profile), when the server could: { url, img, width, height }. `look` is which
 // of the site's two pictures is on the desk: the photograph ("shot") or the cleaned page the checks measure ("page").
 let real = null, look = "page", photoNote = "";
+// The site being read: { pages: [{ url, label, kind, page, cleaned, photo, features }], current, links, reading, skipped }. Pages after the first arrive while it is read.
+let site = null, runId = 0, activeTab = null;
 
 const say = (text, busy = false) => { const el = $("#p-say"); el.hidden = !text; el.textContent = text; el.classList.toggle("busy", busy); };
 
@@ -91,23 +94,53 @@ function roleHTML(fit, p, where) {
 }
 const roleCell = (r) => (r.role ? cell("Role fit", r.parts.role, "of what the posting asks for is shown here: its skills, and whether it says what field you work in") : "");
 
+// ---- what a visitor reads: the numbers, the few things to fix first, then the rest in tabs
+
+const markOf = (c) => (c.advisory ? "Advice" : c.ok ? "Good" : c.partial > 0 ? "Partly" : "Fix");
+/** One check, compact: what was found, and if it fails what to do, how common it is among real portfolios and where that comes from. */
+const row = (c) => `<li class="row ${c.advisory ? "advice" : c.ok ? "ok" : c.partial > 0 ? "part" : "bad"}"><h3><span class="mark">${markOf(c)}</span> ${esc(c.label)}${c.where ? ` <small>${esc(c.where)}</small>` : ""}</h3>${c.ok ? "" : `<p>${esc(c.fix)}</p>`}${c.base ? `<p class="base">${esc(c.base)}</p>` : ""}<p class="src">${sourceLink(c.source)}${c.also ? `, ${sourceLink(c.also)}` : ""}</p></li>`;
+const fails = (cs) => cs.filter((c) => !c.ok && !c.advisory).length;
+
+/** The first seconds: where the eye lands on the three things a viewer should get, on the home page. */
+function firstHTML(a) {
+  const err = reachError(seconds, true);
+  return `<p class="quiet">Where viewers look on your <b>home page</b> in the first ${secs(seconds)}, for your name, your work and a way to reach you. Choose another time above the picture.</p>
+    <ul class="cardlist">${Object.entries(a.home.groups).map(([k, x]) => `<li${x.found && x.placement >= 0.5 ? "" : ' class="half"'}><h3>${esc(x.label)}</h3><p>${x.found ? `${x.found} on the page. About ${pct(Math.max(0, x.reach - err))} to ${pct(Math.min(1, x.reach + err))} of viewers look at one of them in ${secs(seconds)}. ${x.high - x.low > 0.6 ? `Something this small gets at most ${pct(x.best)} of viewers wherever it sits, and the model is not exact enough to say where in that range it falls.` : `It sits at ${pct(x.low)} to ${pct(x.high)} of the best spot for something its size, which would be ${pct(x.best)}.`}` : "Not found on the page."}</p>${x.found ? `<div class="bits"><button type="button" class="bit yes" data-mark="${k}">Show me where</button></div>` : ""}<p class="src">${sourceLink(SITE_SOURCES[x.sourceId])}, ${sourceLink(SITE_SOURCES.ueyes)}</p></li>`).join("")}</ul>`;
+}
+/** One row per page read, with a button to put its picture and heat on the desk, and what it shows in its own first seconds. */
+function pagesHTML(a) {
+  const rows = site.pages.map((p, i) => {
+    const r = a.reviews[i], on = i === site.current;
+    return `<li class="row${on ? " ok" : ""}"><h3>${esc(p.label)} <small>${esc(new URL(p.page.url ?? p.url).pathname)}</small></h3><p>${p.photo ? "Photographed." : "Read without a photograph."} In its first ${secs(seconds)}: ${Object.values(r.groups).filter((g) => g.found).map((g) => `${esc(g.label.toLowerCase())} ${pct(g.placement)}`).join(", ") || "nothing the review looks for"} of the best spot. ${fails(r.standards)} page standards failing.</p><div class="bits"><button type="button" class="bit ${on ? "yes" : ""}" data-page="${i}">${on ? "Showing" : "Show its heat"}</button></div></li>`;
+  });
+  const skipped = (site.skipped ?? []).map((s) => `<li class="row bad"><h3>${esc(s.label)} <small>${esc(new URL(s.url).pathname)}</small></h3><p>Not read: ${esc(s.error)}</p></li>`);
+  return `<p class="quiet">The home page is read first, then up to four more pages of the same site: projects, about, contact or resume, writing. Projects, Reach and Reliability are judged over all of them; the first seconds on the home page only.${site.reading ? ` <b>${esc(site.reading)}</b>` : ""}</p><ul class="cardlist">${rows.join("")}${skipped.join("")}</ul>`;
+}
+
 function siteResults() {
-  const r = reviewSite(page, { seconds, grid: density(seconds, seconds > 1 ? siteFeatures : null), posting: posting() }), err = reachError(seconds, true), o = siteOverall(r.parts, { visibility: r.margin });
-  const g = Object.entries(r.groups);
+  const pages = site.pages.map((p) => p.page);
+  const a = assess(pages, { seconds, grids: site.pages.map((p) => density(seconds, seconds > 1 ? p.features : null)), posting: posting(), links: site.links }), o = siteOverall(a.parts, { first: a.margin });
+  const fixes = topFixes(a, 4), c = a.categories;
+  const tabs = [
+    { id: "first", name: "First seconds", n: Object.values(a.home.groups).filter((g) => g.placement < 0.5).length, html: firstHTML(a) },
+    { id: "projects", name: "Projects", n: fails(c.projects), html: `<ul class="cardlist rows">${c.projects.map(row).join("")}</ul>` },
+    { id: "reach", name: "Reach", n: fails(c.reach), html: `<ul class="cardlist rows">${[...c.reach, ...c.advice].map(row).join("")}</ul>` },
+    { id: "reliability", name: "Reliability", n: fails(c.reliability), html: `<ul class="cardlist rows">${c.reliability.map(row).join("")}</ul>${site.links ? "" : `<p class="quiet">${site.checking ? "Checking the links…" : "The links could not be checked."}</p>`}<div id="p-vitals"></div>` },
+    { id: "pages", name: `Pages (${site.pages.length})`, n: 0, html: pagesHTML(a) },
+    ...(a.role ? [{ id: "role", name: "Role fit", n: a.role.found.filter((s) => !s.hit && s.label === "required").length, html: roleHTML(a.role, posting(), "Your site") }] : []),
+  ];
+  activeTab = tabs.some((t) => t.id === activeTab) ? activeTab : (tabs.slice(1, 4).sort((x, y) => y.n - x.n)[0].n ? tabs.slice(1, 4).sort((x, y) => y.n - x.n)[0].id : "first");
   $("#p-results").innerHTML = `
-    <h2 class="what">${esc(page.title || new URL(page.url).hostname)}</h2>
+    <h2 class="what">${esc(site.pages[0].page.title || new URL(site.pages[0].page.url).hostname)}</h2>
     ${hero(o, "Overall for this portfolio")}
-    <div class="nums${r.role ? " four" : ""}">${cell("Visibility", r.parts.visibility, `how well your name, your code and a way to reach you are placed for the first ${secs(seconds)}, as a share of the best spot for things their size, give or take ${points(r.margin)}`)}${cell("Standards", r.parts.standards, "of the page checks pass, each from Lighthouse or WCAG")}${cell("Evidence", r.parts.evidence, "of the two things employers said they read are here")}${roleCell(r)}</div>
-    <p class="quiet sub">${photoNote ? `${esc(photoNote)} ` : ""}${real ? "A browser opened your page and photographed all of it. The colours are drawn on that photograph, and Visibility reads its contrast and edges as well as where things sit. Show the cleaned page to see what the checks measured." : siteFeatures && seconds > 1 ? "Visibility also reads your screenshot's contrast and edges." : `Visibility is estimated from where things sit, so a page that does not fill the screen, like one narrow column, is under-estimated. <label class="link">Add a screenshot<input class="sr" type="file" accept="image/*" data-for="site"></label> of the top of this page and it also reads the page's contrast and edges, which tested more accurate at 3 and 7 seconds.`}</p>
-    ${r.nojs ? `<p class="quiet sub">This page has almost no text until its scripts run, and nothing here runs them. The preview and the checks may be missing most of it.</p>` : ""}
-    ${r.role ? roleHTML(r.role, posting(), "Your page") : ""}
-    <h2>Where eyes land<span>${seconds} s</span></h2>
-    <ul class="cardlist">${g.map(([k, x]) => `<li${x.found && x.placement >= 0.5 ? "" : ' class="half"'}><h3>${esc(x.label)}</h3><p>${x.found ? `${x.found} on the page. About ${pct(Math.max(0, x.reach - err))} to ${pct(Math.min(1, x.reach + err))} of viewers look at one of them in ${secs(seconds)}. ${x.high - x.low > 0.6 ? `Something this small gets at most ${pct(x.best)} of viewers wherever it sits, and the model is not exact enough to say where in that range it falls.` : `It sits at ${pct(x.low)} to ${pct(x.high)} of the best spot for something its size, which would be ${pct(x.best)}.`}` : "Not found on the page."}</p>${x.found ? `<div class="bits"><button type="button" class="bit yes" data-mark="${k}">Show me where</button></div>` : ""}<p class="src">${sourceLink(SITE_SOURCES[x.sourceId])} and ${sourceLink(SITE_SOURCES.ueyes)}</p></li>`).join("")}</ul>
-    <h2>What employers said they read<span>${r.evidence.length}</span></h2><ul class="cardlist">${r.evidence.map(check).join("")}</ul>
-    <h2>Page standards<span>${r.standards.length}</span></h2><ul class="cardlist">${r.standards.map(check).join("")}</ul>
-    <div id="p-vitals"></div>
+    <div class="nums${a.role ? " five" : " four"}">${cell("First seconds", a.parts.first, `how well your name, your work and a way to reach you are placed on the home page for the first ${secs(seconds)}, as a share of the best spot for things their size, give or take ${points(a.margin)}`)}${cell("Projects", a.parts.projects, "of what reviewers look for in the work: three projects, code, a live demo, tools named, a result, what you did")}${cell("Reach", a.parts.reach, "of what tells them what you do and lets them reach you: headline, email, resume, profiles, a live site")}${cell("Reliability", a.parts.reliability, "of the checks that it works pass: links, text without scripts, phones, page standards. It only holds the score back")}${a.role ? roleCell({ role: a.role, parts: a.parts }) : ""}</div>
+    <p class="quiet sub">${photoNote ? `${esc(photoNote)} ` : ""}${site.pages.length > 1 ? `${site.pages.length} pages read.` : "One page read."} ${real ? "The colours are drawn on a photograph of the page taken by a real browser, and its contrast and edges feed the model." : siteFeatures && seconds > 1 ? "The colours also read your screenshot's contrast and edges." : `Without a photograph the first seconds are estimated from where things sit, so a page that does not fill the screen is under-estimated. <label class="link">Add a screenshot<input class="sr" type="file" accept="image/*" data-for="site"></label> of the top of this page for the page's contrast and edges.`}${site.reading ? ` <b>${esc(site.reading)}</b>` : ""}</p>
+    ${a.nojs ? `<p class="quiet sub">This page has almost no text until its scripts run. A browser read it after they ran, but link previews and crawlers will not.</p>` : ""}
+    <section class="fixfirst"><h2>${fixes.length ? "Fix these first" : "Nothing urgent"}<span>${fixes.length}</span></h2>${fixes.length ? `<ol>${fixes.map((x) => `<li><b>${esc(x.label)}</b><p>${esc(x.fix)}</p></li>`).join("")}</ol>` : `<p class="quiet">Every check that counts passes and the home page puts your name, work and contact where viewers look. Read the tabs for the detail.</p>`}</section>
+    <div class="tabs" role="tablist" aria-label="The rest of the review">${tabs.map((t) => `<button type="button" role="tab" id="pt-${t.id}" data-tab="${t.id}" aria-controls="pp-${t.id}" aria-selected="${t.id === activeTab}" tabindex="${t.id === activeTab ? 0 : -1}">${esc(t.name)}${t.n ? ` <b>${t.n}</b>` : ""}</button>`).join("")}</div>
+    ${tabs.map((t) => `<div role="tabpanel" id="pp-${t.id}" aria-labelledby="pt-${t.id}"${t.id === activeTab ? "" : " hidden"}>${t.html}</div>`).join("")}
     ${howSite()}`;
-  vitals(page.url);
+  vitals(site.pages[0].page.url);
 }
 const ms = (v) => (v >= 1000 ? `${(v / 1000).toFixed(1)} s` : `${Math.round(v)} ms`);
 /** Load speed from Google, if this site has a key for it. A card between the checks and the explanation; the scores do not use it. */
@@ -124,10 +157,11 @@ async function vitals(url) {
 }
 function howSite() {
   return `<details><summary>How the scores work</summary>
-    <p class="quiet"><b>Visibility</b> asks, for your name (the first big heading), your links to code and your ways to be reached: how likely is a viewer to look at it, compared with the best spot on the screen for something that size? A small link can never be looked at by most viewers, so it is judged against what its size allows, and the three are averaged. The likelihood comes from where 62 people looked on 495 web pages in UEyes, a free-viewing eye-tracking study (CHI 2023). On pages the model had not seen, the chance of looking at a region with something in it was off by about ${points(reachError(1, true))}, ${points(reachError(3, true))} and ${points(reachError(7, true))} at 1, 3 and 7 seconds, which is why it is shown with a margin. Those people were not recruiters and had no task, and none of the pages was a portfolio.</p>
-    <p class="quiet"><b>Standards</b> counts the page checks that pass. <b>Evidence</b> counts the two things employers in a 2013 interview study said they read: your code and your GitHub. No study links any of these to interviews or offers.</p>
-    <p class="quiet"><b>Role fit</b>, when a job posting is given, is the weighted share of its skills that appear in the page's text (required in full, preferred half) and, for a quarter, whether the title, description or top headings use the posting's words for its field. A skill has to be written on the page to count, so a project that uses it but never says so does not.</p>
-    <p class="quiet"><b>Overall</b> is how well the page does what a portfolio is for, Visibility (60%) and Evidence (40%) and, with a posting, Role fit, held back by up to 30% when the page fails its standards checks, so a clean page cannot make up for hiding your work. The range is the lowest and highest result under ${Object.keys(SITE_WEIGHTS).length} ways of weighing these, with the visibility margin added: ${esc(setsText(SITE_WEIGHTS))}. Read the range, not the middle.</p>
+    <p class="quiet"><b>First seconds</b> asks, for your name (the first big heading), your work (links to code, live links and project headings) and your ways to be reached: how likely is a viewer to look at it, compared with the best spot on the screen for something that size? A small link can never be looked at by most viewers, so it is judged against what its size allows, and the three are averaged. The likelihood comes from where 62 people looked on 495 web pages in UEyes, a free-viewing eye-tracking study (CHI 2023). On pages the model had not seen, the chance of looking at a region with something in it was off by about ${points(reachError(1, true))}, ${points(reachError(3, true))} and ${points(reachError(7, true))} at 1, 3 and 7 seconds, which is why it is shown with a margin. Those people had no task and were not recruiters.</p>
+    <p class="quiet"><b>Projects</b>, <b>Reach</b> and <b>Reliability</b> are each the share of their checks that pass, counted over every page read, with partial credit for fewer than three projects or tools. What each asks comes from what hiring managers and developers said they look at, and from a count of what 72 real developer homepages contain (a company's count, not a survey), shown beside the check. The surveys: Marlow &amp; Dabbish 2013 (7 employers), Profy.dev 2021 (60+ hiring managers of developers) and UXfolio 2026 (100+ hiring decision-makers, for design portfolios, so it speaks for how reviewers treat any portfolio but not for developers' hiring). No study links any of these to interviews or offers.</p>
+    <p class="quiet"><b>Links</b> are asked for by this site's server, one request each, up to 25. Only an answer saying the page is gone (404, 410, a server error) counts as broken; a site that turns the request away proves nothing and is left out.</p>
+    <p class="quiet"><b>Role fit</b>, when a job posting is given, is the weighted share of its skills that appear in the text of the pages read (required in full, preferred half) and, for a quarter, whether the title, description or top headings use the posting's words for its field. A skill has to be written on the page to count.</p>
+    <p class="quiet"><b>Overall</b> is how well the site does what a portfolio is for, First seconds (30%), Projects (40%) and Reach (30%) and, with a posting, Role fit, held back by up to 30% when it is unreliable, so a clean page cannot make up for hiding your work. The range is the lowest and highest result under ${Object.keys(SITE_WEIGHTS).length} ways of weighing these, with the first-seconds margin added: ${esc(setsText(SITE_WEIGHTS))}. Read the range, not the middle.</p>
     <p class="quiet">The "whole visit" colours use Nielsen Norman Group's published shares, 57% of viewing above the fold and 80% on the left half, from 120 people on pages in general. Sources for every number: <a href="${SOURCE_FILE}">research/reviewer/SOURCES.md</a>.</p></details>`;
 }
 
@@ -181,37 +215,118 @@ async function pictureOf(url) {
     return await readShot(await r.blob());
   } catch { return null; }
 }
+/** Loads the current page's cleaned HTML into the visible frame, unless it is already there. */
+function loadFrame() {
+  const p = site.pages[site.current];
+  if (frame.dataset.at === `${runId}:${site.current}`) return;
+  frame.dataset.at = `${runId}:${site.current}`;
+  frame.setAttribute("sandbox", "allow-same-origin");   // no scripts, no forms, no navigation
+  frame.style.width = `${SCREEN.width}px`; frame.style.height = `${p.page.height}px`; frame.srcdoc = p.cleaned.html;
+}
 /** Puts the site's photograph or its cleaned page on the desk. Marks and measurements belong to the cleaned page, so they are shown on it. */
 function setLook(next) {
   look = real ? next : "page";
   const onShot = look === "shot";
+  if (!onShot) loadFrame();
   frame.hidden = onShot; shot.hidden = !onShot;
   height = onShot ? real.height : page.height; width = onShot ? real.width : SCREEN.width;
   $("#p-look").hidden = !real; $("#p-look").textContent = onShot ? "Show the cleaned page" : "Show the photograph";
   fit();
 }
+/** Puts page i of the site on the desk, with its heat, and keeps looking at the photograph if it has one. */
+function showPage(i) {
+  site.current = i;
+  const p = site.pages[i];
+  page = p.page; siteFeatures = p.features ?? null; real = p.photo ? { url: p.photo.url, img: p.photo.img, width: p.photo.img.naturalWidth, height: p.photo.img.naturalHeight } : null;
+  if (real) shot.src = real.url;
+  renderPageStrip();
+  setLook(real && look !== "page" ? "shot" : real ? "shot" : "page");
+}
+/** One button per page read, above the picture; hidden while there is only the home page. */
+function renderPageStrip() {
+  const strip = $("#p-pages");
+  strip.hidden = site.pages.length < 2;
+  strip.replaceChildren(...site.pages.map((p, i) => Object.assign(document.createElement("button"), { type: "button", className: "btn", textContent: i === 0 ? "Home" : p.label, title: p.url, ariaPressed: String(i === site.current), onclick: () => { showPage(i); siteResults(); } })));
+}
+
+// ---- reading a whole site
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** The page laid out where it can be measured but not seen, so the one on the desk is not disturbed. */
+async function measure(cleaned) {
+  const f = document.createElement("iframe");
+  f.setAttribute("aria-hidden", "true"); f.tabIndex = -1; f.style.cssText = "position:fixed;left:-10000px;top:0;border:0;visibility:hidden";
+  document.body.append(f);
+  try { return await show(f, cleaned); } finally { f.remove(); }
+}
+/**
+ * One page, as { reply: { html, url }, photo, raw } or { error }. A browser opens it and photographs all of it where the server can; where it cannot
+ * (not set up, out of time, the page would not open) the page's HTML is read as before and there is no photograph. `raw` is the HTML as sent, before scripts,
+ * for whether the page is empty without them. A busy service is asked again once, after the ten seconds the free plan makes it wait.
+ */
+async function fetchOne(url, { home = false } = {}) {
+  let reply = await snapshotOf(url);
+  if (reply?.busy && !home) { await sleep(10_500); reply = await snapshotOf(url); }
+  const note = reply?.error ? `No photograph was taken: ${reply.error}` : "";
+  let photo = null, raw = null;
+  const asSent = async () => { try { const r = await fetch(`/api/page?u=${encodeURIComponent(url)}`); return r.status === 401 ? { error: "You are signed out. Reload and sign in again." } : await r.json(); } catch { return { error: "Could not reach the site's page reader." }; } };
+  if (reply && !reply.error && reply.html) {
+    if (reply.screenshot) photo = await readShot(blobOf(reply.screenshot));
+    if (home) { const sent = await asSent(); if (!sent.error) raw = clean(sent.html, sent.url).facts; }
+  } else {
+    say("Fetching the page", true);
+    reply = await asSent();
+    if (reply.error) return { error: reply.error };
+  }
+  return { reply, photo, raw, note };
+}
+/** The addresses on the pages read worth checking, code and live links first, at most 25. */
+function linksOf(pages) {
+  const all = pages.flatMap((p) => p.page.links.map((l) => l.href)).filter((h) => /^https?:/i.test(h)).map((h) => h.replace(/#.*$/, ""));
+  const rank = (h) => (/github\.com\/[^/]+\/[^/]+/i.test(h) ? 0 : /github\.com|linkedin\.com/i.test(h) ? 2 : 1);
+  return [...new Set(all)].sort((x, y) => rank(x) - rank(y)).slice(0, 25);
+}
+async function checkLinks(run) {
+  site.checking = true; siteResults();
+  let reply = null;
+  try { const r = await fetch("/api/links", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ urls: linksOf(site.pages) }) }); if (r.ok) reply = (await r.json()).links; } catch { /* the check is left out */ }
+  if (run !== runId) return;
+  site.checking = false; site.links = reply; siteResults();
+}
+/** After the home page: the other pages worth reading, one at a time, each added to the review as it arrives. */
+async function crawl(run) {
+  const picks = pickPages(site.pages[0].page.url, site.pages[0].page.links);
+  checkLinks(run);
+  for (const [n, pick] of picks.entries()) {
+    if (run !== runId) return;
+    site.reading = `Reading ${pick.label} (${n + 1} of ${picks.length}).`; siteResults();
+    const got = await fetchOne(pick.url);
+    if (run !== runId) return;
+    if (got.error) { (site.skipped ??= []).push({ ...pick, error: got.error }); continue; }
+    const cleaned = clean(got.reply.html, got.reply.url), measured = await measure(cleaned);
+    if (run !== runId) return;
+    site.pages.push({ ...pick, page: { ...measured, url: got.reply.url, words: null }, cleaned, photo: got.photo, features: got.photo?.features });
+    renderPageStrip();
+  }
+  site.reading = ""; renderPageStrip(); siteResults();
+  if (site.pages.length > 1) checkLinks(run);
+}
 
 async function runSite(url) {
+  const run = ++runId;
   say("Opening your page in a browser and photographing all of it", true);
-  let reply = await snapshotOf(url), taken = null;
-  photoNote = reply?.error ? `No photograph was taken: ${reply.error}` : "";
-  if (reply && !reply.error && reply.screenshot) taken = await readShot(blobOf(reply.screenshot));
-  if (!reply || reply.error || !reply.html) {
-    // The photograph service is not set up, is busy, or could not open the page: read the page's HTML as before, without a photograph.
-    say("Fetching your page", true);
-    try { const r = await fetch(`/api/page?u=${encodeURIComponent(url)}`); reply = r.status === 401 ? { error: "You are signed out. Reload and sign in again." } : await r.json(); } catch { reply = { error: "Could not reach the site's page reader." }; }
-    if (reply.error) return say(reply.error);
-    taken = null;
-  }
+  const got = await fetchOne(url, { home: true });
+  if (got.error) return say(got.error);
   say("Laying the page out", true);
-  const cleaned = clean(reply.html, reply.url);
-  open("site"); view = "glance"; picture = null; features = null; github = null; width = SCREEN.width;
-  real = taken ? { url: taken.url, img: taken.img, width: taken.img.naturalWidth, height: taken.img.naturalHeight } : null;
-  siteFeatures = taken ? taken.features : null;
-  if (real) shot.src = real.url;
-  page = { ...(await show(frame, cleaned)), url: reply.url };   // the frame must be on show while it is measured
-  height = page.height; say("");
-  setLook(real ? "shot" : "page"); siteResults();
+  photoNote = got.note;
+  const cleaned = clean(got.reply.html, got.reply.url), measured = await measure(cleaned);
+  // A browser-rendered page has its text; whether it is empty without scripts is read from the HTML as sent.
+  const homePage = { ...measured, url: got.reply.url, ...(got.raw ? { words: got.raw.words, scripts: got.raw.scripts } : got.photo ? { words: null } : {}) };
+  open("site"); view = "glance"; picture = null; features = null; github = null; width = SCREEN.width; look = "page"; activeTab = null;
+  site = { pages: [{ url: got.reply.url, label: "Home", kind: "home", page: homePage, cleaned, photo: got.photo, features: got.photo?.features }], current: 0, links: null, reading: "", skipped: [] };
+  frame.dataset.at = "";
+  say(""); showPage(0); siteResults();
+  crawl(run);
 }
 async function runGithub(user) {
   say("Reading your GitHub and photographing your profile", true);
@@ -271,14 +386,28 @@ $("#p-form").addEventListener("submit", (e) => {
 });
 root.addEventListener("change", (e) => { const input = e.target; if (input.matches("input[type=file]")) { (input.dataset.for === "site" ? addSiteShot : runShot)(input.files[0]); input.value = ""; } });
 $("#p-times").addEventListener("click", (e) => {
-  const b = e.target.closest("button"); if (!b || (!page && !picture)) return;
-  if (b.dataset.s === "visit") view = "visit"; else { view = "glance"; seconds = +b.dataset.s; if (page) siteResults(); }
+  const b = e.target.closest("button"); if (!b || (!site && !picture)) return;
+  if (b.dataset.s === "visit") view = "visit"; else { view = "glance"; seconds = +b.dataset.s; if (site) siteResults(); }
   draw();
 });
+/** Shows one tab of the review and hides the others, without drawing the review again. */
+function pickTab(id, focus = false) {
+  activeTab = id;
+  root.querySelectorAll("[role=tab]").forEach((t) => { const on = t.dataset.tab === id; t.setAttribute("aria-selected", String(on)); t.tabIndex = on ? 0 : -1; if (on && focus) t.focus(); });
+  root.querySelectorAll("[role=tabpanel]").forEach((p) => { p.hidden = p.id !== `pp-${id}`; });
+}
+root.addEventListener("keydown", (e) => {
+  const tab = e.target.closest?.("[role=tab]"); if (!tab || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
+  const all = [...root.querySelectorAll("[role=tab]")], at = all.indexOf(tab);
+  const next = e.key === "Home" ? 0 : e.key === "End" ? all.length - 1 : (at + (e.key === "ArrowRight" ? 1 : -1) + all.length) % all.length;
+  e.preventDefault(); pickTab(all[next].dataset.tab, true);
+});
 $("#p-hide").addEventListener("click", () => { const off = root.classList.toggle("bare"); $("#p-hide").textContent = off ? "Show colors" : "Hide colors"; });
-$("#p-again").addEventListener("click", () => { $("#p-start").hidden = false; $("#p-work").hidden = true; page = null; picture = null; siteFeatures = null; github = null; real = null; look = "page"; $("#p-url").focus(); });
+$("#p-again").addEventListener("click", () => { $("#p-start").hidden = false; $("#p-work").hidden = true; page = null; picture = null; siteFeatures = null; github = null; real = null; look = "page"; site = null; runId++; $("#p-url").focus(); });
 $("#p-look").addEventListener("click", () => setLook(look === "shot" ? "page" : "shot"));
 root.addEventListener("click", (e) => {
+  const pg = e.target.closest("[data-page]"); if (pg && site) { showPage(+pg.dataset.page); siteResults(); return; }
+  const tabButton = e.target.closest("[data-tab]"); if (tabButton) { pickTab(tabButton.dataset.tab); return; }
   const b = e.target.closest("[data-mark]"); if (!b || !page) return;
   if (look === "shot") setLook("page");   // the marks are measured on the cleaned page
   const scale = sheet.clientWidth / width, r = reviewSite(page, { seconds }).groups[b.dataset.mark];
@@ -289,6 +418,6 @@ root.addEventListener("click", (e) => {
 // A posting given or changed after a page or profile is open judges that page or profile against it.
 onPosting(() => {
   if ($("#p-work").hidden) return;
-  if (page) siteResults(); else if (github) githubResults(github.user, github.data);
+  if (site) siteResults(); else if (github) githubResults(github.user, github.data);
 });
 export const openShot = runShot;

@@ -65,6 +65,19 @@ Each is computed from the page's HTML, so it is a fact about the page and not a 
 
 See `ueyes.py` and `RESULTS.md` in this folder.
 
+## 6. What hiring managers and developers say about portfolios
+
+The four portfolio scores (`portfolio.js`) ask what these sources say people look at. They are surveys and one company's count, not studies of who got interviews, and the page says so. Where a source is about design portfolios it is marked, and used only for how reviewers treat any portfolio (broken links, phones, three or four pieces), not for what developers should show.
+
+| Source | Method | Used for |
+| --- | --- | --- |
+| [MyIntro, "We opened 100 developer portfolios", Dec 2026](https://myintro.io/blog/we-opened-100-developer-portfolios-here-s-what-we-found) | First 100 entries of a public GitHub list of developer portfolios, homepages read by a script that does not run JavaScript, facts recorded by an AI model. A company that sells a portfolio tool; homepage only; judgement calls it states | The percentages shown beside checks: 86% say what they do near the top, 39% show a project and 29% three or more, 18 of 28 with projects link code or a live site, 12% state a result with a number, 50% give an email or a form, 29% link a CV, 12% say they are open to work, 22% last showed 2023 or earlier, 13 of 100 showed nothing without scripts |
+| [Profy.dev, "Don't waste time on a (React) portfolio website", 2021](https://profy.dev/article/portfolio-websites-survey) | Two 0-5 questions put to 300+ recruiters and React team leads, 60+ answered, with quotes | 65% would definitely look at an inexperienced developer's site, 93% likely; most said it would not change the odds, and that a broken, outdated or poor site hurts; the resume and GitHub projects count more. Why Reliability holds the score back and why a resume link is checked |
+| [UXfolio, "How hiring managers review UX portfolios", Nov 2026](https://blog.uxfol.io/how-hiring-managers-review-ux-portfolios) | Survey of 100+ hiring decision-makers and 8 interviews, for design portfolios; a company that sells a portfolio tool | 75% stop at a broken link, 61% at a missing password; 71% say three or four projects is right and 73% open the one nearest the role; 64% rank an explanation of decisions highest; reviewers often use a phone |
+| [Marlow & Dabbish, CSCW 2013](https://www.cs.cmu.edu/~xia/resources/Documents/Marlow-cscw13.pdf) | Section 2 above | Employers read code and project descriptions, so a link to code and tools named in a description are checked |
+
+What these do not say: none of them measures interview or offer rates, the MyIntro list is a convenience sample of one public list, and the UXfolio figures are for designers. Which checks count how much (`WEIGHTS` in `portfolio.js`) is a judgement, so the page shows a range under seven sets of weights.
+
 ## Load speed
 
 [Google PageSpeed Insights API v5](https://developers.google.com/speed/docs/insights/v5/get-started): real-visitor metrics (`loadingExperience.metrics`, Chrome UX Report) and one Lighthouse lab run (`lighthouseResult.audits`). Thresholds from [web.dev, Core Web Vitals](https://web.dev/articles/vitals): LCP 2.5 s, INP 200 ms, CLS 0.1 at the 75th percentile. Needs a free API key (`PSI_KEY`); shown beside the scores and not used in them. `tests/test_reviewer.mjs` checks the parsing against the response shape in Google's documentation; it has not been run against Google's live service here, because that needs a key.

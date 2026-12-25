@@ -1,0 +1,45 @@
+/* Portfolio side of the reviewer: the pages of a site, the few things to fix first, and the review in tabs. Loaded after reviewer.css. */
+
+/* one button per page read, above the picture */
+.pages { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 0 10px; }
+.pages .btn { min-height: 32px; padding: 0 12px; font-size: 13.5px; }
+.pages .btn[aria-pressed="true"] { background: #3a3a45; color: var(--ink); }
+.work.only .pages { display: none; }
+
+/* five numbers when a posting is given */
+.nums.five { grid-template-columns: repeat(5, 1fr); }
+.nums.five span { font-size: 12.5px; }
+@media (max-width: 1100px) { .nums.five { grid-template-columns: repeat(3, 1fr); } }
+
+/* what to fix first */
+.fixfirst { margin: 22px 0 6px; padding: 16px 18px 14px; background: var(--raised); border-left: 3px solid var(--accent); }
+.fixfirst h2 { margin: 0 0 8px; font-size: 17px; font-weight: 400; display: flex; gap: 10px; align-items: baseline; }
+.fixfirst h2 span { font-size: 12.5px; color: var(--ink-faint); }
+.fixfirst ol { margin: 0; padding-left: 20px; display: grid; gap: 10px; }
+.fixfirst li b { font-weight: 400; color: var(--ink); }
+.fixfirst li p { margin: 2px 0 0; font-size: 14px; color: var(--ink-soft); }
+
+/* tabs */
+#portfolio-mode .tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 22px 0 14px; border-bottom: 1px solid var(--rule); }
+#portfolio-mode .tabs button { padding: 9px 14px; font-size: 14px; color: var(--ink-soft); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+#portfolio-mode .tabs button:hover { color: var(--ink); }
+#portfolio-mode .tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+#portfolio-mode .tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+#portfolio-mode .tabs b { margin-left: 4px; padding: 1px 6px; font-size: 11.5px; font-weight: 400; color: var(--page); background: var(--accent); border-radius: 9px; }
+#portfolio-mode [role="tabpanel"] > .quiet:first-child { margin-top: 0; }
+
+/* a check: what was found, and if it fails, what to do and how common it is */
+.cardlist.rows { gap: 8px; }
+.cardlist .row { padding: 10px 14px; }
+.cardlist .row h3 { margin: 0; font-size: 15px; font-weight: 400; }
+.cardlist .row h3 small { font-size: 12.5px; color: var(--ink-faint); }
+.cardlist .row p { margin: 4px 0 0; font-size: 14px; }
+.cardlist .row .base { font-size: 12.5px; color: var(--ink-faint); }
+.cardlist .row .mark { display: inline-block; min-width: 46px; margin-right: 8px; padding: 0 6px; font-size: 11.5px; letter-spacing: 0.02em; text-transform: uppercase; color: var(--page); background: var(--ink-faint); border-radius: 3px; text-align: center; }
+.cardlist .row.ok .mark { background: #4f9d69; }
+.cardlist .row.part .mark { background: #c9a227; }
+.cardlist .row.bad .mark { background: #d4534f; }
+.cardlist .row.advice .mark { background: #6c7bd0; }
+#p-results .fixfirst h2 { margin: 0 0 8px; padding: 0; }
+.cardlist .row .mark { line-height: 1.6; vertical-align: 1px; }
+.cardlist .row h3 { line-height: 1.5; }
