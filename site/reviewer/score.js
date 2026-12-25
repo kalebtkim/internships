@@ -15,10 +15,13 @@ import { fieldSkills, otherTitles, postingAsked, roleField, roleTitles } from ".
 /**
  * Judgements, in one place so research/resumes/tune.mjs can try others on real resumes.
  * FLOOR: what a skill in a bullet counts for before the job it sits under is considered. LISTED: what one only in a list counts for, where lists count
- * at all. FREE: a skills list can earn credit for as many skills as the work shows in bullets, and never fewer than this. MIN: the least % of postings
- * that must name a skill of the role's field for it to count towards Relevance.
+ * at all. It is low because employers rating hypothetical resumes gave no more interest to ones with four technical skills added to the skills list
+ * (between -0.07 and +0.05 on a 10-point scale, standard errors about 0.10, against +0.90 for a prestigious internship; Kessler, Low and Sullivan, 2019,
+ * Table 2), and not zero
+ * because a tracking system that matches keywords does read a list. FREE: a skills list can earn credit for as many skills as the work shows in bullets,
+ * and never fewer than this. MIN: the least % of postings that must name a skill of the role's field for it to count towards Relevance.
  */
-export const TUNE = { FLOOR: 0.2, LISTED: 0.5, FREE: 2, MIN: 25 };
+export const TUNE = { FLOOR: 0.2, LISTED: 0.25, FREE: 2, MIN: 25 };
 
 /**
  * Relevance as the hold-back reads it: 0 at or below `low` (as unrelated as resumes get), 1 at or above `high` (what a resume plainly about the role

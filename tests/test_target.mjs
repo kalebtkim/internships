@@ -76,7 +76,7 @@ const POSTING = { title: "Embedded Software Intern", company: "Acme", level: "in
     return { parts, ...overall(parts, { relevanceGate: parts.relMargin }) };
   };
   const good = rate(relevant), bad = rate(stuffed), weak = rate(vague);
-  assert.ok(good.parts.requirements > 0.9, `${good.parts.requirements}`);
+  assert.ok(good.parts.requirements > 0.85, `${good.parts.requirements}`);
   assert.ok(bad.parts.requirements < 0.5 && bad.parts.requirements < good.parts.requirements - 0.4, `naming everything under a cashier's job and in a list is not doing the work: ${bad.parts.requirements}`);
   assert.ok(bad.parts.listed > 0.9, "an applicant tracking system would still find every skill");
   assert.ok(good.parts.relevance > 0.9 && good.parts.relevanceGate === 1, `${good.parts.relevance}`);
@@ -166,7 +166,7 @@ const POSTING = { title: "Embedded Software Intern", company: "Acme", level: "in
 
 // ---- resume quality
 {
-  const good = resume(["contact", "Kaleb Kim", [["contact", "kaleb@example.com 979-555-0123 github.com/kalebtkim"]]], school,
+  const good = resume(["contact", "Kaleb Kim", [["contact", "kaleb@example.com 979-555-0123 github.com/kalebtkim"]]], ["education", "Education", [...school[2], ["text", "GPA: 3.7 / 4.0"]]],
     job("Firmware Intern May 2026 Aug. 2026", "Cut boot time 30% by rewriting the C driver for an RTOS on an STM32", "Debugged 12 SPI faults with a logic analyzer and Python scripts", "Shipped a Linux flasher used by 5 teammates"),
     ["skills", "Skills", [["text", "C, Python, RTOS"]]]);
   const poor = resume(["education", "Education", [["role", "Texas A&M"]]], job("Cashier", "Responsible for cash", "Worked on the till", "Helped customers"));
@@ -174,7 +174,9 @@ const POSTING = { title: "Embedded Software Intern", company: "Acme", level: "in
   assert.ok(g.score > 0.85 && p.score < 0.55, `${g.score} and ${p.score}`);
   assert.ok(g.low <= g.score && g.score <= g.high && p.low <= p.score && p.score <= p.high);
   assert.deepEqual(g.checks.filter((c) => !c.ok).map((c) => c.id), []);
-  assert.deepEqual(p.checks.filter((c) => !c.ok).map((c) => c.id), ["impact", "voice", "tools", "complete"]);
+  assert.deepEqual(p.checks.filter((c) => !c.ok).map((c) => c.id), ["impact", "voice", "tools", "complete", "gpa"]);
+  assert.equal(p.score, quality(resume(["education", "Education", [["role", "Texas A&M"], ["text", "GPA 3.9"]]], job("Cashier", "Responsible for cash", "Worked on the till", "Helped customers"))).score, "the GPA check is advice: it does not move the score");
+  for (const [text, found] of [["GPA: 3.6", true], ["3.85/4.0", true], ["3.2 GPA", true], ["Class of 2026", false], ["Python 3.11", false]]) assert.equal(quality(resume(["education", "Education", [["role", "State U"], ["text", text]]])).checks.find((c) => c.id === "gpa").ok, found, text);
   const lines = (q, id) => q.checks.find((c) => c.id === id).lines;
   assert.equal(lines(p, "voice").length, 3, "each weak opening is pointed at");
   assert.equal(lines(p, "impact").length, 3);

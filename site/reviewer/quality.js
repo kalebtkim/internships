@@ -14,6 +14,7 @@ const GLYPH = /^[•◦▪●○‣∙·*–—-]\s*/;
 const EMAIL = /[\w.+-]+@[\w-]+\.[\w.-]+/, PHONE = /\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}/, PROFILE = /linkedin\.com|github\.com|\bgithub\b|\blinkedin\b/i;
 const IRREGULAR = new Set(["built", "led", "ran", "wrote", "made", "drove", "grew", "won", "took", "sold", "taught", "spoke", "began", "chose", "put", "set", "cut", "got", "gave", "found", "kept", "met", "sent", "spent", "shipped", "fixed", "tested", "oversaw"]);
 const PATTERNS = Object.values(SKILLS);
+const GPA = /\bgpa\b\W{0,3}\d\.\d|\b\d\.\d{1,2}\s*\/\s*4(?:\.0+)?\b|\b\d\.\d{1,2}\s+gpa\b/i;
 
 /** The share of bullet lines with a number, and with a tool named, that earns full marks; and the words a page can hold before it is crowded. Judgements, not measurements. */
 export const TARGET = { numbers: 0.4, tools: 0.5, wordsPerPage: 700 };
@@ -49,7 +50,7 @@ export function quality(layout) {
   const text = lines.map((l) => l.text).join(" ");
   const words = text.split(/\s+/).filter(Boolean).length, perPage = words / Math.max(1, pages.length);
   const has = (type) => sections.some((s) => s.type === type && s.lines.length > 1);
-  const email = EMAIL.test(text), reach = PHONE.test(text) || PROFILE.test(text);
+  const email = EMAIL.test(text), reach = PHONE.test(text) || PROFILE.test(text), gpa = GPA.test(text);
   const completeness = [email && reach, has("education"), has("experience") || has("projects"), has("skills")];
 
   const numbers = cap(share(numbered.length, all.length), TARGET.numbers), verbs = openers.length ? 1 - weakStart.length / openers.length : null;
@@ -63,6 +64,8 @@ export function quality(layout) {
     { id: "voice", ok: verbs == null || verbs >= 0.8, good: "Bullets open with what you did", bad: `Open more bullets with what you did (${weakStart.length} of ${openers.length} do not)`, why: "A verb for something done (built, ran, cut) shows your part. “Responsible for” and “helped” do not. Common resume advice, not measured.", lines: weakStart.slice(0, 8) },
     { id: "tools", ok: specificity == null || specificity >= 1, good: "Bullets name the tools used", bad: `Name the tool or method in more bullets (${named.length} of ${all.length} lines name one)`, why: "“Built a data pipeline” says less than “built a data pipeline in Python and Airflow”. Skills named in a bullet are also what a screening tool looks for. Common resume advice, not measured.", lines: vague.slice(0, 8) },
     { id: "complete", ok: completeness.every(Boolean), good: "Contact, education, work and skills are all there", bad: `Missing: ${[!(email && reach) && (email ? "a phone number or a LinkedIn or GitHub link" : "an email address"), !completeness[1] && "education", !completeness[2] && "experience or projects", !completeness[3] && "a skills section"].filter(Boolean).join(", ")}`, why: "A recruiter looks for how to reach you, where you studied and what you have built before anything else.", lines: [] },
+    // Advisory: not part of the score, because nothing says what leaving it off costs (every resume in the study listed one).
+    { id: "gpa", ok: gpa, good: "A GPA is listed", bad: "No GPA found", why: "Of everything varied on 2,880 hypothetical student resumes that 72 employers rated (Kessler, Low and Sullivan, 2019), GPA moved interest most: one point of GPA was worth about 2.4 prestigious internships. Every resume in that study listed one, so it says nothing about leaving it off; advice for entry-level resumes is to list yours.", lines: [], advisory: true },
     { id: "length", ok: pages.length <= 1 && perPage <= TARGET.wordsPerPage, good: "Fits on one page without crowding", bad: pages.length > 1 ? `${pages.length} pages: cut to one` : `${Math.round(perPage)} words on the page: cut to about ${TARGET.wordsPerPage}`, why: "Most advice for students is one page, and a crowded page gets skimmed. Common resume advice, not measured.", lines: [] },
   ];
   const parts = { impact, specificity, layout: layoutChecks.length ? layoutChecks.filter((h) => h.ok).length / layoutChecks.length : null, completeness: completeness.filter(Boolean).length / completeness.length, length };

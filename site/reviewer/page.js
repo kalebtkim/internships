@@ -202,7 +202,7 @@ function results() {
   const strong = strength();
   $(".quality b").textContent = pct(strong.score);
   $(".qrange").textContent = `Likely range ${pct(strong.low)} to ${pct(strong.high)}. Does not depend on the role. ${beats(CALIBRATION.quality.q, strong.score)} of the ${CALIBRATION.quality.resumes} real resumes scored lower.`;
-  $(".sub").textContent = post ? `Requirements gives a skill full credit in a bullet under a job about this role, less under a job about something else, and half when it is only in a skills list${a?.posting ? "" : ", weighted by how many postings name it"}. An applicant tracking system looking anywhere on the page would find ${pct(parts.listed)} of the list; ${pct(parts.bullets)} of it is in a bullet at all.` : "";
+  $(".sub").textContent = post ? `Requirements gives a skill full credit in a bullet under a job about this role, less under a job about something else, and a quarter when it is only in a skills list${a?.posting ? "" : ", weighted by how many postings name it"}. An applicant tracking system looking anywhere on the page would find ${pct(parts.listed)} of the list; ${pct(parts.bullets)} of it is in a bullet at all.` : "";
 
   const reads = post && gaps.length ? mostRead(viewer.layout, viewer.scans, 2) : [];
   const degrees = a ? cards([educationHTML(a, degreeFit(viewer.layout, a))].filter(Boolean)) : "";

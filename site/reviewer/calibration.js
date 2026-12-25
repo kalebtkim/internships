@@ -1,4 +1,4 @@
-// Made by research/resumes/calibrate.mjs from 443 real resumes labelled by their title lines (2026-12-24). Do not edit by hand.
+// Made by research/resumes/calibrate.mjs from 443 real resumes labelled by their title lines (2026-12-25). Do not edit by hand.
 // gate: the relevance read as 0 and as 1 by the hold-back. requirements.scale: per field, how much Requirements is scaled so fields are comparable (reference is
 // the 75th percentile of Requirements over all fields' own roles before scaling). Fields with fewer than 15 resumes are not scaled.
 export const CALIBRATION = {
@@ -8,14 +8,14 @@ export const CALIBRATION = {
   "high": 0.67
  },
  "requirements": {
-  "reference": 0.211,
+  "reference": 0.171,
   "pooled": 1,
   "scale": {
-   "Software": 0.8,
-   "Hardware": 1.05,
-   "Business": 1.3,
-   "Data and AI": 0.63,
-   "Engineering": 1.48
+   "Software": 0.69,
+   "Hardware": 1.19,
+   "Business": 1.51,
+   "Data and AI": 0.65,
+   "Engineering": 1.9
   }
  },
  "fit": {
@@ -27,22 +27,22 @@ export const CALIBRATION = {
     0,
     0,
     0,
-    0.003,
+    0.002,
+    0.005,
     0.008,
-    0.015,
-    0.021,
-    0.029,
-    0.038,
-    0.05,
+    0.012,
+    0.018,
+    0.022,
+    0.03,
+    0.042,
     0.057,
-    0.073,
-    0.093,
-    0.117,
-    0.143,
-    0.174,
-    0.218,
-    0.268,
-    0.462
+    0.088,
+    0.106,
+    0.13,
+    0.159,
+    0.2,
+    0.254,
+    0.446
    ]
   },
   "Hardware": {
@@ -55,20 +55,20 @@ export const CALIBRATION = {
     0,
     0,
     0,
-    0.006,
+    0.003,
+    0.009,
     0.014,
-    0.022,
-    0.025,
-    0.037,
-    0.051,
-    0.06,
-    0.065,
-    0.089,
-    0.123,
-    0.146,
-    0.174,
-    0.277,
-    0.328
+    0.021,
+    0.026,
+    0.032,
+    0.035,
+    0.041,
+    0.052,
+    0.132,
+    0.139,
+    0.173,
+    0.293,
+    0.35
    ]
   },
   "Business": {
@@ -81,20 +81,20 @@ export const CALIBRATION = {
     0,
     0,
     0,
-    0.009,
+    0.007,
     0.017,
-    0.026,
+    0.022,
+    0.029,
     0.036,
-    0.046,
+    0.049,
     0.062,
-    0.077,
+    0.072,
     0.093,
-    0.105,
-    0.117,
-    0.152,
-    0.203,
-    0.294,
-    0.681
+    0.121,
+    0.16,
+    0.216,
+    0.322,
+    0.695
    ]
   },
   "Data and AI": {
@@ -107,20 +107,20 @@ export const CALIBRATION = {
     0,
     0,
     0,
-    0.002,
-    0.023,
-    0.026,
-    0.038,
-    0.066,
+    0.001,
+    0.015,
+    0.028,
+    0.041,
+    0.062,
     0.072,
     0.075,
-    0.124,
+    0.133,
     0.141,
-    0.19,
-    0.242,
-    0.306,
-    0.317,
-    0.332
+    0.191,
+    0.25,
+    0.325,
+    0.329,
+    0.341
    ]
   },
   "Engineering": {
@@ -139,14 +139,14 @@ export const CALIBRATION = {
     0,
     0,
     0,
-    0.004,
-    0.02,
-    0.037,
-    0.045,
-    0.112,
-    0.116,
-    0.199,
-    0.202
+    0.002,
+    0.013,
+    0.043,
+    0.054,
+    0.123,
+    0.13,
+    0.2,
+    0.223
    ]
   }
  },
