@@ -19,14 +19,6 @@
 .fixfirst li b { font-weight: 400; color: var(--ink); }
 .fixfirst li p { margin: 2px 0 0; font-size: 14px; color: var(--ink-soft); }
 
-/* tabs */
-#portfolio-mode .tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 22px 0 14px; border-bottom: 1px solid var(--rule); }
-#portfolio-mode .tabs button { padding: 9px 14px; font-size: 14px; color: var(--ink-soft); border-bottom: 2px solid transparent; margin-bottom: -1px; }
-#portfolio-mode .tabs button:hover { color: var(--ink); }
-#portfolio-mode .tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
-#portfolio-mode .tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-#portfolio-mode .tabs b { margin-left: 4px; padding: 1px 6px; font-size: 11.5px; font-weight: 400; color: var(--page); background: var(--accent); border-radius: 9px; }
-#portfolio-mode [role="tabpanel"] > .quiet:first-child { margin-top: 0; }
 
 /* a check: what was found, and if it fails, what to do and how common it is */
 .cardlist.rows { gap: 8px; }
@@ -43,3 +35,28 @@
 #p-results .fixfirst h2 { margin: 0 0 8px; padding: 0; }
 .cardlist .row .mark { line-height: 1.6; vertical-align: 1px; }
 .cardlist .row h3 { line-height: 1.5; }
+#portfolio-mode .cats-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 26px; }
+#portfolio-mode .cats-bar h2 { margin: 0; font-size: 18px; }
+#portfolio-mode .cats-bar .btn { min-height: 36px; font-size: 13px; }
+#portfolio-mode details.cat { margin-top: 10px; border-top: 0; background: var(--page-2); }
+#portfolio-mode details.cat > summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; padding: 8px 16px; font-size: 16px; color: var(--ink); list-style: none; }
+#portfolio-mode details.cat > summary::-webkit-details-marker { display: none; }
+#portfolio-mode details.cat > summary::before { content: ""; flex: none; width: 7px; height: 7px; margin: -3px 2px 0 0; border: solid var(--ink-soft); border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); transition: transform 150ms ease; }
+#portfolio-mode details.cat[open] > summary::before { margin-top: -5px; transform: rotate(45deg); }
+#portfolio-mode details.cat > summary:hover { background: #20202a; }
+#portfolio-mode details.cat > summary:focus-visible { outline: 1.5px solid var(--ink-soft); outline-offset: -1.5px; }
+#portfolio-mode .cat-t { flex: 1; min-width: 0; }
+#portfolio-mode .cat .n { flex: none; padding: 1px 8px; font-size: 12.5px; line-height: 1.6; color: var(--warn); background: color-mix(in srgb, var(--warn) 14%, var(--page-2)); font-variant-numeric: tabular-nums; }
+#portfolio-mode .cat .n.ok { color: var(--good); background: color-mix(in srgb, var(--good) 12%, var(--page-2)); }
+#portfolio-mode .cat-body { padding: 0 16px 16px; }
+#portfolio-mode .cat-body > :first-child { margin-top: 0; }
+#portfolio-mode .cat-body > .sub-h:first-child { margin-top: 4px; }
+#portfolio-mode .reach { width: 100%; margin: 12px 0 6px; border-collapse: collapse; font-size: 14px; }
+#portfolio-mode .reach caption { padding-bottom: 6px; text-align: left; color: var(--ink-soft); font-size: 13px; }
+#portfolio-mode .reach th, #portfolio-mode .reach td { padding: 6px 10px; text-align: left; border-top: 1px solid var(--rule); font-weight: 400; font-variant-numeric: tabular-nums; }
+#portfolio-mode .reach thead th { color: var(--ink-soft); font-size: 12.5px; border-top: 0; }
+#portfolio-mode #p-reach { position: absolute; left: 0; right: 0; z-index: 3; height: 0; border-top: 2px dashed var(--accent); pointer-events: none; }
+#portfolio-mode #p-reach::after { content: attr(data-label); position: absolute; right: 8px; top: 0; padding: 2px 8px; font-size: 12px; color: var(--page); background: var(--accent); border-radius: 0 0 6px 6px; }
+/* eight times do not fit a phone in a row: they wrap, and the switch may be as wide as the screen but no wider */
+#portfolio-mode #p-times { flex-wrap: wrap; max-width: 100%; }
+@media (max-width: 600px) { #portfolio-mode #p-times button { padding: 0 9px; min-height: 36px; } }

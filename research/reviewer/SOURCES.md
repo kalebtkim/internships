@@ -21,6 +21,25 @@ Limits, stated by the sources or evident from them: NN/g published percentages, 
 no job-seeking task, on one screen size, of screenshots that are one screenful rather than a whole scrolling page.
 Neither studied portfolios or GitHub profiles, and no eye-tracking study of those that we could find is published.
 
+### Looking for longer than 7 seconds
+
+UEyes stops at 7 seconds. For 15 seconds to 2 minutes the page scrolls, so `attention.js` (`scrolled`, `pageDensity`) moves the one-screen map down the page
+at the speed people scrolled and adds a map for each screenful reached, until the bottom. This is a model built from the sources below, not eye tracking of
+portfolios, and the page says so. The score (First seconds) is never computed past 7 seconds.
+
+| Source | What it measured | Used for |
+| --- | --- | --- |
+| [Milisavljevic et al., Frontiers in Psychology 2021, "Similarities and Differences Between Eye and Mouse Dynamics During Web Pages Exploration"](https://doi.org/10.3389/fpsyg.2021.554595) (Table 4, free viewing) | 139 people freely viewing 18 web pages 5,000 to 19,230 px tall for 60 s, 1920 px wide, on a 24.5 inch screen at 57 cm (35.2 px per degree); eyes, mouse and scrolling recorded | Scrolls per 5 s bin (1.50, 2.22, 2.26, 2.33) times page movement per scroll (5.88, 6.48, 6.46, 6.78 degrees) = about 310, 506, 514 and 556 px per bin, then 111 px a second. The raw data are not public (request via the company that ran it, Sublime Skinz); only the paper's tables are used. Mostly psychology students on French blogs and articles, not recruiters |
+| [Presentum](https://www.presentum.com) and Vasilev, "Scientific hiring" (rockbee.com/scientific-hiring) | 16 hiring managers, 243 designer applications, 1,700 timed reviews | 55 s on average for a portfolio and cover letter; decisions under about 50 s; average manager 75% accurate against the majority. Designers, some read on phones |
+| [UXfolio, Nov 2026](https://blog.uxfol.io/how-hiring-managers-review-ux-portfolios) | 100+ hiring decision-makers | 65% spend under 4 minutes on the first pass, typically 1 to 2 minutes |
+| Storyline Design survey, 2026 | Hiring managers for design portfolios | 71% spend 3 minutes or less deciding whether to continue |
+| Contentsquare, Digital Experience Benchmark 2020 | Billions of sessions | Average 62 s on a page, all kinds of site |
+| Chartbeat scroll research (Haile, Time, 2014) | Reader sessions on news pages | Most attention at about 550 px; half of readers reach 1,500 px; a check, not an input |
+| MCFW-Gaze (Zenodo) | 15 people, 600 s of free web browsing | Looked at, not used: it records gaze on the display with no scroll position, so it cannot say how far down the page anyone got |
+
+So the windows are 1, 3, 7, 15 s, 30 s (default), 1 min, 2 min and the whole page. The depth table ("how far down a viewer gets") and the dashed line on the picture
+use the same scroll speed; a reviewer who scrolls faster or slower will see more or less of the page.
+
 ## 2. What employers say they look at on a GitHub profile
 
 | Source | Method | Findings used |

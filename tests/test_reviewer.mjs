@@ -1,7 +1,7 @@
 // The portfolio and GitHub reviewer: the attention model, the page and profile checks, and the fetcher's limits.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { COLS, ROWS, bestShare, density, featuresFromPixels, mass, positionDensity, reach, reachError, scaleFor, visitShare } from "../site/reviewer/attention.js";
+import { COLS, ROWS, bestShare, density, featuresFromPixels, mass, positionDensity, reach, reachError, pageDensity, reachedDepth, scaleFor, scrolled, secondsToReach, visitShare } from "../site/reviewer/attention.js";
 import { DATA } from "../site/reviewer/attention-data.js";
 import { blend } from "../site/reviewer/blend.js";
 import { assess, kindOf, onScreen, overall, review, topFixes } from "../site/reviewer/portfolio.js";
@@ -289,5 +289,33 @@ const full = () => [
   const ok = await fetchVitals("kalebkim.dev", "KEY", async (u) => { asked = new URL(u); return new Response(JSON.stringify(answer)); });
   assert.equal(ok.score, 0.91); assert.equal(asked.searchParams.get("url"), "https://kalebkim.dev/"); assert.equal(asked.searchParams.get("strategy"), "mobile"); assert.equal(asked.searchParams.get("key"), "KEY");
   assert.match((await fetchVitals("kalebkim.dev", "KEY", async () => new Response("", { status: 429 }))).error, /busy/);
+}
+
+// ---- looking for longer than 7 seconds: the screen moves down the page at the speed people scrolled
+{
+  near(scrolled(0), 0, 1e-9, "no time, no scrolling"); near(scrolled(5), 1.5 * 5.88 * 35.2, 1e-6, "the first bin, from the paper's count and amplitude");
+  near(scrolled(20), (1.5 * 5.88 + 2.22 * 6.48 + 2.26 * 6.46 + 2.33 * 6.78) * 35.2, 1e-6, "four bins");
+  near(scrolled(60) - scrolled(20), 40 * (2.33 * 6.78 * 35.2) / 5, 1e-6, "the last rate holds after 20 seconds");
+  assert.ok(scrolled(2.5) < scrolled(5) && scrolled(5) < scrolled(7) && scrolled(30) < scrolled(60) && scrolled(-3) === 0, "it only grows");
+  near(scrolled(10) - scrolled(5), 2.22 * 6.48 * 35.2, 1e-6, "the second bin");
+  assert.equal(reachedDepth(15, 800), 800, "a page shorter than the screen is seen whole"); assert.equal(reachedDepth(0, 10000), 1080);
+  assert.ok(reachedDepth(15, 10000) < reachedDepth(30, 10000) && reachedDepth(30, 10000) < reachedDepth(120, 10000) && reachedDepth(120, 3000) === 3000);
+  const total = (g) => g.reduce((a, r) => a + r.reduce((b, v) => b + v, 0), 0), rowsIn = (g, from, to) => g.slice(from, to).reduce((a, r) => a + r.reduce((b, v) => b + v, 0), 0);
+  const tall = (s) => pageDensity(s, 8000), row = 1080 / ROWS;
+  for (const s of [8, 15, 30, 60, 120]) { const g = tall(s); near(total(g), 1, 1e-9, `${s} s sums to one`); assert.equal(g.length, Math.ceil(8000 / row)); assert.ok(g.every((r) => r.length === COLS)); }
+  assert.ok(rowsIn(tall(15), 0, ROWS) > rowsIn(tall(60), 0, ROWS) && rowsIn(tall(60), 0, ROWS) > rowsIn(tall(120), 0, ROWS), "the longer the look, the smaller the share on the first screen");
+  const g15 = tall(15), seen = Math.ceil((reachedDepth(15, 8000) + row) / row);
+  near(rowsIn(g15, seen, g15.length), 0, 1e-12, "nothing below where the screen has got to");
+  assert.ok(rowsIn(tall(120), ROWS * 2, 200) > 0.2, "two minutes reach well down a tall page");
+  // when something comes into view: at once on the first screen, later the further down it is, never on a page nobody reaches in four minutes
+  assert.equal(secondsToReach(500), 0); assert.equal(secondsToReach(1080), 0); assert.equal(secondsToReach(1e6), null);
+  near(scrolled(secondsToReach(3000)) + 1080, 3000, 0.01, "the time it takes to reach 3000 px"); assert.ok(secondsToReach(2000) < secondsToReach(4000) && secondsToReach(4000) < secondsToReach(8000));
+  // a page one screen tall keeps all of the looking on it, a page that ends stops the scrolling
+  const one = pageDensity(60, 1080); assert.equal(one.length, ROWS); near(total(one), 1, 1e-9, "one screen");
+  const short = pageDensity(120, 2500); near(total(short), 1, 1e-9, "a short page"); assert.ok(rowsIn(short, Math.ceil(2500 / row), short.length) === 0);
+  assert.ok(rowsIn(short, 40, short.length) > rowsIn(tall(120), 40, 8000 / row) * 0, "the last screen gets the looking once the bottom is reached");
+  // a screenful that is more interesting draws more of the looking: the map is asked for at each place the screen has got to
+  const asked = []; pageDensity(30, 8000, (off) => { asked.push(off); return positionDensity(7); });
+  assert.equal(asked[0], 0); assert.ok(asked.length >= 24 && asked.every((o, i) => i === 0 || o >= asked[i - 1]), "asked from the top down");
 }
 console.log("reviewer ok");

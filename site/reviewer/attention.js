@@ -70,6 +70,64 @@ export function density(seconds, features = null) {
   return unit(u.map((row) => row.map((v) => Math.exp(v - top))));
 }
 
+// ---- longer looks (7 seconds to 2 minutes)
+//
+// UEyes (above) is 7 seconds of looking at one screenful, so past 7 seconds the page has to scroll. How fast, from Milisavljevic et al. 2021 (doi 10.3389/fpsyg.2021.554595, Frontiers in
+// Psychology): 139 people freely viewed 18 real web pages, 1920 px wide and 5,000 to 19,230 px tall, for 60 seconds, with eyes, mouse and scrolling recorded;
+// the paper reports the first 20 seconds in 5-second bins (Table 4, free viewing): scrolls per bin 1.50, 2.22, 2.26, 2.33 and the page moved per scroll 5.88,
+// 6.48, 6.46 and 6.78 degrees of visual angle. On their screen (24.5 inch, 1920 px, 57 cm away) a degree is 35.2 px, so the page moved about 310, 506, 514 and
+// 556 px in those bins, and the authors say the movements settle after about 10 to 15 seconds, so the last rate (111 px a second) is kept after 20 seconds.
+// What this is not: those people were mostly psychology students on French blogs and articles, not recruiters on portfolios, and the raw data are not public.
+// A recruiter may scroll faster or slower, so the page shows it as an estimate. How long a review lasts is set by what reviewers report: 55 seconds on average
+// for a portfolio and cover letter (Presentum, 16 hiring managers, 243 applications), under 50 seconds a decision (Vasilev, same kind of study, 1,700 timed
+// reviews), one to two minutes, 65% under four minutes the first time (UXfolio 2026, 100+ hiring decision-makers). So the windows go up to 2 minutes.
+
+export const LONG_WINDOWS = [15, 30, 60, 120];
+const DEG_PX = 35.2;
+/** Page movement in px in each of the first four 5-second bins of free viewing, then the last rate for ever after. */
+const SCROLL_BINS = [1.5 * 5.88, 2.22 * 6.48, 2.26 * 6.46, 2.33 * 6.78].map((deg) => deg * DEG_PX);
+
+/** How far the page has moved after `t` seconds of looking at a long page, in px (a viewer who reaches the bottom stops there: see reachedDepth). */
+export function scrolled(t) {
+  let px = 0;
+  for (let i = 0; i < SCROLL_BINS.length && t > 0; i++, t -= 5) px += SCROLL_BINS[i] * Math.min(1, t / 5);
+  return t > 0 ? px + (SCROLL_BINS.at(-1) / 5) * t : px;
+}
+
+/** The seconds until the page has moved far enough for something whose bottom edge is `y` px down to be on screen, or null if that takes over 4 minutes. */
+export function secondsToReach(y) {
+  if (y <= SCREEN.height) return 0;
+  let lo = 0, hi = 240;
+  if (scrolled(hi) + SCREEN.height < y) return null;
+  for (let i = 0; i < 40; i++) { const mid = (lo + hi) / 2; if (scrolled(mid) + SCREEN.height < y) lo = mid; else hi = mid; }
+  return hi;
+}
+
+/** The depth in px below which a viewer has not yet seen anything after `seconds`, on a page `height` px tall at 1920 wide. */
+export const reachedDepth = (seconds, height) => Math.min(height, scrolled(seconds) + SCREEN.height);
+
+/**
+ * Share of looking per cell over a whole page of `height` px (1920 wide; rows as tall as the glance maps', 54 px) in the first `seconds`, for seconds over 7.
+ * The first 7 seconds are the glance on the first screen. After that the screen moves down the page at the measured scroll speed and each second adds one
+ * screenful's map at the place it has reached, until it hits the bottom of the page, where it stays. screenAt(offset) is a screenful's density (rows x
+ * columns, summing to 1) for the screen starting `offset` px down: the glance map read through that screenful's own contrast and edges, or position alone.
+ */
+export function pageDensity(seconds, height, screenAt = () => positionDensity(7)) {
+  const row = SCREEN.height / ROWS, rows = Math.max(ROWS, Math.ceil(height / row)), last = Math.max(0, height - SCREEN.height);
+  const out = Array.from({ length: rows }, () => new Array(COLS).fill(0));
+  const add = (grid, offset, weight) => {
+    const at = offset / row, lo = Math.floor(at), f = at - lo;
+    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+      const v = grid[r][c] * weight;
+      if (lo + r < rows) out[lo + r][c] += v * (1 - f);
+      if (f && lo + r + 1 < rows) out[lo + r + 1][c] += v * f;
+    }
+  };
+  add(screenAt(0), 0, Math.min(seconds, 7));
+  for (let t = 7; t < seconds; t++) { const dt = Math.min(1, seconds - t), offset = Math.min(last, scrolled(t + dt / 2)); add(screenAt(offset), offset, dt); }
+  return unit(out);
+}
+
 /** The share of a grid inside a rectangle given as fractions of the image: x0, y0, x1, y1. */
 export function mass(grid, [x0, y0, x1, y1]) {
   const over = (lo, hi, i) => Math.max(0, Math.min(i + 1, hi) - Math.max(i, lo));

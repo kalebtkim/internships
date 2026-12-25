@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
-import { MAX_PICTURE, picture, snapshot, target } from "../screenshot.js";
+import { CUT, MAX_PICTURE, base64, jpegHeight, picture, snapshot, target } from "../screenshot.js";
+
+// the height of a JPEG from its header (SOI, then a frame header saying 1920 wide and 20000 tall)
+const jpeg = (h) => base64(new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 4, 0, 0, 0xff, 0xc0, 0, 11, 8, h >> 8, h & 255, 1920 >> 8, 1920 & 255, 1, 1, 0x11, 0]));
+assert.equal(jpegHeight(jpeg(20000)), 20000); assert.equal(jpegHeight(jpeg(1080)), 1080); assert.equal(jpegHeight("AAAA"), null); assert.equal(jpegHeight("not base64!"), null);
 
 // A stand-in for the browser binding: records what it was asked and answers as given.
 const browser = (reply) => { const calls = []; return { calls, quickAction: async (action, args) => { calls.push({ action, args }); return typeof reply === "function" ? reply(action, args) : reply; } }; };
@@ -14,7 +18,7 @@ for (const bad of ["http://localhost/", "http://192.168.0.1/", "http://10.0.0.1:
 {
   const b = browser(ok({ content: "<html><h1>Kaleb</h1></html>", screenshot: "AAAA" }));
   const r = await snapshot("kalebkim.dev", b);
-  assert.deepEqual(r, { url: "https://kalebkim.dev/", html: "<html><h1>Kaleb</h1></html>", screenshot: "AAAA", tooTall: false });
+  assert.deepEqual(r, { url: "https://kalebkim.dev/", html: "<html><h1>Kaleb</h1></html>", screenshot: "AAAA", cut: 0, tooTall: false });
   assert.equal(b.calls.length, 1);
   assert.equal(b.calls[0].action, "snapshot");
   assert.equal(b.calls[0].args.url, "https://kalebkim.dev/");
@@ -25,10 +29,25 @@ for (const bad of ["http://localhost/", "http://192.168.0.1/", "http://10.0.0.1:
   assert.match((await snapshot("http://localhost:8787/", refused)).error, /web address/);
   assert.equal(refused.calls.length, 0, "an address that is not allowed never reaches the browser");
 }
-// a picture too big to send: the page is still read, without the picture, and the visitor is told why
+// a photograph taller than CUT is cut too, even when it is light
 {
-  const r = await snapshot("kalebkim.dev", browser(ok({ content: "<p>hi</p>", screenshot: "A".repeat(MAX_PICTURE + 1) })));
-  assert.equal(r.screenshot, null); assert.equal(r.tooTall, true); assert.equal(r.html, "<p>hi</p>");
+  const b = browser((action) => (action === "snapshot" ? ok({ content: "<p>hi</p>", screenshot: jpeg(20000) }) : new Response(new Uint8Array([9]), { headers: { "Content-Type": "image/jpeg" } })));
+  assert.equal((await snapshot("kalebkim.dev", b)).cut, CUT);
+  const short = browser(ok({ content: "<p>hi</p>", screenshot: jpeg(3000) }));
+  assert.equal((await snapshot("kalebkim.dev", short)).cut, 0); assert.equal(short.calls.length, 1, "a short page is photographed once");
+}
+// a picture too big to send: the top of the page is photographed again, cut to CUT px, and the answer says so
+{
+  const png = new Uint8Array([1, 2, 3, 4]);
+  const b = browser((action) => (action === "snapshot" ? ok({ content: "<p>hi</p>", screenshot: "A".repeat(MAX_PICTURE + 1) }) : new Response(png, { headers: { "Content-Type": "image/jpeg" } })));
+  const r = await snapshot("kalebkim.dev", b);
+  assert.equal(r.screenshot, base64(png)); assert.equal(r.cut, CUT); assert.equal(r.tooTall, false); assert.equal(r.html, "<p>hi</p>");
+  assert.deepEqual(b.calls.map((c) => c.action), ["snapshot", "screenshot"]);
+  assert.deepEqual(b.calls[1].args.screenshotOptions.clip, { x: 0, y: 0, width: 1920, height: CUT });
+  // and if even that will not do, the page is still read, without the picture
+  const none = await snapshot("kalebkim.dev", browser((action) => (action === "snapshot" ? ok({ content: "<p>hi</p>", screenshot: "A".repeat(MAX_PICTURE + 1) }) : new Response("no", { status: 500 }))));
+  assert.equal(none.screenshot, null); assert.equal(none.tooTall, true); assert.equal(none.html, "<p>hi</p>"); assert.equal(none.cut, 0);
+  assert.equal(base64(new Uint8Array(100000).fill(255)).length, Math.ceil(100000 / 3) * 4, "a large picture does not overflow the stack");
 }
 // failures arrive as words, not as the service's own errors
 assert.match((await snapshot("kalebkim.dev", browser(new Response("{}", { status: 429 })))).error, /busy|out of time/);

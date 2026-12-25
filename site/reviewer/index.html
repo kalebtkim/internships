@@ -74,7 +74,7 @@
       <button type="button" class="role" id="role" popovertarget="roles" aria-label="Change role"><span id="role-name"></span></button>
       <div class="menu" id="roles" popover role="group" aria-label="Roles">
         <div class="switch" id="level" role="group" aria-label="Kind of job"><button type="button" data-level="intern">Internship</button><button type="button" data-level="job">Full-time</button></div>
-        <input class="mini" id="find-role" type="search" autocomplete="off" placeholder="Find a role" aria-label="Find a role">
+        <div class="combo"><span class="ghost" id="role-ghost" aria-hidden="true"></span><input class="mini" id="find-role" type="text" role="combobox" aria-autocomplete="both" aria-expanded="false" aria-controls="role-list" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Find a role, such as SWE or nurse" aria-label="Find a role"></div>
         <div id="role-list"></div>
       </div>
       <p class="quiet" id="from"></p>
@@ -116,14 +116,14 @@
     <section class="paper" id="p-paper" aria-label="Your page">
       <div class="tools">
         <div class="switch" id="p-times" role="group" aria-label="How long the viewer looks">
-          <button type="button" data-s="1" aria-pressed="false">1 s</button><button type="button" data-s="3" aria-pressed="false">3 s</button><button type="button" data-s="7" aria-pressed="true">7 s</button><button type="button" data-s="visit" aria-pressed="false">Whole visit</button>
+          <button type="button" data-s="1" aria-pressed="false">1 s</button><button type="button" data-s="3" aria-pressed="false">3 s</button><button type="button" data-s="7" aria-pressed="false">7 s</button><button type="button" data-s="15" aria-pressed="false">15 s</button><button type="button" data-s="30" aria-pressed="true">30 s</button><button type="button" data-s="60" aria-pressed="false">1 min</button><button type="button" data-s="120" aria-pressed="false">2 min</button><button type="button" data-s="visit" aria-pressed="false">Whole visit</button>
         </div>
         <button type="button" class="btn" id="p-look" hidden>Show the cleaned page</button>
         <button type="button" class="btn" id="p-hide">Hide colors</button>
         <button type="button" class="btn other" id="p-again">Another page</button>
       </div>
       <div class="pages" id="p-pages" role="group" aria-label="Pages of this site" hidden></div>
-      <div class="desk" id="p-desk"><div id="p-sheet"><iframe id="p-frame" title="Your page" tabindex="-1" hidden></iframe><img id="p-shot" alt="Your screenshot" hidden><canvas id="p-heat" class="heat"></canvas><div id="p-marks"></div></div></div>
+      <div class="desk" id="p-desk"><div id="p-sheet"><iframe id="p-frame" title="Your page" tabindex="-1" hidden></iframe><img id="p-shot" alt="Your screenshot" hidden><canvas id="p-heat" class="heat"></canvas><div id="p-reach" hidden></div><div id="p-marks"></div></div></div>
       <ul class="key"><li><i class="long"></i>Longest look</li><li><i class="glance"></i>Quick glance</li><li><i></i>Skipped</li></ul>
     </section>
     <section class="score" id="p-results" aria-label="Review" tabindex="-1"></section>

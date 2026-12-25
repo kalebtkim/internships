@@ -6,13 +6,36 @@
 // rule as for fetching a page: http or https on the usual ports and a real public host name. The page's own scripts run in Cloudflare's browser, not
 // here and not in the visitor's. Nothing is stored. `browser` is the binding, or a stand-in with the same quickAction method.
 //
-// Limits: a 1920 px wide window (the screen Nielsen Norman Group measured on), 25 s to load, a picture of at most 6 MB and HTML of at most 2 MB.
+// Limits: a 1920 px wide window (the screen Nielsen Norman Group measured on), 25 s to load, a picture of at most 6 MB and HTML of at most 2 MB. A page too
+// tall to send whole (a long article is 60,000 px) is photographed again as just its first CUT px, and the answer says so.
 
 import { allowed } from "./pagefetch.js";
 
 const VIEW = { width: 1920, height: 1080, deviceScaleFactor: 1 };
 const OPTIONS = { viewport: VIEW, gotoOptions: { waitUntil: "networkidle2", timeout: 25_000 }, screenshotOptions: { fullPage: true, type: "jpeg", quality: 75 } };
-export const MAX_HTML = 2_000_000, MAX_PICTURE = 6_000_000;
+export const MAX_HTML = 2_000_000, MAX_PICTURE = 6_000_000, CUT = 12_000;
+const TOP = { ...OPTIONS, screenshotOptions: { type: "jpeg", quality: 60, captureBeyondViewport: true, clip: { x: 0, y: 0, width: VIEW.width, height: CUT } } };
+
+/** Base64 of some bytes, a slice at a time so a large picture does not overflow the call stack. */
+export function base64(bytes) {
+  const a = new Uint8Array(bytes);
+  let s = "";
+  for (let i = 0; i < a.length; i += 0x8000) s += String.fromCharCode(...a.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+/** The height in px of a JPEG given as base64, from its first bytes, or null if they do not say. */
+export function jpegHeight(b64) {
+  let b;
+  try { b = Uint8Array.from(atob(b64.slice(0, 8192)), (c) => c.charCodeAt(0)); } catch { return null; }
+  for (let i = 2; i + 9 < b.length;) {
+    if (b[i] !== 0xff) { i++; continue; }
+    const m = b[i + 1];
+    if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return (b[i + 5] << 8) | b[i + 6];
+    i += 2 + ((b[i + 2] << 8) | b[i + 3]);
+  }
+  return null;
+}
 
 /** The address as a URL if this may open it, else null. A bare host name gets https. */
 export const target = (href) => allowed(/^[a-z][a-z\d+.-]*:\/\//i.test(href) ? href : `https://${href}`);
@@ -26,7 +49,7 @@ async function ask(browser, action, args) {
   return { r };
 }
 
-/** { url, html, screenshot } (the screenshot a base64 JPEG, or null if the page is too tall to send) or { error }. */
+/** { url, html, screenshot, cut } (the screenshot a base64 JPEG; cut is the px it is cut to when the page was too tall, else 0) or { error }. */
 export async function snapshot(href, browser) {
   const u = target(href);
   if (!u) return { error: "That does not look like a web address this can open." };
@@ -39,8 +62,17 @@ export async function snapshot(href, browser) {
   const status = body.meta?.status;
   if (status >= 400) return { error: `The site answered ${status}.` };
   if (result.content.length > MAX_HTML) return { error: "That page is too large to read." };
-  const shot = typeof result.screenshot === "string" && result.screenshot.length <= MAX_PICTURE ? result.screenshot : null;
-  return { url: u.href, html: result.content, screenshot: shot, tooTall: !!result.screenshot && !shot };
+  // A photograph is sent whole unless it is heavy or very tall (a browser decodes every pixel of it): then only the top CUT px.
+  const whole = typeof result.screenshot === "string" && result.screenshot.length <= MAX_PICTURE && (jpegHeight(result.screenshot) ?? 0) <= CUT;
+  let shot = whole ? result.screenshot : null, cut = 0;
+  if (!shot && result.screenshot) {
+    const top = await ask(browser, "screenshot", { url: u.href, ...TOP });
+    if (top.r && /^image\//.test(top.r.headers.get("content-type") ?? "")) {
+      const b64 = base64(await top.r.arrayBuffer());
+      if (b64.length <= MAX_PICTURE) { shot = b64; cut = CUT; }
+    }
+  }
+  return { url: u.href, html: result.content, screenshot: shot, cut, tooTall: !!result.screenshot && !shot };
 }
 
 /** { bytes, type } or { error }: just the full-page picture, as sent by the browser. */

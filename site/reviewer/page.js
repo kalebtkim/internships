@@ -8,6 +8,8 @@ import { postingRole, roleField } from "./target.js";
 import { onPosting, posting } from "./posting-panel.js";
 import { CALIBRATION } from "./calibration.js";
 import { distinct, mergeFixes, topActions } from "./advice.js";
+import { subgroup, subgroups } from "./rolegroups.js";
+import { ghost, matches } from "./suggest.js";
 import { HIS } from "./hisshare.js";
 import { NEEDS } from "./needs.js";
 import { BUILT, LISTS } from "./asked.js";
@@ -75,33 +77,54 @@ const scoreOf = (key) => {
   return scores.get(key).score;
 };
 
-/** How many best matches the menu lists before the fields. */
-const BEST = 5;
+/** How many best matches the menu lists before the fields, and how many suggestions a typed name gets. */
+const BEST = 5, SUGGESTIONS = 8;
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-const opt = (k, r, kind) => `<button type="button" class="opt" data-role="${k}" aria-current="${k === role}"><span class="opt-t">${esc(r.name)}${kind ? ` <small>${r.level === "job" ? "Full-time" : "Internship"}</small>` : ""}</span><span class="opt-n">${pct(scoreOf(k))}</span></button>`;
+const find = $("#find-role"), list = $("#role-list"), ghostEl = $("#role-ghost");
+const optHTML = (k, r, inner = esc(r.name), where = "") => `<button type="button" class="opt" data-role="${k}" aria-current="${k === role}"><span class="opt-t">${inner}${where}</span><span class="opt-n">${pct(scoreOf(k))}</span></button>`;
+const best = (entries, fits) => Math.max(...entries.map(([k]) => fits.get(k)));
+const folder = (cls, name, summary, open, body) => `<details class="${cls}" name="${name}"${open ? " open" : ""}><summary>${summary}</summary>${body}</details>`;
+const fieldRow = (label, n, fit) => `<span class="opt-t">${esc(label)}</span><small>${plural(n, "role")}</small><span class="opt-n">${pct(fit)}</span>`;
 
 /**
- * Something typed: a flat list of matches. Otherwise one kind of job: the best matches for this resume, then one collapsed row per field
- * (one open at a time) so the menu is not a wall of roles.
+ * Nothing typed: the best matches for this resume, then one collapsed row per field. A field opens to its sub-categories and those to their roles,
+ * one open at a time at each step, so no list is longer than about ten rows. The selected role's field and sub-category start open.
  */
+function browseHTML() {
+  const shown = Object.entries(ROLES).filter(([, r]) => r.level === level), fits = new Map(shown.map(([k]) => [k, scoreOf(k)]));
+  const top = shown.filter(([k]) => fits.get(k) > 0).sort(([a], [b]) => fits.get(b) - fits.get(a)).slice(0, BEST);
+  const fields = [...Map.groupBy(shown, ([, r]) => r.group)].map(([group, roles], i) => {
+    const subs = [...Map.groupBy(roles, ([, r]) => subgroup(r))].sort(([a], [b]) => subgroups(group).indexOf(a) - subgroups(group).indexOf(b));
+    const body = subs.length === 1 ? roles.map(([k, r]) => optHTML(k, r)).join("")
+      : subs.map(([label, rs]) => folder("kind", `role-sub-${i}`, fieldRow(label, rs.length, best(rs, fits)), rs.some(([k]) => k === role), rs.map(([k, r]) => optHTML(k, r)).join(""))).join("");
+    return folder("group", "role-field", fieldRow(group, roles.length, best(roles, fits)), roles.some(([k]) => k === role), body);
+  });
+  return (top.length ? `<p class="part">Best matches for your resume</p>${top.map(([k, r]) => optHTML(k, r)).join("")}` : "") + `<p class="part">Browse by field</p>${fields.join("")}`;
+}
+
+let shown = [], active = 0;
+/** The typed part of a name in bold. */
+const marked = (name, m) => m.len ? `${esc(name.slice(0, m.at))}<b>${esc(name.slice(m.at, m.at + m.len))}</b>${esc(name.slice(m.at + m.len))}` : esc(name);
+/** Something typed: up to eight suggestions, best first, in the kind of job chosen above, with the rest of the top name in grey after the cursor. */
 function drawRoles() {
-  const want = $("#find-role").value.trim().toLowerCase();
-  const entries = Object.entries(ROLES);
-  let html;
-  if (want) {
-    const shown = entries.filter(([, r]) => `${r.name} ${r.group}`.toLowerCase().includes(want));
-    // A name that starts with it, then one that has it, then a group that has it.
-    const rank = (r) => { const n = r.name.toLowerCase(); return n.startsWith(want) ? 2 : n.includes(want) ? 1 : 0; };
-    html = shown.sort(([, a], [, b]) => rank(b) - rank(a)).map(([k, r]) => opt(k, r, true)).join("") || `<p class="hint">No role has that name.</p>`;
-  } else {
-    const shown = entries.filter(([, r]) => r.level === level), fits = new Map(shown.map(([k]) => [k, scoreOf(k)]));
-    const best = shown.filter(([k]) => fits.get(k) > 0).sort(([a], [b]) => fits.get(b) - fits.get(a)).slice(0, BEST);
-    const fields = [...Map.groupBy(shown, ([, r]) => r.group)];
-    html = (best.length ? `<p class="part">Best matches for your resume</p>${best.map(([k, r]) => opt(k, r)).join("")}` : "") + `<p class="part">Browse by field</p>`
-      + fields.map(([group, roles]) => `<details class="group" name="role-field"><summary><span class="opt-t">${esc(group)}</span><small>${plural(roles.length, "role")}</small><span class="opt-n">${pct(Math.max(...roles.map(([k]) => fits.get(k))))}</span></summary>${roles.map(([k, r]) => opt(k, r)).join("")}</details>`).join("");
-  }
-  $("#role-list").innerHTML = html;
-  document.querySelectorAll("#level button").forEach((b) => b.setAttribute("aria-pressed", !want && b.dataset.level === level));
+  const typed = find.value, want = typed.trim(), all = want ? matches(want, ROLES, level) : [];
+  shown = all.slice(0, SUGGESTIONS); active = 0;
+  list.innerHTML = !want ? browseHTML() : shown.length ? shown.map((m, i) => {
+    const r = m.role, where = `<small class="where">${esc(r.group)}${subgroup(r) === "Other" ? "" : ` · ${esc(subgroup(r))}`}</small>`;
+    return optHTML(m.key, r, marked(r.name, m), where).replace('class="opt"', `class="opt" role="option" id="sug-${i}"`);
+  }).join("") + (all.length > shown.length ? `<p class="hint">${all.length - shown.length} more. Keep typing to narrow it down.</p>` : "") : `<p class="hint">No role by that name. Browse by field instead.</p>${browseHTML()}`;
+  const listbox = shown.length > 0;
+  if (listbox) { list.setAttribute("role", "listbox"); list.setAttribute("aria-label", "Suggested roles"); } else list.removeAttribute("aria-label");
+  find.setAttribute("aria-expanded", listbox);
+  const rest = ghost(typed, shown[0]);
+  ghostEl.innerHTML = rest ? `<i>${esc(typed)}</i>${esc(rest)}` : "";
+  markActive();
+  document.querySelectorAll("#level button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.level === level));
+}
+/** Shows which suggestion Enter would pick. */
+function markActive() {
+  list.querySelectorAll("[role=option]").forEach((o, i) => { o.setAttribute("aria-selected", i === active); if (i === active) o.scrollIntoView({ block: "nearest" }); });
+  if (shown.length) find.setAttribute("aria-activedescendant", `sug-${active}`); else find.removeAttribute("aria-activedescendant");
 }
 const menu = $("#roles");
 menu.addEventListener("beforetoggle", (e) => {
@@ -111,28 +134,35 @@ menu.addEventListener("beforetoggle", (e) => {
   menu.style.setProperty("--y", `${r.bottom + 6}px`);
   menu.style.setProperty("--h", `${innerHeight - r.bottom - 18}px`);
   level = ROLES[role].level;
-  $("#find-role").value = "";
+  find.value = "";
   drawRoles();
 });
 menu.addEventListener("toggle", (e) => {
   if (e.target !== menu || e.newState !== "open") return;
   menu.scrollTop = 0;
-  if (matchMedia("(hover: hover)").matches) $("#find-role").focus({ preventScroll: true });
+  list.querySelector("details [aria-current=true]")?.scrollIntoView({ block: "nearest" });
+  if (matchMedia("(hover: hover)").matches) find.focus({ preventScroll: true });
 });
-// An opened field scrolls into view in the menu.
-menu.addEventListener("toggle", (e) => { if (e.target.matches?.("details.group") && e.target.open) e.target.scrollIntoView({ block: "start" }); }, true);
-$("#find-role").addEventListener("input", drawRoles);
+find.addEventListener("input", drawRoles);
 menu.addEventListener("keydown", (e) => {
+  if (e.target === find) {
+    const atEnd = find.selectionStart === find.value.length && find.selectionEnd === find.value.length;
+    if (shown.length && (e.key === "ArrowDown" || e.key === "ArrowUp")) { e.preventDefault(); active = (active + (e.key === "ArrowDown" ? 1 : -1) + shown.length) % shown.length; return markActive(); }
+    if (e.key === "Enter") { e.preventDefault(); return list.querySelector(`#sug-${active}`)?.click(); }
+    if ((e.key === "Tab" && !e.shiftKey || e.key === "ArrowRight") && atEnd && ghost(find.value, shown[0])) { e.preventDefault(); find.value = shown[0].role.name; return drawRoles(); }
+    if (e.key === "Escape" && find.value) { e.preventDefault(); e.stopPropagation(); find.value = ""; return drawRoles(); }
+  }
   const step = { ArrowDown: 1, ArrowUp: -1 }[e.key], all = [...menu.querySelectorAll("[data-role], summary")].filter((b) => b.checkVisibility());
-  if (e.key === "Enter" && e.target.id === "find-role") { e.preventDefault(); all.find((b) => b.dataset.role)?.click(); }
   if (!step) return;
   e.preventDefault();
   const at = all.indexOf(document.activeElement) + step;
-  (at < 0 ? $("#find-role") : all[at])?.focus();
+  (at < 0 ? find : all[at])?.focus();
 });
+// An opened field or sub-category scrolls to the top of the menu so its rows are in view.
+menu.addEventListener("click", (e) => { const s = e.target.closest("summary"); if (s) requestAnimationFrame(() => s.scrollIntoView({ block: "start" })); });
 menu.addEventListener("click", (e) => {
   const { role: key, level: kind } = e.target.closest("button")?.dataset ?? {};
-  if (kind) { level = kind; $("#find-role").value = ""; drawRoles(); menu.scrollTop = 0; }
+  if (kind) { level = kind; drawRoles(); menu.scrollTop = 0; }
   if (!key) return;
   role = key;
   if (role !== "posting") try { localStorage.setItem("resume-role", role); } catch { /* private window: kept for this visit only */ }
@@ -184,25 +214,26 @@ function relevanceHTML(rel) {
   return `<p class="fine">Naming the right skills does not help much if the jobs and projects they sit in are about something else. Each is judged on its title and on its bullets, and the newest count most.${rel.score < 0.4 ? " Most of your work here is about something else, which holds the overall score down. If a job or project does involve this field, say so in its title line and bullets." : ""}</p>${rows(items)}`;
 }
 
-// ---- the tabs under the first actions
+// ---- the categories under the first actions
 
-let tabPick = null;   // the tab he chose, kept while he switches roles
-/** Tabs with the count of things to fix on each. The one with the most to fix is open unless he chose another. */
-function tabsHTML(panels) {
-  const open = panels.some((p) => p.id === tabPick) ? tabPick : panels.reduce((best, p) => (p.count > best.count ? p : best)).id;
-  return `<div class="tabs" role="tablist" aria-label="What to look at">${panels.map((p) => `<button type="button" role="tab" id="tab-${p.id}" data-tab="${p.id}" aria-controls="panel-${p.id}" aria-selected="${p.id === open}" tabindex="${p.id === open ? 0 : -1}">${p.title}${p.count ? `<span class="n">${p.count}<span class="sr"> to fix</span></span>` : ""}</button>`).join("")}</div>`
-    + panels.map((p) => `<div role="tabpanel" id="panel-${p.id}" aria-labelledby="tab-${p.id}" tabindex="0"${p.id === open ? "" : " hidden"}>${p.html || `<p class="fine">Nothing here for this role.</p>`}</div>`).join("");
+/** Which categories he opened or closed, kept while he switches roles. A category he has not touched is open when it has something to fix. */
+const catOpen = new Map();
+const CATEGORY = { skill: "skills", work: "work", habit: "layout", check: "layout", gpa: "layout", degree: "degree" };
+const catOf = (id) => document.getElementById(`cat-${id}`);
+/** Every category is on the page, open or shut, with how many things in it need fixing. */
+function catsHTML(panels) {
+  const open = (p) => catOpen.get(p.id) ?? p.count > 0;
+  return `<div class="cats-bar"><h2>Everything, by category</h2><button type="button" class="btn" id="cats-toggle">${panels.every(open) ? "Collapse all" : "Expand all"}</button></div>`
+    + panels.map((p) => `<details class="cat" id="cat-${p.id}"${open(p) ? " open" : ""}><summary><span class="cat-t">${p.title}</span><span class="n${p.count ? "" : " ok"}">${p.count ? `${p.count} to fix` : "all good"}</span></summary><div class="cat-body">${p.html || `<p class="fine">Nothing here for this role.</p>`}</div></details>`).join("");
 }
-function pickTab(id, focus = false) {
-  tabPick = id;
-  document.querySelectorAll("#found [role=tab]").forEach((t) => { const on = t.dataset.tab === id; t.setAttribute("aria-selected", on); t.tabIndex = on ? 0 : -1; if (on && focus) t.focus(); });
-  document.querySelectorAll("#found [role=tabpanel]").forEach((p) => { p.hidden = p.id !== `panel-${id}`; });
-}
+const allCats = () => [...document.querySelectorAll("#found details.cat")];
+const cats = (on) => { allCats().forEach((d) => { d.open = on; catOpen.set(d.id.slice(4), on); }); syncToggle(); };
+const syncToggle = () => { const t = $("#cats-toggle"); if (t) t.textContent = allCats().every((d) => d.open) ? "Collapse all" : "Expand all"; };
 
-/** The first few actions, one line each; the reason opens under it. */
+/** The first few actions, one line each; the reason opens under it, with a way to the same thing in its category. */
 function firstHTML(actions) {
-  if (!actions.length) return `<section class="first"><h2>Do these first</h2><p class="fine">Nothing stands out to fix for this role. The tabs below have the detail.</p></section>`;
-  return `<section class="first"><h2>Do these first</h2><ol class="todo">${actions.map((x) => `<li><details class="peek"><summary><span>${esc(x.title)}</span>${x.points ? `<small class="pts">+${x.points} points</small>` : ""}</summary><p>${esc(x.why)}</p>${show_me(x.lines, "Show me where")}</details></li>`).join("")}</ol></section>`;
+  if (!actions.length) return `<section class="first"><h2>Do these first</h2><p class="fine">Nothing stands out to fix for this role. The categories below have the detail.</p></section>`;
+  return `<section class="first"><h2>Do these first</h2><ol class="todo">${actions.map((x) => `<li><details class="peek"><summary><span>${esc(x.title)}</span>${x.points ? `<small class="pts">+${x.points} points</small>` : ""}</summary><p>${esc(x.why)}</p><div class="bits">${x.lines?.length ? `<button type="button" class="bit listed" data-lines="${x.lines}">Show me where</button>` : ""}<button type="button" class="bit" data-cat="${CATEGORY[x.kind]}">See it below</button></div></details></li>`).join("")}</ol><p class="fine">These come from the categories below, which list everything.</p></section>`;
 }
 
 /** Where the sample leaves the share: at 95%, a share from n postings is within about 98/sqrt(n) points. */
@@ -266,7 +297,7 @@ function results() {
   const elig = a && (a.citizen >= 15 || a.clearance >= 15)
     ? cards([`<li class="half"><h3>Eligibility they name</h3><p>${[a.citizen >= 15 && `${a.citizen}% mention U.S. citizenship or export control`, a.clearance >= 15 && `${a.clearance}% a security clearance`].filter(Boolean).join(", ")}. A resume cannot change that, but if it applies to you, say so in one line near the top (for example "U.S. citizen").</p></li>`]) : "";
   const degree = (a ? cards([educationHTML(a, fitDegree)].filter(Boolean)) : "") + elig + hisBlock + (asks.length ? `<h3 class="sub-h">Ask yourself</h3>${cards(asks.map((q) => `<li class="ask"><h3>${esc(q.say)}</h3><p>${esc(q.ask)}</p></li>`))}` : "");
-  $("#found").innerHTML = firstHTML(actions) + tabsHTML([
+  $("#found").innerHTML = firstHTML(actions) + catsHTML([
     { id: "skills", title: "Skills", count: gaps.length, html: skills },
     { id: "work", title: "Your work", count: entries.filter((e) => !aboutRole(e)).length, html: relevanceHTML(parts.rel) },
     { id: "layout", title: "Layout and wording", count: merged.length, html: `${rows(merged.map(fixRow))}${goods.length ? `<p class="fine">Good: ${esc(goods.map((g) => g.toLowerCase()).join(", "))}.</p>` : ""}<p class="fine">Layout and wording mostly come from his videos. How well it is built does not depend on the role.</p>` },
@@ -306,7 +337,7 @@ async function open(read) {
   try {
     if (!await viewer.open(await read())) return;
     say("");
-    scores.clear(); neat = null; built = null; tabPick = null;
+    scores.clear(); neat = null; built = null; catOpen.clear();
     const [first] = viewer.layout.pages;
     $("#work").style.setProperty("--shape", first.width / first.height);
     $("#start").hidden = true;
@@ -377,17 +408,13 @@ function mark(ids) {
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 for (const type of ["pointerover", "focusin"]) $("#found").addEventListener(type, (e) => mark(linesIn(e)));
 for (const type of ["pointerleave", "focusout"]) $("#found").addEventListener(type, () => mark([]));
-$("#found").addEventListener("keydown", (e) => {
-  const tabs = [...document.querySelectorAll("#found [role=tab]")], at = tabs.indexOf(e.target);
-  if (at < 0) return;
-  const to = { ArrowRight: (at + 1) % tabs.length, ArrowLeft: (at + tabs.length - 1) % tabs.length, Home: 0, End: tabs.length - 1 }[e.key];
-  if (to === undefined) return;
-  e.preventDefault();
-  pickTab(tabs[to].dataset.tab, true);
-});
+// What he opens or closes by hand is remembered; the first actions can open the category they come from.
 $("#found").addEventListener("click", (e) => {
-  const tab = e.target.closest("[role=tab]");
-  if (tab) return pickTab(tab.dataset.tab);
+  const summary = e.target.closest("details.cat > summary");
+  if (summary) setTimeout(() => { catOpen.set(summary.parentElement.id.slice(4), summary.parentElement.open); syncToggle(); });
+  if (e.target.closest("#cats-toggle")) return cats(!allCats().every((d) => d.open));
+  const to = e.target.closest("[data-cat]");
+  if (to) { const d = catOf(to.dataset.cat); d.open = true; catOpen.set(to.dataset.cat, true); syncToggle(); d.scrollIntoView({ block: "start", behavior: still.matches ? "auto" : "smooth" }); d.querySelector("summary").focus({ preventScroll: true }); return; }
   const lines = linesIn(e);
   if (!lines.length) return;
   mark(lines);
