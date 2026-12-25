@@ -2,7 +2,7 @@
 // much to scale Requirements per field so that fields are comparable.
 //
 //   node research/resumes/bench.mjs <folder> > scores.jsonl
-//   node research/resumes/calibrate.mjs scores.jsonl
+//   node research/resumes/calibrate.mjs scores.jsonl [scores-of-one-page-resumes.jsonl]
 //
 // Relevance gate. `low` is the relevance that three in four resumes reach for roles of fields that are not theirs (so below it a resume is as unrelated as
 // resumes get) and `high` the relevance that one in four reach for roles of their own field (so at it a resume is plainly about the role).
@@ -36,6 +36,19 @@ const spread = (a) => ({ q: Array.from({ length: 21 }, (_, i) => +pct(a, Math.mi
 const fit = {};
 for (const [f, vals] of Object.entries(fitBy)) { const n = labelled.filter((r) => r.field === f).length; if (n >= 15) fit[f] = { resumes: n, ...spread(vals) }; }
 const everyone = [...rows.values()].map((r) => r.quality);
+
+// An optional second set of scores (bench.mjs on another folder), kept as its own reference group: Fit per field and quality, as percentile points. It does
+// not touch the gate or the scales. The first group is mostly experienced people with long resumes; a set of one-page resumes is closer to who this is for.
+let onePage = null;
+if (process.argv[3]) {
+  const more = new Map();
+  for (const l of readFileSync(process.argv[3], "utf8").trim().split("\n")) { const r = JSON.parse(l); if (!more.has(r.file) && !r.error && r.english) more.set(r.file, r); }
+  const by = {};
+  for (const r of more.values()) if (OWN[r.field]?.length) for (const role of OWN[r.field]) (by[r.field] ??= []).push(r.roles[role].fit);
+  const fitOne = {};
+  for (const [f, vals] of Object.entries(by)) { const n = [...more.values()].filter((r) => r.field === f).length; if (n >= 15) fitOne[f] = { resumes: n, ...spread(vals) }; }
+  onePage = { fit: fitOne, quality: { resumes: more.size, ...spread([...more.values()].map((r) => r.quality)) } };
+}
 const low = +pct(other, 0.75).toFixed(2), high = +pct(own, 0.75).toFixed(2);
 const pooled = pct(Object.values(byField).flat(), 0.75), MIN_RESUMES = 15, scale = {};
 for (const [f, vals] of Object.entries(byField)) {
@@ -45,7 +58,7 @@ for (const [f, vals] of Object.entries(byField)) {
 const out = `// Made by research/resumes/calibrate.mjs from ${labelled.length} real resumes labelled by their title lines (${new Date().toISOString().slice(0, 10)}). Do not edit by hand.
 // gate: the relevance read as 0 and as 1 by the hold-back. requirements.scale: per field, how much Requirements is scaled so fields are comparable (reference is
 // the 75th percentile of Requirements over all fields' own roles before scaling). Fields with fewer than ${MIN_RESUMES} resumes are not scaled.
-export const CALIBRATION = ${JSON.stringify({ resumes: labelled.length, gate: { low, high }, requirements: { reference: +pooled.toFixed(3), pooled: 1, scale }, fit, quality: { resumes: everyone.length, ...spread(everyone) } }, null, 1)};
+export const CALIBRATION = ${JSON.stringify({ resumes: labelled.length, gate: { low, high }, requirements: { reference: +pooled.toFixed(3), pooled: 1, scale }, fit, quality: { resumes: everyone.length, ...spread(everyone) }, onePage }, null, 1)};
 `;
 writeFileSync(new URL("../../site/reviewer/calibration.js", import.meta.url), out);
 console.log(out);
