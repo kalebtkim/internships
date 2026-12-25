@@ -3,6 +3,7 @@
 import { ROWS, SCREEN, density, featuresFromPixels, pageDensity, reachError, reachedDepth, scaleFor, secondsToReach, visitShare } from "./attention.js";
 import { DATA } from "./attention-data.js";
 import { clean, show } from "./read.js";
+import { pacer } from "./pace.js";
 import { pickPages } from "./crawl.js";
 import { SOURCES as SITE_SOURCES, WEIGHTS as SITE_WEIGHTS, assess, overall as siteOverall, review as reviewSite, topFixes } from "./portfolio.js";
 import { LimitError, WEIGHTS as GITHUB_WEIGHTS, load as loadGithub, parseTarget, review as reviewGithub } from "./github.js";
@@ -28,6 +29,9 @@ let real = null, look = "page", photoNote = "";
 // The site being read: { pages: [{ url, label, kind, page, cleaned, photo, features }], current, links, reading, skipped }. Pages after the first arrive while it is read.
 // catOpen: the open or closed state the visitor chose for each category of the review (the default is open when something in it fails).
 let site = null, runId = 0, catOpen = new Map();
+// One photographing request every 10.5 s (Cloudflare's free plan allows one in 10). noPhotos: why the rest of this review is read without photographs, or false.
+const turn = pacer(10_500);
+let noPhotos = false;
 
 const say = (text, busy = false) => { const el = $("#p-say"); el.hidden = !text; el.textContent = text; el.classList.toggle("busy", busy); };
 
@@ -276,7 +280,6 @@ function renderPageStrip() {
 
 // ---- reading a whole site
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /** The page laid out where it can be measured but not seen, so the one on the desk is not disturbed. */
 async function measure(cleaned) {
   const f = document.createElement("iframe");
@@ -287,11 +290,18 @@ async function measure(cleaned) {
 /**
  * One page, as { reply: { html, url }, photo, raw } or { error }. A browser opens it and photographs all of it where the server can; where it cannot
  * (not set up, out of time, the page would not open) the page's HTML is read as before and there is no photograph. `raw` is the HTML as sent, before scripts,
- * for whether the page is empty without them. A busy service is asked again once, after the ten seconds the free plan makes it wait.
+ * for whether the page is empty without them.
  */
-async function fetchOne(url, { home = false } = {}) {
-  let reply = await snapshotOf(url);
-  if (reply?.busy && !home) { await sleep(10_500); reply = await snapshotOf(url); }
+async function fetchOne(url, { home = false, waiting = () => {} } = {}) {
+  // The free plan takes one page every 10 seconds (turn waits out the rest of the gap, so none is refused for coming too soon). A refusal anyway is the
+  // daily limit or a busy minute: it is asked again once and, if refused again, the rest of this review is read without photographs.
+  let reply = null;
+  if (!noPhotos) {
+    await turn(waiting); reply = await snapshotOf(url);
+    if (reply?.busy) { await turn(waiting); reply = await snapshotOf(url); }
+    if (reply?.busy) noPhotos = reply.error;
+    else if (reply === null) noPhotos = "not set up";
+  }
   const note = reply?.error ? `No photograph was taken: ${reply.error}` : reply?.cut ? `This page is very tall, so only its first ${reply.cut.toLocaleString("en-US")} px were photographed.` : "";
   let photo = null, raw = null;
   const asSent = async () => { try { const r = await fetch(`/api/page?u=${encodeURIComponent(url)}`); return r.status === 401 ? { error: "You are signed out. Reload and sign in again." } : await r.json(); } catch { return { error: "Could not reach the site's page reader." }; } };
@@ -325,7 +335,7 @@ async function crawl(run) {
   for (const [n, pick] of picks.entries()) {
     if (run !== runId) return;
     site.reading = `Reading ${pick.label} (${n + 1} of ${picks.length}).`; siteResults();
-    const got = await fetchOne(pick.url);
+    const got = await fetchOne(pick.url, { waiting: (ms) => { site.reading = `Reading ${pick.label} (${n + 1} of ${picks.length}). Waiting ${Math.ceil(ms / 1000)} s: the photographing service takes one page every 10 seconds.`; siteResults(); } });
     if (run !== runId) return;
     if (got.error) { (site.skipped ??= []).push({ ...pick, error: got.error }); continue; }
     const cleaned = clean(got.reply.html, got.reply.url), measured = await measure(cleaned);
@@ -333,14 +343,16 @@ async function crawl(run) {
     site.pages.push({ ...pick, page: { ...measured, url: got.reply.url, words: null }, cleaned, photo: got.photo, features: got.photo?.features });
     renderPageStrip();
   }
-  site.reading = ""; renderPageStrip(); siteResults();
+  site.reading = ""; if (typeof noPhotos === "string" && noPhotos !== "not set up") photoNote = `The photographing service refused more pages (${noPhotos}), so the other pages were read without photographs.`;
+  renderPageStrip(); siteResults();
   if (site.pages.length > 1) checkLinks(run);
 }
 
 async function runSite(url) {
   const run = ++runId;
   say("Opening your page in a browser and photographing all of it", true);
-  const got = await fetchOne(url, { home: true });
+  noPhotos = false;
+  const got = await fetchOne(url, { home: true, waiting: (ms) => say(`The photographing service takes one page every 10 seconds, so this waits ${Math.ceil(ms / 1000)} s`, true) });
   if (got.error) return say(got.error);
   say("Laying the page out", true);
   photoNote = got.note;
@@ -355,7 +367,7 @@ async function runSite(url) {
 }
 async function runGithub(user) {
   say("Reading your GitHub and photographing your profile", true);
-  const photo = pictureOf(`https://github.com/${encodeURIComponent(user)}`);   // the browser works while GitHub's API is read
+  const photo = turn().then(() => pictureOf(`https://github.com/${encodeURIComponent(user)}`));   // the browser works while GitHub's API is read
   let data;
   try { data = await loadGithub(user); } catch (e) {
     return say(e instanceof LimitError ? `GitHub only lets this page ask 60 times an hour without signing in, and that is used up${e.reset ? `. It resets at ${new Date(e.reset).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : ""}.` : "GitHub did not answer. Try again in a moment.");

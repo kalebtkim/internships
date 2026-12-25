@@ -31,6 +31,10 @@ const server = createServer(async (req, res) => {
     const u = new URL(req.url, "http://x").searchParams.get("u") ?? "";
     if (/nosnap/.test(u)) return res.writeHead(501, {"content-type":"application/json"}).end(JSON.stringify({ error: "not set up" }));
     if (/busy/.test(u)) return res.writeHead(200, {"content-type":"application/json"}).end(JSON.stringify({ error: "The screenshot service is busy, or out of time for today. Try again later, or add a screenshot yourself.", busy: true }));
+    // GAP_MS=10000 mimics the free plan (one a 10 s; a request that comes sooner is refused and does not reset the clock); DAILY=3 lets only 3 through, then refuses all.
+    const gap = +(process.env.GAP_MS ?? 0), daily = +(process.env.DAILY ?? Infinity), nowMs = Date.now();
+    if (path === "/api/snapshot" && (nowMs - (globalThis.lastShot ?? 0) < gap || (globalThis.shots ?? 0) >= daily)) { console.log("REFUSED", u); return res.writeHead(200, {"content-type":"application/json"}).end(JSON.stringify({ error: "The screenshot service is busy, or out of time for today. Try again later, or add a screenshot yourself.", busy: true })); }
+    if (path === "/api/snapshot") { globalThis.lastShot = nowMs; globalThis.shots = (globalThis.shots ?? 0) + 1; console.log("SHOT", u); }
     const fx = (f) => readFileSync(join(ROOT, "tests/fixtures", f));
     if (path === "/api/screenshot") return res.writeHead(200, {"content-type":"image/jpeg"}).end(fx("profile.jpg"));
     const at = fixture(u);

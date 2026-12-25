@@ -138,7 +138,7 @@ export default {
       if (!env.BROWSER) return json({ error: "not set up" }, 501);
       // A browser run costs real time (the free plan allows 10 minutes a day), so fewer than the rest.
       const { success } = await env.SNAPSHOT_LIMIT.limit({ key: request.headers.get("CF-Connecting-IP") || "unknown" });
-      if (!success) return json({ error: "That is too many in a minute. Wait a bit." }, 429);
+      if (!success) return json({ error: "That is too many photographs in a minute. Wait a bit.", busy: true }, 429);
       const u = url.searchParams.get("u") || "";
       if (url.pathname === "/api/snapshot") return json(await snapshot(u, env.BROWSER));
       const shot = await picture(u, env.BROWSER);
