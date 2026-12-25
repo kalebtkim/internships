@@ -1,0 +1,28 @@
+{
+ "livecareer_resumes_with_>=5_bullets": 2366,
+ "share_of_bullets_with_a_digit": {
+  "p10": 0.0,
+  "p25": 0.042,
+  "p50": 0.114,
+  "p75": 0.222,
+  "p90": 0.368
+ },
+ "meets_TARGET_numbers_0.4": "8.7% [7.7, 10.0]",
+ "share_of_bullets_with_digit_ge_0.2": "29.5% [27.7, 31.4]",
+ "mean": 0.154,
+ "it_cv_pdfs": {
+  "n": 591,
+  "one_page": "15.6% [12.9, 18.7]",
+  "two_pages": "38.2% [34.4, 42.2]",
+  "three_plus": "46.2% [42.2, 50.2]",
+  "words_per_page": {
+   "p10": 106,
+   "p25": 138,
+   "p50": 191,
+   "p75": 268,
+   "p90": 390
+  },
+  "share_le_700_words_per_page": "99.2% [98.0, 99.6]",
+  "share_one_page_and_le_700wpp": "14.7% [12.1, 17.8]"
+ }
+}

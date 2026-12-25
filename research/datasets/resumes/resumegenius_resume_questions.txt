@@ -1,0 +1,230 @@
+## us_cover_letter_significance_2022: Q3: How often do you read cover letters?
+    [Q3: How often do you read cover letters?] n=625: Always (100% of cover letters received) 44.6%; Most of the time (between 50-100%) 38.2%; Sometimes (50%) 13.3%; Infrequently (between 0-50%) 2.9%; Never (0%) 1.0%
+## us_cover_letter_significance_2022: Q5: On average, how long do you spend reading a cover letter?
+    [Q5: On average, how long do you spend reading a cover letter?] n=625: Between 30 seconds and 1 min 24.0%; Between 1-2 minutes 24.0%; 11-30 seconds 22.2%; More than 2 minutes 14.9%; 6-10 seconds 11.2%; 0-5 seconds 2.6%
+## us_cover_letter_significance_2022: Q6: Does your company require applicants to submit cover letters?
+    [Q6: Does your company require applicants to submit cover letters?] n=625: Yes 60.3%; No 30.7%; We don't say in our job posting 9.0%
+## us_cover_letter_significance_2022: Q7: How important is a cover letter to you in determining whether to invite an applicant for an interview?
+    [to you in determining whether to invite an applicant for an interview?] n=625: Slightly important 26.9%; Very important 25.0%; Important 22.9%; Fairly important 19.5%; Not at all important 5.8%
+## us_cover_letter_significance_2022: Q8: Which of the following describes how cover letters influence your hiring decisions?
+    [following describes how cover letters influence your hiring decisions?] n=625: A strong cover letter can persuade me to invite an otherwise 48.6%; Both of the above 33.0%; A weak cover letter can cause me to toss out the application 17.6%; None of the above — I don’t read cover letters 0.8%
+## us_cover_letter_significance_2022: Q9: How important is it to you that a cover letter is tailored for your company when reviewing a job application?
+    [ letter is tailored for your company when reviewing a job application?] n=625: Important 26.7%; Very important 26.7%; Slightly important 22.9%; Fairly important 19.0%; Not at all important 4.6%
+## us_cover_letter_significance_2022: Q10: How important is it for the following sections of a cover letter to be customized for your company // the job you're hiring for?
+    [e body to the responsibilities or skills called for in the job posting] n=625: Very important 32.8%; Important 26.1%; Fairly important 20.3%; Slightly important 15.8%; Not at all important 5.0%
+    [Q10: Hiring manager name / salutation] n=625: Very important 27.0%; Important 24.6%; Slightly important 21.6%; Fairly important 17.8%; Not at all important 9.0%
+    [Q10: Mention of the company's goals, values, or mission statement] n=625: Very important 30.1%; Important 23.4%; Fairly important 22.6%; Slightly important 15.7%; Not at all important 8.3%
+    [Q10: Mention of the company's name in the letter] n=625: Very important 27.4%; Important 26.2%; Fairly important 22.2%; Slightly important 15.8%; Not at all important 8.3%
+## us_cover_letter_significance_2022: Q11: Rank these non-personalized cover letter salutations based on which you most prefer (1) to least prefer (5). Dear [Department] Head,
+    [on which you most prefer (1) to least prefer (5). Dear Hiring Manager,] n=625: 2 23.8%; 3 20.5%; 1 18.9%; 4 18.6%; 5 18.2%
+    [d on which you most prefer (1) to least prefer (5). Dear Sir or Madam,] n=625: 4 22.7%; 1 21.6%; 2 19.4%; 5 18.9%; 3 17.4%
+    [which you most prefer (1) to least prefer (5). Dear [Department] Head,] n=625: 4 22.4%; 2 22.1%; 3 21.8%; 5 17.6%; 1 16.2%
+    [ed on which you most prefer (1) to least prefer (5). Dear [Job Title],] n=625: 3 22.2%; 5 21.4%; 2 19.4%; 4 19.0%; 1 17.9%
+    [which you most prefer (1) to least prefer (5). To Whom It May Concern,] n=625: 1 25.4%; 5 23.8%; 3 18.1%; 4 17.3%; 2 15.4%
+## us_cover_letter_significance_2022: Q12: On average, how long should a cover letter be?
+    [Q12: Please specify word count.] n=625: 500 6.1%; 250 4.3%; 100 3.5%; 150 3.5%; 300 3.4%; 200 3.2%
+## us_cover_letter_significance_2022: Q13: Rank the following purposes of a cover letter from most to least important (1 = most important, 5 = least important). To give candidates who don’t meet the requirements a chance to pitch their qualifications
+    [nt). To demonstrate why an applicant is the right fit for the position] n=625: 1 23.0%; 2 20.6%; 4 19.4%; 3 18.7%; 5 18.2%
+    [who don’t meet the requirements a chance to pitch their qualifications] n=625: 5 22.2%; 3 20.6%; 2 20.5%; 4 19.0%; 1 17.6%
+    [me check the writing ability and communication skills of the applicant] n=625: 5 23.2%; 3 21.0%; 4 19.8%; 2 18.2%; 1 17.8%
+    [ additional information and context as to why an applicant is applying] n=625: 2 22.2%; 3 21.6%; 1 20.8%; 4 18.7%; 5 16.6%
+    [t important, 5 = least important). To show the applicant’s personality] n=625: 4 23.0%; 1 20.8%; 5 19.7%; 2 18.4%; 3 18.1%
+## us_cover_letter_significance_2022: Q14: Rate how important a cover letter is to you when hiring for an internal position.
+    [portant a cover letter is to you when hiring for an internal position.] n=625: Important 28.5%; Very important 27.8%; Fairly important 19.4%; Slightly important 18.6%; Not at all important 5.8%
+## us_cover_letter_significance_2022: Q15: Which part of a cover letter makes the biggest impression on you as a hiring manager?
+    [ cover letter makes the biggest impression on you as a hiring manager?] n=625: Introduction 41.4%; Body paragraphs 21.1%; Header (applicant contact information) 17.8%; Formatting 13.4%; Closing remarks 6.2%
+## us_cover_letter_significance_2022: Q16: Rank how you prefer to receive a cover letter (1 = most preferred method, 4 = least preferred method). Physical paper copy sent in the mail
+    [= most preferred method, 4 = least preferred method). In an email body] n=625: 3 28.0%; 1 25.3%; 2 23.7%; 4 23.0%
+    [1 = most preferred method, 4 = least preferred method). PDF attachment] n=625: 2 27.2%; 1 26.2%; 3 24.2%; 4 22.4%
+    [hod, 4 = least preferred method). Physical paper copy sent in the mail] n=625: 4 33.3%; 1 26.6%; 3 20.2%; 2 20.0%
+    [ = most preferred method, 4 = least preferred method). Word attachment] n=625: 2 29.1%; 3 27.7%; 1 21.9%; 4 21.3%
+## us_gen_z_workers_2025: Q13: How has your degree contributed to your career?
+    [Q13: How has your degree contributed to your career?] n=1000: N/A – I did not pursue a degree 26.6%; Yes – My degree in STEM and Health Professions has directly  17.7%; Yes – My degree in Arts, Humanities, and Social Sciences has 14.6%; Yes – My degree in Business, Law, and Economics has directly 11.9%; Yes – My degree in Arts, Humanities, and Social Sciences was 7.4%; No – My degree in Arts, Humanities, and Social 
+## us_hiring_changes_2025: Q3: To what degree do you agree with the following statements on how AI will impact your company’s hiring process in the new year?
+    [Q3: AI hiring tools will help diversity efforts by reducing bias] n=1000: Agree 50.0%; Disagree 22.8%; Strongly agree 21.4%; Strongly disagree 5.8%
+    [3: AI will create new challenges in assessing candidates’ authenticity] n=1000: Agree 54.6%; Strongly agree 21.8%; Disagree 19.2%; Strongly disagree 4.4%
+    [Q3: AI will help identify better-quality candidates] n=1000: Agree 51.6%; Strongly agree 23.2%; Disagree 20.0%; Strongly disagree 5.2%
+    [Q3: AI will make recruitment faster and more efficient] n=1000: Agree 50.5%; Strongly agree 27.2%; Disagree 17.6%; Strongly disagree 4.7%
+    [ I am concerned about candidates using AI tools in their applications.] n=1000: Agree 40.7%; Disagree 32.3%; Strongly agree 16.9%; Strongly disagree 10.1%
+    [Q3: I don’t think AI will have a significant impact] n=1000: Disagree 41.7%; Strongly disagree 27.0%; Agree 23.4%; Strongly agree 7.9%
+## us_hiring_changes_2025: Q9: Radford’s Career Ladder system considers a Master’s Degree equivalent to 2 years of work experience. Based on your hiring experience, do employees with a Master’s Degree perform at a higher level than those with a Bachelor's Degree plus the equivalent 2 ye
+    [th a Bachelor's Degree plus the equivalent 2 years of work experience?] n=1000: It’s about the same 52.1%; Yes, those with a master's degree work at a slightly higher  24.2%; Yes, those with a master's degree work at a considerably hig 13.9%; No, those with a master's degree work at a slightly lower le 7.7%; No, those with a master's degree work at a considerably lowe 2.1%
+## us_hiring_changes_2025: Q10: When hiring, how much more pay is typically offered to job seekers with a master’s degree?
+    [h more pay is typically offered to job seekers with a master’s degree?] n=1000: N/A (a master's degree doesn't impact salary offer) 24.8%; 10% 21.5%; 15% 19.9%; 20% 13.9%; 20%+ 8.8%; 5% 7.6%
+## us_hiring_changes_2025: Q15: Do pronouns on a resume influence how you view a candidate?
+    [Q15: Do pronouns on a resume influence how you view a candidate?] n=1000: No, it wouldn’t influence my decision 71.7%; Yes, positively 14.7%; Yes, negatively 13.6%
+## us_hiring_managers_2026_q1: Q8: In your experience, which issues are most likely to prevent a resume from moving forward in your ATS review process?
+    [Q8: A resume that is too long or dense] n=1000: Not Selected 80.5%; Selected 19.5%
+    [Q8: Generic or obviously AI-generated content] n=1000: Not Selected 72.0%; Selected 28.0%
+    [I’m not aware of specific issues that cause resumes to be screened out] n=1000: Not Selected 92.0%; Selected 8.0%
+    [Q8: Lack of relevant keywords] n=1000: Not Selected 72.4%; Selected 27.6%
+    [Q8: Low-quality formatting that makes information hard to read] n=1000: Not Selected 74.2%; Selected 25.8%
+    [Q8: Missing required skills or poor alignment with the job description] n=1000: Not Selected 57.6%; Selected 42.4%
+    [Q8: My company doesn’t use an ATS] n=1000: Not Selected 89.5%; Selected 10.5%
+    [t meet baseline logistical criteria (e.g., available for night shifts)] n=1000: Not Selected 64.0%; Selected 36.0%
+## us_hiring_managers_2026_q1: Q9: How much do you agree or disagree with the following statements about the resumes you receive today?
+    [Q9: I can often tell when a resume has been written by AI] n=1000: Agree 53.7%; Strongly agree 26.6%; Disagree 16.9%; Strongly disagree 2.8%
+    [Q9: Many resumes feel completely or partially AI-generated] n=1000: Agree 51.0%; Strongly agree 25.9%; Disagree 18.5%; Strongly disagree 4.6%
+    [Q9: Resumes today are better tailored to specific job postings] n=1000: Agree 56.1%; Strongly agree 21.6%; Disagree 17.3%; Strongly disagree 5.0%
+    [Q9: Resumes today are more clearly written compared to five years ago] n=1000: Agree 49.5%; Disagree 24.7%; Strongly agree 19.9%; Strongly disagree 5.9%
+    [Q9: Resumes today are more generic or formulaic than five years ago] n=1000: Agree 47.4%; Disagree 25.9%; Strongly agree 21.4%; Strongly disagree 5.3%
+    [Q9: Resumes today are more polished and visually appealing] n=1000: Agree 57.7%; Strongly agree 20.8%; Disagree 18.9%; Strongly disagree 2.6%
+    [Q9: Resumes today have more formatting issues than before] n=1000: Disagree 41.0%; Agree 37.8%; Strongly agree 13.7%; Strongly disagree 7.5%
+    [Q9: Resumes today include more measurable achievements] n=1000: Agree 47.4%; Disagree 28.9%; Strongly agree 19.5%; Strongly disagree 4.2%
+## us_hiring_managers_2026_q1: Q10: How much do you agree or disagree with the following statements about resumes?
+    [r resume summary improves my ability to quickly evaluate the candidate] n=1000: Agree 55.8%; Strongly agree 33.9%; Disagree 8.2%; Strongly disagree 2.1%
+    [sizes skills over work history makes it harder to assess the candidate] n=1000: Agree 43.0%; Disagree 36.2%; Strongly agree 13.3%; Strongly disagree 7.5%
+    [Q10: I don't read resumes longer than 2 pages] n=1000: Disagree 42.1%; Agree 33.2%; Strongly disagree 14.6%; Strongly agree 10.1%
+    [Q10: I expect every resume to include a skills section] n=1000: Agree 57.0%; Strongly agree 28.3%; Disagree 12.8%; Strongly disagree 1.9%
+    [photo on a resume helps a candidate move forward in the hiring process] n=1000: Agree 39.4%; Disagree 34.0%; Strongly agree 15.7%; Strongly disagree 10.9%
+    [atting, or alignment negatively affects my perception of the candidate] n=1000: Agree 52.8%; Disagree 23.4%; Strongly agree 19.6%; Strongly disagree 4.2%
+    [lor and visual elements negatively affect my perception of a candidate] n=1000: Agree 44.1%; Disagree 32.1%; Strongly agree 18.0%; Strongly disagree 5.8%
+## us_hiring_managers_2026_q1: Q11: How much do you agree or disagree with the following statements about candidates who use AI to create their job application materials (e.g., resume, cover letter)?
+    [I-written resumes make it harder to tell what a candidate actually did] n=1000: Agree 51.8%; Strongly agree 24.2%; Disagree 19.5%; Strongly disagree 4.5%
+    [Q11: Candidates should disclose AI assistance in application materials] n=1000: Agree 50.2%; Strongly agree 28.6%; Disagree 18.0%; Strongly disagree 3.2%
+    [idates who don’t use AI are at a disadvantage compared to those who do] n=1000: Disagree 43.8%; Agree 31.0%; Strongly disagree 15.0%; Strongly agree 10.2%
+    [Q11: I’m unsure how to evaluate AI-assisted work] n=1000: Disagree 41.4%; Agree 32.4%; Strongly disagree 17.8%; Strongly agree 8.4%
+    [Q11: Relying heavily on AI makes candidates seem less skilled] n=1000: Agree 45.3%; Strongly agree 26.8%; Disagree 23.1%; Strongly disagree 4.8%
+    [Q11: Using AI in their application shows adaptability] n=1000: Agree 45.2%; Disagree 32.7%; Strongly agree 13.7%; Strongly disagree 8.4%
+    [Q11: Using AI tools shows a candidate's efficiency] n=1000: Disagree 38.7%; Agree 38.5%; Strongly agree 12.8%; Strongly disagree 10.0%
+## us_hiring_managers_2026_q1: Q12: Which resume or cover letter characteristics make you suspect the candidate used AI?
+    [Q12: Buzzword-heavy writing] n=1000: Not Selected 59.1%; Selected 40.9%
+    [Q12: I don't notice signs of AI use] n=1000: Not Selected 96.5%; Selected 3.5%
+    [Q12: Incorrect or irrelevant details] n=1000: Not Selected 73.1%; Selected 26.9%
+    [Q12: Perfect grammar with no variation] n=1000: Not Selected 61.1%; Selected 38.9%
+    [Q12: Repetitive or overly generic language] n=1000: Not Selected 56.1%; Selected 43.9%
+    [Q12: Specific formatting choices (e.g., em dashes)] n=1000: Not Selected 68.2%; Selected 31.8%
+    [Q12: Unnatural phrasing or tone] n=1000: Selected 50.5%; Not Selected 49.5%
+    [Q12: Vague or inflated descriptions] n=1000: Not Selected 58.7%; Selected 41.3%
+## us_hiring_trends_2024: Q2: On average, how long does it take you to read a resume?
+    [Q2: On average, how long does it take you to read a resume?] n=625: 1 - 2 minutes 30.9%; 2 - 3 minutes 25.9%; More than 3 minutes 20.6%; 30 - 60 seconds 16.2%; Less than 30 seconds 6.4%
+## us_hiring_trends_2024: Q3: How long do you expect a candidate's resume to be?
+    [Q3: How long do you expect a candidate's resume to be?] n=625: 2 pages 54.1%; 1 page 30.4%; 3 or more pages 15.5%
+## us_hiring_trends_2024: Q4: When reviewing a candidate’s resume, what are the top 3 skills that you are looking for?
+    [Q4: Analytical Thinking] n=625: Not Selected 64.3%; Selected 35.7%
+    [Q4: Business Development] n=625: Not Selected 78.9%; Selected 21.1%
+    [Q4: Customer Service] n=625: Not Selected 64.8%; Selected 35.2%
+    [Q4: Data Analysis] n=625: Not Selected 81.0%; Selected 19.0%
+    [Q4: Database Management] n=625: Not Selected 86.7%; Selected 13.3%
+    [Q4: Digital Marketing] n=625: Not Selected 88.6%; Selected 11.4%
+    [Q4: Generative AI (e.g. ChatGPT)] n=625: Not Selected 88.3%; Selected 11.7%
+    [Q4: Legal / Regulatory Compliance] n=625: Not Selected 89.0%; Selected 11.0%
+## us_hiring_trends_2024: Q5: Please rank the following resume sections in order of their importance when you are making a hiring decision. (Please rank them from 1 to 7, with 1 being the most important and 7 being the least important.) Hobbies and interests
+    [ng the most important and 7 being the least important.) Certifications] n=625: 5 30.7%; 4 19.2%; 3 15.2%; 6 13.3%; 2 9.8%; 7 6.7%
+    [1 being the most important and 7 being the least important.) Education] n=625: 3 26.9%; 2 21.4%; 4 15.0%; 5 11.0%; 1 11.0%; 6 8.5%
+    [most important and 7 being the least important.) Hobbies and interests] n=625: 7 49.6%; 6 16.6%; 1 11.0%; 5 7.0%; 4 5.9%; 3 5.6%
+    [ being the most important and 7 being the least important.) References] n=625: 6 34.1%; 5 18.2%; 7 14.2%; 2 10.1%; 4 9.8%; 1 6.9%
+    [e most important and 7 being the least important.) Resume introduction] n=625: 1 19.8%; 5 17.4%; 6 16.8%; 4 13.3%; 3 11.2%; 7 10.9%
+    [th 1 being the most important and 7 being the least important.) Skills] n=625: 4 25.0%; 3 21.8%; 2 21.4%; 1 14.1%; 7 7.2%; 5 7.0%
+    [g the most important and 7 being the least important.) Work experience] n=625: 1 32.0%; 2 22.6%; 3 12.6%; 4 11.8%; 5 8.5%; 6 7.2%
+## us_hiring_trends_2024: Q6: Based on your experience, how significantly do these "red flags" on a resume affect a candidate's chances of success?
+    [Q6: Content that appears to be AI-generated] n=625: Less Likely to Hire 33.0%; Somewhat Less Likely to Hire 26.2%; Neutral - No Influence 20.8%; Deal Breaker - Definitely Won't Hire 20.0%
+    [Q6: Frequent job hopping] n=625: Less Likely to Hire 32.3%; Somewhat Less Likely to Hire 31.5%; Neutral - No Influence 18.9%; Deal Breaker - Definitely Won't Hire 17.3%
+    [Q6: Irrelevant content] n=625: Somewhat Less Likely to Hire 31.2%; Less Likely to Hire 27.0%; Neutral - No Influence 26.7%; Deal Breaker - Definitely Won't Hire 15.0%
+    [Q6: Long employment gaps] n=625: Somewhat Less Likely to Hire 31.4%; Neutral - No Influence 30.6%; Less Likely to Hire 29.3%; Deal Breaker - Definitely Won't Hire 8.8%
+    [Q6: No measurable achievements] n=625: Somewhat Less Likely to Hire 31.5%; Less Likely to Hire 29.0%; Neutral - No Influence 24.0%; Deal Breaker - Definitely Won't Hire 15.5%
+    [Q6: Poor formatting] n=625: Somewhat Less Likely to Hire 33.9%; Less Likely to Hire 33.0%; Neutral - No Influence 20.0%; Deal Breaker - Definitely Won't Hire 13.1%
+    [Q6: Typos] n=625: Somewhat Less Likely to Hire 32.6%; Less Likely to Hire 27.2%; Neutral - No Influence 25.1%; Deal Breaker - Definitely Won't Hire 15.0%
+    [Q6: Use of inappropriate fonts] n=625: Neutral - No Influence 34.6%; Somewhat Less Likely to Hire 29.4%; Less Likely to Hire 25.0%; Deal Breaker - Definitely Won't Hire 11.0%
+## us_job_search_survey_2026: Q4: How much time do you spend putting together a resume and cover letter before applying for each job?
+    [tting together a resume and cover letter before applying for each job?] n=900: 15–30 minutes 33.9%; 30–60 minutes 29.9%; Less than 15 minutes 19.1%; 1–2 hours 11.8%; More than 2 hours 5.3%
+## us_job_search_survey_2026: Q7: How often do you adjust your resume for a specific job you're applying for?
+    [ften do you adjust your resume for a specific job you're applying for?] n=900: Often 33.9%; Sometimes 30.3%; Always 17.3%; Rarely 12.4%; Never 6.0%
+## us_job_search_survey_2026: Q8: When making your resume, what are your thoughts on the following: :: Rewriting resume summary/introduction:
+    [re your thoughts on the following: :: Editing job titles/descriptions:] n=900: Neutral 45.9%; Like 19.4%; Dislike 19.0%; Strongly Like 10.6%; Strongly Dislike 5.1%
+    [ur thoughts on the following: :: Adding keywords from the job posting:] n=900: Neutral 35.7%; Like 29.0%; Strongly Like 15.7%; Dislike 14.0%; Strongly Dislike 5.7%
+    [r thoughts on the following: :: Rewriting resume summary/introduction:] n=900: Dislike 28.8%; Neutral 26.7%; Like 20.8%; Strongly Like 12.3%; Strongly Dislike 11.4%
+    [t are your thoughts on the following: :: Reordering skills/experience:] n=900: Neutral 35.2%; Like 23.1%; Dislike 21.4%; Strongly Like 11.6%; Strongly Dislike 8.7%
+    [what are your thoughts on the following: :: Formatting/layout changes:] n=900: Neutral 34.0%; Like 23.8%; Dislike 20.0%; Strongly Dislike 11.3%; Strongly Like 10.9%
+## us_job_search_survey_2026: Q9: What most often prevents you from tailoring your resume to specific jobs you're interested in?
+    [ you from tailoring your resume to specific jobs you're interested in?] n=900: Takes too much time 30.9%; Apply to too many jobs 22.9%; Don’t know what to change 19.2%; Prefer one general resume 15.9%; Don’t think it matters 11.1%
+## us_job_search_survey_2026: Q10: Have you seen better results when tailoring your resume to specific job posts?
+    [ seen better results when tailoring your resume to specific job posts?] n=900: Better results 43.2%; No noticeable difference 35.4%; Much better results 15.1%; Worse results 4.7%; Much worse results 1.6%
+## us_job_search_survey_2026: Q11: How do you prefer to make a resume?
+    [Q11: How do you prefer to make a resume?] n=900: Microsoft Word / G Docs from scratch (manually) 35.2%; Online resume builder software 30.8%; Download a template online and fill it out 19.8%; Use AI (ChatGPT, Claude, etc.) 14.2%
+## us_job_search_survey_2026: Q12: What is most important in a resume tool?
+    [Q12: What is most important in a resume tool?] n=900: Ease of use 42.1%; Professional output 30.2%; Writing guidance 14.0%; Speed 6.7%; ATS compatibility 4.4%; Pricing 2.6%
+## us_job_search_survey_2026: Q13: Which resume template style do you prefer?
+    [Q13: Modern] n=900: Not Selected 51.8%; Selected 48.2%
+    [Q13: Minimalist] n=900: Not Selected 74.9%; Selected 25.1%
+    [Q13: Simple/basic] n=900: Not Selected 51.7%; Selected 48.3%
+    [Q13: Creative] n=900: Not Selected 76.3%; Selected 23.7%
+    [Q13: ATS-friendly] n=900: Not Selected 93.4%; Selected 6.6%
+## us_job_search_survey_2026: Q14: What matters most when choosing a resume template?
+    [Q14: What matters most when choosing a resume template?] n=900: It looks good 32.8%; It's easy to edit 24.4%; It's formatted neatly 19.0%; It's easy for computer software to read 13.0%; The style matches the industry I'm in 10.8%
+## us_job_search_survey_2026: Q16: How often do you try to optimize your resume for ATS software?
+    [Q16: How often do you try to optimize your resume for ATS software?] n=613: (Missing) 46.8%; Sometimes 34.6%; Often 26.1%; Rarely 16.3%; Never 11.6%; Always 11.4%
+## us_job_search_survey_2026: Q17: Have you ever added job-specific keywords to your resume to get past ATS filters?
+    [er added job-specific keywords to your resume to get past ATS filters?] n=613: (Missing) 46.8%; Yes, sometimes 35.7%; No, never 25.4%; Yes, regularly 20.9%; Yes, once or twice 17.9%
+## us_job_search_survey_2026: Q18: How confident are you that your resume is ATS-friendly?
+    [Q18: How confident are you that your resume is ATS-friendly?] n=613: (Missing) 46.8%; Neutral/Not sure 33.3%; Somewhat confident 27.6%; Confident 21.0%; Extremely confident 10.9%; Not confident at all 7.2%
+## us_job_search_survey_2026: Q20: How stressful is it trying to make your resume ATS-friendly?
+    [Q20: How stressful is it trying to make your resume ATS-friendly?] n=613: (Missing) 46.8%; A little bit stressful 38.3%; Stressful 31.0%; Not stressful at all 12.2%; Very stressful 11.7%; Extremely stressful 6.7%
+## us_job_search_survey_2026: Q21: How often do you submit a cover letter with job applications?
+    [Q21: How often do you submit a cover letter with job applications?] n=900: Sometimes 31.8%; Often 22.3%; Rarely 18.0%; Always 17.9%; Never 10.0%
+## us_job_search_survey_2026: Q22: What is your biggest challenge when writing cover letters?
+    [Q22: What is your biggest challenge when writing cover letters?] n=900: Repetitive for each application 30.1%; Not knowing what to write 25.1%; Takes too much time 19.1%; Unsure about tone/style 14.8%; Don’t think they are important 10.9%
+## us_job_search_survey_2026: Q23: How often do you tailor your cover letter to each job?
+    [Q23: How often do you tailor your cover letter to each job?] n=900: Sometimes 29.6%; Often 22.9%; Always 20.2%; Rarely 15.4%; Never 11.9%
+## us_job_seeker_insights_2024: Q3: When considering whether to accept a job offer, to what degree will the following scenarios affect your decision?
+    [Q3: Being expected to regularly work overtime] n=1000: Moderately 29.6%; Significantly 28.5%; Slightly 25.2%; Not at all 16.7%
+    [Q3: Company has poor work-life balance] n=1000: Significantly 38.0%; Moderately 25.8%; Slightly 19.9%; Not at all 16.3%
+    [ompany lacks adequate diversity, equity, and inclusion (DEI) practices] n=1000: Moderately 28.5%; Slightly 25.6%; Significantly 23.5%; Not at all 22.4%
+    [Q3: Company’s values conflict with my personal beliefs] n=1000: Moderately 29.3%; Significantly 27.6%; Slightly 25.7%; Not at all 17.4%
+    [Q3: Enforced dress code] n=1000: Slightly 29.5%; Not at all 26.3%; Moderately 25.7%; Significantly 18.5%
+    [Q3: Job’s location isn’t ideal or requires a relocation] n=1000: Significantly 37.0%; Moderately 26.7%; Slightly 21.5%; Not at all 14.8%
+    [Q3: No diversity in leadership] n=1000: Slightly 26.8%; Moderately 26.0%; Significantly 24.5%; Not at all 22.7%
+    [Q3: No flexibility in work hours and/or location] n=1000: Significantly 32.1%; Moderately 29.3%; Slightly 24.4%; Not at all 14.2%
+## us_job_seeker_insights_2024: Q10: How do you create your resume?
+    [Q10: How do you create your resume?] n=1000: I create it from scratch 31.0%; Download and fill out an online resume template 19.7%; Use a resume builder (e.g., Resume Genius, Zety, My Perfect  18.6%; Use generative AI tools (e.g., ChatGPT, Gemini) 12.0%; Watching tutorials on social media platforms (e.g., YouTube, 9.3%; Hire a resume-writing professional 7.5%
+    [Q10: oe] n=17: (Missing) 5782.4%; Other 17.6%; I'm retired 5.9%; chatgpt 5.9%; I haven't made one since highschool 5.9%; I don't submit resumes 5.9%
+## us_job_seeker_insights_2024: Q11: Have you ever lied on your resume?
+    [Q11: Have you ever lied on your resume?] n=1000: No, and I’ve never considered lying 52.4%; No, but I’ve considered lying 18.6%; White lies or minor exaggerations 15.4%; Yes 13.6%
+## us_job_seeker_insights_2024: Q12: What did you lie about on your resume?
+    [Q12: Awards or accolades] n=290: (Missing) 244.8%; Not Selected 79.3%; Selected 20.7%; References 0.0%; nunya 0.0%; I just put a made up address because the company was no long 0.0%
+    [Q12: Embellishing responsibilities in general] n=290: (Missing) 244.8%; Not Selected 75.5%; Selected 24.5%; References 0.0%; nunya 0.0%; I just put a made up address because the company was no long 0.0%
+    [Q12: Fabricating how many people I actually managed] n=290: (Missing) 244.8%; Not Selected 77.6%; Selected 22.4%; References 0.0%; nunya 0.0%; I just put a made up address because the company was no long 0.0%
+    [Q12: GPA] n=290: (Missing) 244.8%; Not Selected 82.8%; Selected 17.2%; References 0.0%; nunya 0.0%; I just put a made up address because the company was no long 0.0%
+    [Q12: I covered up a career gap] n=290: (Missing) 244.8%; Not Selected 69.7%; Selected 30.3%; References 0.0%; nunya 0.0%; I just put a made up address because the company was no long 0.0%
+    [Q12: I made up the entire position] n=290: (Missing) 244.8%; Not Selected 77.9%; Selected 22.1%; References 0.0%; nunya 0.0%; I just put a made up address because the company was no long 0.0%
+    [ Inflating metrics or accomplishments I achieved (e.g., sales numbers)] n=290: (Missing) 244.8%; Not Selected 79.3%; Selected 20.7%; References 0.0%; nunya 0.0%; I just put a made up address because the company was no long 0.0%
+    [Q12: Language skills] n=290: (Missing) 244.8%; Not Selected 78.3%; Selected 21.7%; References 0.0%; nunya 0.0%; I just put a made up address because the company was no long 0.0%
+## us_job_seeker_survey_2026: Q5: On average, how much time do you spend tailoring your resume for a single job application?
+    [ time do you spend tailoring your resume for a single job application?] n=1000: 10–30 minutes 39.4%; 31–60 minutes 22.6%; Less than 10 minutes 19.9%; I don’t tailor my resume 9.1%; More than 1 hour 9.0%
+## us_job_seeker_survey_2026: Q8: What are the hardest parts of updating your resume?
+    [mbers to show results (percentages, dollar amounts, etc.) on my resume] n=1000: Not Selected 83.9%; Selected 16.1%
+    [Q8: Formatting and design] n=1000: Not Selected 80.6%; Selected 19.4%
+    [Q8: Keeping it concise] n=1000: Not Selected 80.5%; Selected 19.5%
+    [aking sure my resume is optimized for applicant tracking systems (ATS)] n=1000: Not Selected 72.7%; Selected 27.3%
+    [Q8: Remembering tasks and achievements from past jobs] n=1000: Not Selected 61.4%; Selected 38.6%
+    [Q8: Tailoring my resume to the job] n=1000: Not Selected 59.2%; Selected 40.8%
+    [Q8: Turning my experience into accomplishments] n=1000: Not Selected 65.3%; Selected 34.7%
+    [Q8: Writing strong bullet points] n=1000: Not Selected 68.0%; Selected 32.0%
+## us_job_seeker_survey_2026: Q9: Please indicate how much you agree with the following statements about resumes and applicant tracking systems (ATS). :: I worry my resume will be rejected by an ATS before a human sees it:
+    [cant tracking systems (ATS). :: ATS systems make job searching harder:] n=1000: Agree 47.2%; Disagree 26.7%; Strongly Agree 21.0%; Strongly Disagree 5.1%
+    [ing systems (ATS). :: I feel confident my resume is optimized for ATS:] n=1000: Agree 40.8%; Disagree 35.7%; Strongly Agree 11.9%; Strongly Disagree 11.6%
+    [tems (ATS). :: I understand how Applicant Tracking Systems (ATS) work:] n=1000: Agree 40.3%; Disagree 34.0%; Strongly Disagree 16.0%; Strongly Agree 9.7%
+    [: I worry my resume will be rejected by an ATS before a human sees it:] n=1000: Agree 47.3%; Disagree 25.5%; Strongly Agree 19.5%; Strongly Disagree 7.7%
+## us_job_seeker_survey_2026: Q10: How often do you follow common resume advice?
+    [Q10: :: "Include a resume summary at the top of your resume.":] n=1000: Always 28.5%; Sometimes 25.8%; Often 24.4%; Rarely 12.6%; Never 8.7%
+    [Q10: :: "Keep your resume to one page.":] n=1000: Often 33.2%; Always 31.0%; Sometimes 24.5%; Rarely 8.2%; Never 3.1%
+    [Q10: :: "Tailor your resume for each job.":] n=1000: Often 33.6%; Sometimes 28.9%; Always 24.8%; Rarely 8.4%; Never 4.3%
+    [Q10: :: "Use accomplishments and hard numbers to show results.":] n=1000: Often 30.9%; Sometimes 28.1%; Always 25.2%; Rarely 11.1%; Never 4.7%
+    [Q10: :: "Use keywords from the job description.":] n=1000: Often 36.0%; Always 28.3%; Sometimes 25.9%; Rarely 6.9%; Never 2.9%
+## us_job_seeker_survey_2026: Q14: Have you ever added a skill to your resume that you planned to learn later if you got the job?
+    [ill to your resume that you planned to learn later if you got the job?] n=1000: No, I would never do it 47.2%; Yes 18.3%; No, but I’ve considered doing this 16.9%; Yes, I feel guilty but I would do it again 9.4%; Yes, I did not feel guilty and would do it again 8.2%
+## us_laid_off_workers_2026: Q16: Which parts of writing your resume after your layoff have been the most challenging?
+    [Q16: Explaining the layoff or employment gap] n=1000: Not Selected 63.6%; Selected 36.4%
+    [Q16: Updating my skills or experience to match new job listings] n=1000: Not Selected 57.6%; Selected 42.4%
+    [Q16: Deciding what to include or leave out] n=1000: Not Selected 56.1%; Selected 43.9%
+    [Q16: Making my resume stand out among more applicants] n=1000: Not Selected 57.5%; Selected 42.5%
+    [Q16: Using AI tools to help write or optimize it] n=1000: Not Selected 86.4%; Selected 13.6%
+    [Q16: Nothing has been particularly challenging] n=1000: Not Selected 90.6%; Selected 9.4%
+## us_workplace_skills_2023: Q3: Which of the following is the main problem with skills on resumes that you see?
+    [the following is the main problem with skills on resumes that you see?] n=812: Applicants don’t provide concrete, specific evidence for the 29.6%; Applicants list too many or too few skills on their resume 22.3%; The skills don’t match the job description / what my company 19.8%; Applicants use skills levels (e.g., Familiar With, Proficien 14.5%; Applicants don’t specify skill levels, and I think they woul 13.8%
+## us_workplace_skills_2023: Q5: For the candidates you’ve hired in the past, which of the following most accurately describes the skills on their resume compared to the skills they demonstrate on the job?
+    [ls on their resume compared to the skills they demonstrate on the job?] n=812: Their resume accurately represented their job skills 40.4%; Employees did not have the skills they listed on their resum 34.5%; Employees had more skills or higher-level skills than they r 25.1%
+## us_workplace_skills_2023: Q9: Mark whether you pay attention to the following on an applicant’s resume. Hard skills
+    [u pay attention to the following on an applicant’s resume. Hard skills] n=812: Yes, I do 84.4%; No, I don't 15.6%
+    [u pay attention to the following on an applicant’s resume. Soft skills] n=812: Yes, I do 78.7%; No, I don't 21.3%
+57 questions

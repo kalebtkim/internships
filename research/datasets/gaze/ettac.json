@@ -1,0 +1,107 @@
+{
+ "participants": 121,
+ "stimuli": 6,
+ "recordings": 672,
+ "fixations": 405520,
+ "share_on_1920x1080": 0.9986,
+ "median_fix_dur_ms": 208.0,
+ "task_length_s": {
+  "25%": 13.4,
+  "50%": 37.0,
+  "75%": 67.3
+ },
+ "recording_length_s": {
+  "25%": 178.9,
+  "50%": 179.3,
+  "75%": 179.6
+ },
+ "by_phase_mean_over_recordings": {
+  "after task": {
+   "left_half": 0.6124,
+   "leftmost_tenth": 0.0087,
+   "top_third": 0.2974,
+   "top_half": 0.537,
+   "upper_left_quarter": 0.3029,
+   "mean_x": 0.4585,
+   "mean_y": 0.4777,
+   "recordings": 660
+  },
+  "no completion mark": {
+   "left_half": 0.5887,
+   "leftmost_tenth": 0.0081,
+   "top_third": 0.2712,
+   "top_half": 0.4574,
+   "upper_left_quarter": 0.2424,
+   "mean_x": 0.4568,
+   "mean_y": 0.5025,
+   "recordings": 12
+  },
+  "task": {
+   "left_half": 0.5936,
+   "leftmost_tenth": 0.0043,
+   "top_third": 0.2693,
+   "top_half": 0.4776,
+   "upper_left_quarter": 0.245,
+   "mean_x": 0.4586,
+   "mean_y": 0.5007,
+   "recordings": 522
+  }
+ },
+ "by_phase_fixations_per_s": {
+  "after task": 3.33,
+  "no completion mark": 3.09,
+  "task": 3.41
+ },
+ "by_time_in_recording": {
+  "0-3s": {
+   "n_fix": 6874,
+   "left_half": 0.5388,
+   "leftmost_tenth": 0.002,
+   "top_third": 0.5138,
+   "top_half": 0.7753,
+   "upper_left_quarter": 0.415,
+   "mean_x": 0.4863,
+   "mean_y": 0.3452
+  },
+  "3-10s": {
+   "n_fix": 15274,
+   "left_half": 0.5563,
+   "leftmost_tenth": 0.005,
+   "top_third": 0.3891,
+   "top_half": 0.656,
+   "upper_left_quarter": 0.3373,
+   "mean_x": 0.4746,
+   "mean_y": 0.4274
+  },
+  "10-30s": {
+   "n_fix": 46636,
+   "left_half": 0.6581,
+   "leftmost_tenth": 0.0053,
+   "top_third": 0.1948,
+   "top_half": 0.4078,
+   "upper_left_quarter": 0.2349,
+   "mean_x": 0.4339,
+   "mean_y": 0.5362
+  },
+  "30-90s": {
+   "n_fix": 137014,
+   "left_half": 0.6312,
+   "leftmost_tenth": 0.0071,
+   "top_third": 0.2739,
+   "top_half": 0.4938,
+   "upper_left_quarter": 0.2844,
+   "mean_x": 0.4502,
+   "mean_y": 0.4968
+  },
+  "90-600s": {
+   "n_fix": 199143,
+   "left_half": 0.6045,
+   "leftmost_tenth": 0.009,
+   "top_third": 0.2841,
+   "top_half": 0.5262,
+   "upper_left_quarter": 0.2898,
+   "mean_x": 0.4603,
+   "mean_y": 0.4836
+  }
+ }
+}

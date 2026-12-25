@@ -1,0 +1,711 @@
+cms,audit,pages_total,pages_applicable,pass_pct_of_applicable
+WordPress,color-contrast,9608085,9454986,23.5
+Shopify,color-contrast,1133252,1127029,29.6
+Wix,color-contrast,739495,737075,79.1
+Squarespace,color-contrast,462348,459370,50.0
+Joomla,color-contrast,339715,332086,24.2
+Drupal,color-contrast,316028,308850,38.2
+Webflow,color-contrast,211770,207465,33.9
+PrestaShop,color-contrast,166512,163253,11.1
+Duda,color-contrast,157296,149244,35.9
+1C-Bitrix,color-contrast,137313,134586,12.7
+Tilda,color-contrast,126401,124329,16.3
+TYPO3 CMS,color-contrast,114981,113041,32.6
+Tistory,color-contrast,113635,113432,4.6
+Weebly,color-contrast,109841,109389,33.0
+GoDaddy Website Builder,color-contrast,109036,108825,57.7
+Magento,color-contrast,101503,99368,21.5
+Jimdo,color-contrast,71442,71310,22.9
+OpenCart,color-contrast,61735,61011,11.6
+HubSpot CMS Hub,color-contrast,47304,47113,23.7
+Hatena Blog,color-contrast,45263,44956,35.0
+Adobe Experience Manager,color-contrast,43977,43405,56.0
+Google Sites,color-contrast,36417,36283,87.3
+Craft CMS,color-contrast,33303,32895,35.0
+Framer Sites,color-contrast,30677,30233,38.9
+Odoo,color-contrast,28918,28505,38.7
+Gnuboard,color-contrast,28906,27999,22.3
+Contao,color-contrast,25967,25611,22.1
+Skolengo,color-contrast,25900,25322,39.6
+DNN,color-contrast,25632,24987,31.4
+Contentful,color-contrast,25454,25173,46.6
+October CMS,color-contrast,22328,21758,29.5
+WebNode,color-contrast,19670,19633,77.4
+DataLife Engine,color-contrast,19482,19173,22.1
+Liferay,color-contrast,17508,16557,38.5
+Pixnet,color-contrast,17168,17156,0.3
+Sitecore,color-contrast,17166,16792,45.3
+Kentico CMS,color-contrast,17108,16972,35.7
+MODX,color-contrast,17010,16686,19.4
+Sanity,color-contrast,16876,16676,45.9
+Concrete CMS,color-contrast,15661,15414,30.0
+Wagtail,color-contrast,13506,13358,33.0
+JouwWeb,color-contrast,12321,12310,10.0
+Bentobox,color-contrast,12195,12175,88.6
+Umbraco,color-contrast,11657,11537,34.5
+Backdrop,color-contrast,11237,11093,44.4
+Ghost,color-contrast,10837,10792,30.6
+Popmenu,color-contrast,10631,10607,95.6
+Megagroup CMS.S3,color-contrast,10068,9921,13.9
+ExpressionEngine,color-contrast,9808,9691,27.7
+Strato Website,color-contrast,9787,9721,35.3
+ProcessWire,color-contrast,9399,9105,31.3
+SPIP,color-contrast,9301,9010,29.0
+Prismic,color-contrast,9212,9092,37.8
+Silverstripe,color-contrast,9093,8803,32.5
+Microsoft SharePoint,color-contrast,8937,8079,57.1
+Storyblok,color-contrast,8626,8550,37.0
+Mono.net,color-contrast,8169,1422,85.2
+Plone,color-contrast,7925,7817,40.8
+Pimcore,color-contrast,6669,6558,27.3
+Progress Sitefinity,color-contrast,6538,6341,41.0
+Statamic,color-contrast,6003,5898,33.3
+Strikingly,color-contrast,5571,5533,39.2
+DatoCMS,color-contrast,4978,4933,42.0
+Optimizely Content Management,color-contrast,4976,4926,57.7
+WHMCS,color-contrast,4387,4362,18.6
+Scorpion,color-contrast,4010,4008,20.7
+Botble CMS,color-contrast,3879,3816,17.3
+Shift4Shop,color-contrast,3847,3843,30.1
+Skilldo,color-contrast,3705,3647,17.2
+Orchard Core,color-contrast,3404,3361,28.7
+Omni CMS,color-contrast,3266,3208,84.4
+Builder.io,color-contrast,3230,3167,33.2
+E-monsite,color-contrast,3109,3087,17.7
+BoldGrid,color-contrast,3097,3052,30.7
+Nukeviet CMS,color-contrast,2999,2940,12.8
+a-blog cms,color-contrast,2987,2929,31.1
+SIDEARM Sports,color-contrast,2977,2973,80.5
+eZ Publish,color-contrast,2944,2923,49.6
+Weblium,color-contrast,2914,2886,33.9
+Milestone CMS,color-contrast,2760,2756,63.3
+Weblication,color-contrast,2729,2609,23.6
+Grav,color-contrast,2720,2671,21.9
+TownNews,color-contrast,2645,2550,16.1
+OpenCms,color-contrast,2589,2547,38.5
+XOOPS,color-contrast,2559,2443,19.4
+Woltlab Community Framework,color-contrast,2554,2537,25.3
+UMI.CMS,color-contrast,2449,2406,20.0
+ISAY,color-contrast,2366,2336,1.3
+Squiz Matrix,color-contrast,2358,2342,71.5
+Neos CMS,color-contrast,2348,2294,31.0
+MemberStack,color-contrast,2329,2265,31.3
+Brightspot,color-contrast,2312,2225,48.0
+Sitevision CMS,color-contrast,2217,2174,77.4
+CMS Made Simple,color-contrast,2191,2168,30.4
+XpressEngine,color-contrast,2162,2081,22.7
+Antee IPO,color-contrast,2116,2115,64.5
+Contentstack,color-contrast,2114,2100,50.9
+MotoCMS,color-contrast,2099,2074,20.0
+Dynamicweb,color-contrast,1835,1818,36.8
+ReadMe,color-contrast,1804,1803,40.0
+microCMS,color-contrast,1796,1757,34.0
+Brizy Cloud,color-contrast,1754,1644,22.3
+Sulu,color-contrast,1750,1728,27.7
+Vigbo,color-contrast,1741,1736,42.6
+Bloomreach,color-contrast,1720,1687,60.4
+Kontent.ai,color-contrast,1676,1589,58.5
+Flazio,color-contrast,1657,1649,36.6
+Bolt CMS,color-contrast,1556,1540,24.4
+Phoenix Site,color-contrast,1493,1493,7.1
+ERPNext,color-contrast,1295,1288,10.0
+Varbase,color-contrast,1282,1279,38.9
+Arc XP,color-contrast,1182,1128,41.3
+Movable Type,color-contrast,1139,1109,51.3
+Kotisivukone,color-contrast,1129,1128,34.4
+ApostropheCMS,color-contrast,1120,1107,42.7
+K-Sup,color-contrast,1094,1092,42.6
+Omeka,color-contrast,1068,1048,58.4
+OpenCities,color-contrast,1062,1060,87.6
+Amplience,color-contrast,1056,1051,56.7
+WordPress,document-title,9608085,9479843,99.3
+Shopify,document-title,1133252,1129367,99.3
+Wix,document-title,739495,738602,100.0
+Squarespace,document-title,462348,461362,100.0
+Joomla,document-title,339715,332650,99.9
+Drupal,document-title,316028,309648,99.9
+Webflow,document-title,211770,207965,99.9
+PrestaShop,document-title,166512,163385,99.9
+Duda,document-title,157296,149302,99.9
+1C-Bitrix,document-title,137313,135252,99.4
+Tilda,document-title,126401,124524,100.0
+TYPO3 CMS,document-title,114981,112748,99.6
+Tistory,document-title,113635,113535,99.8
+Weebly,document-title,109841,109498,99.9
+GoDaddy Website Builder,document-title,109036,108844,100.0
+Magento,document-title,101503,99765,99.7
+Jimdo,document-title,71442,71316,100.0
+OpenCart,document-title,61735,61074,99.6
+HubSpot CMS Hub,document-title,47304,47174,99.7
+Hatena Blog,document-title,45263,44958,99.9
+Adobe Experience Manager,document-title,43977,43559,99.8
+Google Sites,document-title,36417,36283,100.0
+Craft CMS,document-title,33303,32987,99.6
+Framer Sites,document-title,30677,30412,100.0
+Odoo,document-title,28918,28660,99.9
+Gnuboard,document-title,28906,28190,99.6
+Contao,document-title,25967,25677,100.0
+Skolengo,document-title,25900,25405,99.2
+DNN,document-title,25632,25010,99.9
+Contentful,document-title,25454,25232,99.2
+October CMS,document-title,22328,22021,99.2
+WebNode,document-title,19670,19634,100.0
+DataLife Engine,document-title,19482,19228,99.7
+Liferay,document-title,17508,16594,99.8
+Pixnet,document-title,17168,17159,100.0
+Sitecore,document-title,17166,16787,99.0
+Kentico CMS,document-title,17108,16991,98.6
+MODX,document-title,17010,16709,99.6
+Sanity,document-title,16876,16749,98.9
+Concrete CMS,document-title,15661,15470,99.9
+Wagtail,document-title,13506,13389,99.5
+JouwWeb,document-title,12321,12316,100.0
+Bentobox,document-title,12195,12175,100.0
+Umbraco,document-title,11657,11551,99.0
+Backdrop,document-title,11237,11168,100.0
+Ghost,document-title,10837,10799,99.7
+Popmenu,document-title,10631,10630,100.0
+Megagroup CMS.S3,document-title,10068,9961,99.2
+ExpressionEngine,document-title,9808,9715,98.4
+Strato Website,document-title,9787,9723,99.8
+ProcessWire,document-title,9399,9136,99.6
+SPIP,document-title,9301,9061,98.4
+Prismic,document-title,9212,9132,97.7
+Silverstripe,document-title,9093,8848,99.8
+Microsoft SharePoint,document-title,8937,8136,96.7
+Storyblok,document-title,8626,8571,99.2
+Mono.net,document-title,8169,1422,99.1
+Plone,document-title,7925,7823,99.8
+Pimcore,document-title,6669,6617,98.3
+Progress Sitefinity,document-title,6538,6363,99.9
+Statamic,document-title,6003,5893,99.4
+Strikingly,document-title,5571,5538,100.0
+DatoCMS,document-title,4978,4944,99.1
+Optimizely Content Management,document-title,4976,4941,99.5
+WHMCS,document-title,4387,4362,99.8
+Scorpion,document-title,4010,4008,99.7
+Botble CMS,document-title,3879,3824,96.3
+Shift4Shop,document-title,3847,3845,99.6
+Skilldo,document-title,3705,3654,96.1
+Orchard Core,document-title,3404,3364,99.6
+Omni CMS,document-title,3266,3221,100.0
+Builder.io,document-title,3230,3172,99.0
+E-monsite,document-title,3109,3088,92.2
+BoldGrid,document-title,3097,3068,99.2
+Nukeviet CMS,document-title,2999,2941,98.5
+a-blog cms,document-title,2987,2934,99.7
+SIDEARM Sports,document-title,2977,2974,99.9
+eZ Publish,document-title,2944,2926,99.0
+Weblium,document-title,2914,2888,100.0
+Milestone CMS,document-title,2760,2757,99.9
+Weblication,document-title,2729,2610,100.0
+Grav,document-title,2720,2684,100.0
+TownNews,document-title,2645,2550,100.0
+OpenCms,document-title,2589,2548,99.8
+XOOPS,document-title,2559,2455,99.8
+Woltlab Community Framework,document-title,2554,2539,99.7
+UMI.CMS,document-title,2449,2408,99.1
+ISAY,document-title,2366,2336,88.7
+Squiz Matrix,document-title,2358,2346,99.4
+Neos CMS,document-title,2348,2295,99.8
+MemberStack,document-title,2329,2271,100.0
+Brightspot,document-title,2312,2234,94.1
+Sitevision CMS,document-title,2217,2176,100.0
+CMS Made Simple,document-title,2191,2174,99.5
+XpressEngine,document-title,2162,2087,99.9
+Antee IPO,document-title,2116,2115,100.0
+Contentstack,document-title,2114,2103,92.9
+MotoCMS,document-title,2099,2074,99.9
+Dynamicweb,document-title,1835,1827,99.6
+ReadMe,document-title,1804,1803,100.0
+microCMS,document-title,1796,1768,99.3
+Brizy Cloud,document-title,1754,1647,100.0
+Sulu,document-title,1750,1736,99.4
+Vigbo,document-title,1741,1738,100.0
+Bloomreach,document-title,1720,1713,97.7
+Kontent.ai,document-title,1676,1587,98.7
+Flazio,document-title,1657,1656,100.0
+Bolt CMS,document-title,1556,1544,99.2
+Phoenix Site,document-title,1493,1493,99.9
+ERPNext,document-title,1295,1290,100.0
+Varbase,document-title,1282,1280,100.0
+Arc XP,document-title,1182,1128,100.0
+Movable Type,document-title,1139,1112,99.6
+Kotisivukone,document-title,1129,1128,100.0
+ApostropheCMS,document-title,1120,1107,100.0
+K-Sup,document-title,1094,1093,100.0
+Omeka,document-title,1068,1048,99.8
+OpenCities,document-title,1062,1060,100.0
+Amplience,document-title,1056,1051,100.0
+WordPress,html-has-lang,9608085,9479843,98.1
+Shopify,html-has-lang,1133252,1129367,95.7
+Wix,html-has-lang,739495,738602,100.0
+Squarespace,html-has-lang,462348,461362,100.0
+Joomla,html-has-lang,339715,332650,96.0
+Drupal,html-has-lang,316028,309648,91.4
+Webflow,html-has-lang,211770,207965,68.0
+PrestaShop,html-has-lang,166512,163385,97.7
+Duda,html-has-lang,157296,149302,98.6
+1C-Bitrix,html-has-lang,137313,135252,83.3
+Tilda,html-has-lang,126401,124524,21.7
+TYPO3 CMS,html-has-lang,114981,112748,96.7
+Tistory,html-has-lang,113635,113535,98.2
+Weebly,html-has-lang,109841,109498,98.7
+GoDaddy Website Builder,html-has-lang,109036,108844,100.0
+Magento,html-has-lang,101503,99765,98.9
+Jimdo,html-has-lang,71442,71316,100.0
+OpenCart,html-has-lang,61735,61074,98.7
+HubSpot CMS Hub,html-has-lang,47304,47174,97.2
+Hatena Blog,html-has-lang,45263,44958,100.0
+Adobe Experience Manager,html-has-lang,43977,43559,97.5
+Google Sites,html-has-lang,36417,36283,100.0
+Craft CMS,html-has-lang,33303,32987,94.0
+Framer Sites,html-has-lang,30677,30412,86.9
+Odoo,html-has-lang,28918,28660,99.2
+Gnuboard,html-has-lang,28906,28190,92.4
+Contao,html-has-lang,25967,25677,99.8
+Skolengo,html-has-lang,25900,25405,86.8
+DNN,html-has-lang,25632,25010,99.3
+Contentful,html-has-lang,25454,25232,91.1
+October CMS,html-has-lang,22328,22021,83.8
+WebNode,html-has-lang,19670,19634,100.0
+DataLife Engine,html-has-lang,19482,19228,79.9
+Liferay,html-has-lang,17508,16594,97.7
+Pixnet,html-has-lang,17168,17159,100.0
+Sitecore,html-has-lang,17166,16787,95.2
+Kentico CMS,html-has-lang,17108,16991,79.4
+MODX,html-has-lang,17010,16709,82.4
+Sanity,html-has-lang,16876,16749,92.3
+Concrete CMS,html-has-lang,15661,15470,91.1
+Wagtail,html-has-lang,13506,13389,92.9
+JouwWeb,html-has-lang,12321,12316,100.0
+Bentobox,html-has-lang,12195,12175,99.9
+Umbraco,html-has-lang,11657,11551,89.3
+Backdrop,html-has-lang,11237,11168,97.2
+Ghost,html-has-lang,10837,10799,97.9
+Popmenu,html-has-lang,10631,10630,100.0
+Megagroup CMS.S3,html-has-lang,10068,9961,97.4
+ExpressionEngine,html-has-lang,9808,9715,79.5
+Strato Website,html-has-lang,9787,9723,81.7
+ProcessWire,html-has-lang,9399,9136,92.0
+SPIP,html-has-lang,9301,9061,94.0
+Prismic,html-has-lang,9212,9132,87.3
+Silverstripe,html-has-lang,9093,8848,94.5
+Microsoft SharePoint,html-has-lang,8937,8136,93.2
+Storyblok,html-has-lang,8626,8571,90.3
+Mono.net,html-has-lang,8169,1422,99.8
+Plone,html-has-lang,7925,7823,95.4
+Pimcore,html-has-lang,6669,6617,95.1
+Progress Sitefinity,html-has-lang,6538,6363,86.1
+Statamic,html-has-lang,6003,5893,92.6
+Strikingly,html-has-lang,5571,5538,100.0
+DatoCMS,html-has-lang,4978,4944,92.0
+Optimizely Content Management,html-has-lang,4976,4941,96.0
+WHMCS,html-has-lang,4387,4362,98.7
+Scorpion,html-has-lang,4010,4008,96.7
+Botble CMS,html-has-lang,3879,3824,98.0
+Shift4Shop,html-has-lang,3847,3845,58.2
+Skilldo,html-has-lang,3705,3654,98.3
+Orchard Core,html-has-lang,3404,3364,97.5
+Omni CMS,html-has-lang,3266,3221,99.7
+Builder.io,html-has-lang,3230,3172,91.6
+E-monsite,html-has-lang,3109,3088,97.5
+BoldGrid,html-has-lang,3097,3068,99.8
+Nukeviet CMS,html-has-lang,2999,2941,91.7
+a-blog cms,html-has-lang,2987,2934,95.7
+SIDEARM Sports,html-has-lang,2977,2974,100.0
+eZ Publish,html-has-lang,2944,2926,90.6
+Weblium,html-has-lang,2914,2888,100.0
+Milestone CMS,html-has-lang,2760,2757,100.0
+Weblication,html-has-lang,2729,2610,99.9
+Grav,html-has-lang,2720,2684,93.2
+TownNews,html-has-lang,2645,2550,100.0
+OpenCms,html-has-lang,2589,2548,94.7
+XOOPS,html-has-lang,2559,2455,97.8
+Woltlab Community Framework,html-has-lang,2554,2539,99.5
+UMI.CMS,html-has-lang,2449,2408,51.3
+ISAY,html-has-lang,2366,2336,100.0
+Squiz Matrix,html-has-lang,2358,2346,97.9
+Neos CMS,html-has-lang,2348,2295,94.9
+MemberStack,html-has-lang,2329,2271,70.2
+Brightspot,html-has-lang,2312,2234,99.9
+Sitevision CMS,html-has-lang,2217,2176,99.6
+CMS Made Simple,html-has-lang,2191,2174,78.0
+XpressEngine,html-has-lang,2162,2087,99.9
+Antee IPO,html-has-lang,2116,2115,100.0
+Contentstack,html-has-lang,2114,2103,95.1
+MotoCMS,html-has-lang,2099,2074,100.0
+Dynamicweb,html-has-lang,1835,1827,90.4
+ReadMe,html-has-lang,1804,1803,93.7
+microCMS,html-has-lang,1796,1768,87.2
+Brizy Cloud,html-has-lang,1754,1647,96.9
+Sulu,html-has-lang,1750,1736,96.3
+Vigbo,html-has-lang,1741,1738,100.0
+Bloomreach,html-has-lang,1720,1713,96.0
+Kontent.ai,html-has-lang,1676,1587,93.0
+Flazio,html-has-lang,1657,1656,100.0
+Bolt CMS,html-has-lang,1556,1544,95.1
+Phoenix Site,html-has-lang,1493,1493,99.9
+ERPNext,html-has-lang,1295,1290,99.8
+Varbase,html-has-lang,1282,1280,99.8
+Arc XP,html-has-lang,1182,1128,98.8
+Movable Type,html-has-lang,1139,1112,35.9
+Kotisivukone,html-has-lang,1129,1128,0.4
+ApostropheCMS,html-has-lang,1120,1107,97.7
+K-Sup,html-has-lang,1094,1093,100.0
+Omeka,html-has-lang,1068,1048,99.8
+OpenCities,html-has-lang,1062,1060,100.0
+Amplience,html-has-lang,1056,1051,97.0
+WordPress,html-lang-valid,9608085,9302924,99.9
+Shopify,html-lang-valid,1133252,1080484,99.9
+Wix,html-lang-valid,739495,738559,100.0
+Squarespace,html-lang-valid,462348,461277,100.0
+Joomla,html-lang-valid,339715,319141,99.7
+Drupal,html-lang-valid,316028,299164,99.8
+Webflow,html-lang-valid,211770,140210,99.7
+PrestaShop,html-lang-valid,166512,162538,97.3
+Duda,html-lang-valid,157296,147093,100.0
+1C-Bitrix,html-lang-valid,137313,112437,99.3
+Tilda,html-lang-valid,126401,25594,100.0
+TYPO3 CMS,html-lang-valid,114981,109446,98.6
+Tistory,html-lang-valid,113635,111486,100.0
+Weebly,html-lang-valid,109841,108110,91.8
+GoDaddy Website Builder,html-lang-valid,109036,108810,100.0
+Magento,html-lang-valid,101503,98681,99.9
+Jimdo,html-lang-valid,71442,71315,100.0
+OpenCart,html-lang-valid,61735,60265,95.9
+HubSpot CMS Hub,html-lang-valid,47304,45853,99.9
+Hatena Blog,html-lang-valid,45263,44958,100.0
+Adobe Experience Manager,html-lang-valid,43977,42491,98.7
+Google Sites,html-lang-valid,36417,36281,100.0
+Craft CMS,html-lang-valid,33303,31003,99.5
+Framer Sites,html-lang-valid,30677,26404,100.0
+Odoo,html-lang-valid,28918,28440,100.0
+Gnuboard,html-lang-valid,28906,26026,99.9
+Contao,html-lang-valid,25967,25636,100.0
+Skolengo,html-lang-valid,25900,22027,99.4
+DNN,html-lang-valid,25632,24832,100.0
+Contentful,html-lang-valid,25454,22970,99.6
+October CMS,html-lang-valid,22328,18403,97.9
+WebNode,html-lang-valid,19670,19633,100.0
+DataLife Engine,html-lang-valid,19482,15395,99.3
+Liferay,html-lang-valid,17508,16350,99.9
+Pixnet,html-lang-valid,17168,17155,100.0
+Sitecore,html-lang-valid,17166,15965,99.8
+Kentico CMS,html-lang-valid,17108,13464,99.9
+MODX,html-lang-valid,17010,13751,99.3
+Sanity,html-lang-valid,16876,15449,99.4
+Concrete CMS,html-lang-valid,15661,14086,99.5
+Wagtail,html-lang-valid,13506,12438,99.4
+JouwWeb,html-lang-valid,12321,12316,100.0
+Bentobox,html-lang-valid,12195,12165,100.0
+Umbraco,html-lang-valid,11657,10316,99.9
+Backdrop,html-lang-valid,11237,10855,99.9
+Ghost,html-lang-valid,10837,10573,98.5
+Popmenu,html-lang-valid,10631,10630,100.0
+Megagroup CMS.S3,html-lang-valid,10068,9707,100.0
+ExpressionEngine,html-lang-valid,9808,7724,99.7
+Strato Website,html-lang-valid,9787,7934,100.0
+ProcessWire,html-lang-valid,9399,8384,99.3
+SPIP,html-lang-valid,9301,8526,99.7
+Prismic,html-lang-valid,9212,7965,99.7
+Silverstripe,html-lang-valid,9093,8407,99.7
+Microsoft SharePoint,html-lang-valid,8937,7530,99.9
+Storyblok,html-lang-valid,8626,7735,98.9
+Mono.net,html-lang-valid,8169,1406,100.0
+Plone,html-lang-valid,7925,7457,100.0
+Pimcore,html-lang-valid,6669,6297,96.6
+Progress Sitefinity,html-lang-valid,6538,5463,100.0
+Statamic,html-lang-valid,6003,5446,98.8
+Strikingly,html-lang-valid,5571,5538,100.0
+DatoCMS,html-lang-valid,4978,4544,99.2
+Optimizely Content Management,html-lang-valid,4976,4745,99.1
+WHMCS,html-lang-valid,4387,4303,99.0
+Scorpion,html-lang-valid,4010,3876,100.0
+Botble CMS,html-lang-valid,3879,3747,99.2
+Shift4Shop,html-lang-valid,3847,2236,99.9
+Skilldo,html-lang-valid,3705,3592,99.2
+Orchard Core,html-lang-valid,3404,3280,100.0
+Omni CMS,html-lang-valid,3266,3211,100.0
+Builder.io,html-lang-valid,3230,2902,99.4
+E-monsite,html-lang-valid,3109,3011,100.0
+BoldGrid,html-lang-valid,3097,3062,99.9
+Nukeviet CMS,html-lang-valid,2999,2691,99.8
+a-blog cms,html-lang-valid,2987,2806,99.9
+SIDEARM Sports,html-lang-valid,2977,2974,100.0
+eZ Publish,html-lang-valid,2944,2667,96.7
+Weblium,html-lang-valid,2914,2888,100.0
+Milestone CMS,html-lang-valid,2760,2757,100.0
+Weblication,html-lang-valid,2729,2606,100.0
+Grav,html-lang-valid,2720,2501,99.0
+TownNews,html-lang-valid,2645,2550,100.0
+OpenCms,html-lang-valid,2589,2421,99.8
+XOOPS,html-lang-valid,2559,2403,99.0
+Woltlab Community Framework,html-lang-valid,2554,2526,100.0
+UMI.CMS,html-lang-valid,2449,1348,99.8
+ISAY,html-lang-valid,2366,2336,1.3
+Squiz Matrix,html-lang-valid,2358,2297,100.0
+Neos CMS,html-lang-valid,2348,2175,99.4
+MemberStack,html-lang-valid,2329,1578,100.0
+Brightspot,html-lang-valid,2312,2232,100.0
+Sitevision CMS,html-lang-valid,2217,2167,100.0
+CMS Made Simple,html-lang-valid,2191,1962,81.0
+XpressEngine,html-lang-valid,2162,2085,99.7
+Antee IPO,html-lang-valid,2116,2115,100.0
+Contentstack,html-lang-valid,2114,2000,99.7
+MotoCMS,html-lang-valid,2099,2074,99.2
+Dynamicweb,html-lang-valid,1835,1679,99.3
+ReadMe,html-lang-valid,1804,1690,99.8
+microCMS,html-lang-valid,1796,1539,98.8
+Brizy Cloud,html-lang-valid,1754,1593,99.5
+Sulu,html-lang-valid,1750,1671,100.0
+Vigbo,html-lang-valid,1741,1738,100.0
+Bloomreach,html-lang-valid,1720,1644,99.9
+Kontent.ai,html-lang-valid,1676,1470,99.8
+Flazio,html-lang-valid,1657,1656,100.0
+Bolt CMS,html-lang-valid,1556,1468,98.8
+Phoenix Site,html-lang-valid,1493,1492,100.0
+ERPNext,html-lang-valid,1295,1288,100.0
+Varbase,html-lang-valid,1282,1278,100.0
+Arc XP,html-lang-valid,1182,1114,100.0
+ApostropheCMS,html-lang-valid,1120,1081,99.8
+K-Sup,html-lang-valid,1094,1093,100.0
+Omeka,html-lang-valid,1068,1046,99.8
+OpenCities,html-lang-valid,1062,1060,100.0
+Amplience,html-lang-valid,1056,1019,99.7
+WordPress,image-alt,9608085,9321561,79.2
+Shopify,image-alt,1133252,1111992,70.8
+Wix,image-alt,739495,736576,97.3
+Squarespace,image-alt,462348,458911,91.8
+Joomla,image-alt,339715,329464,66.3
+Drupal,image-alt,316028,304153,69.6
+Webflow,image-alt,211770,206254,93.8
+PrestaShop,image-alt,166512,163213,64.6
+Duda,image-alt,157296,146931,52.4
+1C-Bitrix,image-alt,137313,132659,56.0
+Tilda,image-alt,126401,120655,87.5
+TYPO3 CMS,image-alt,114981,111232,78.2
+Tistory,image-alt,113635,105704,83.0
+Weebly,image-alt,109841,105845,65.6
+GoDaddy Website Builder,image-alt,109036,105342,16.4
+Magento,image-alt,101503,99259,64.3
+Jimdo,image-alt,71442,70275,88.8
+OpenCart,image-alt,61735,60916,68.4
+HubSpot CMS Hub,image-alt,47304,46997,81.3
+Hatena Blog,image-alt,45263,44767,34.8
+Adobe Experience Manager,image-alt,43977,41744,71.5
+Google Sites,image-alt,36417,35185,13.6
+Craft CMS,image-alt,33303,32215,71.9
+Framer Sites,image-alt,30677,29931,95.8
+Odoo,image-alt,28918,28496,67.0
+Gnuboard,image-alt,28906,27678,38.6
+Contao,image-alt,25967,24625,78.7
+Skolengo,image-alt,25900,23956,70.4
+DNN,image-alt,25632,24697,54.4
+Contentful,image-alt,25454,24373,77.1
+October CMS,image-alt,22328,21712,58.5
+WebNode,image-alt,19670,19470,95.9
+DataLife Engine,image-alt,19482,18885,67.2
+Liferay,image-alt,17508,15737,70.0
+Pixnet,image-alt,17168,17047,90.6
+Sitecore,image-alt,17166,16483,76.7
+Kentico CMS,image-alt,17108,16858,63.2
+MODX,image-alt,17010,16510,56.1
+Sanity,image-alt,16876,16362,78.4
+Concrete CMS,image-alt,15661,15313,68.3
+Wagtail,image-alt,13506,13078,77.1
+JouwWeb,image-alt,12321,11723,84.9
+Bentobox,image-alt,12195,11850,86.2
+Umbraco,image-alt,11657,11455,65.3
+Backdrop,image-alt,11237,10992,71.9
+Ghost,image-alt,10837,10516,89.3
+Popmenu,image-alt,10631,6542,99.1
+Megagroup CMS.S3,image-alt,10068,9935,75.2
+ExpressionEngine,image-alt,9808,9448,63.0
+Strato Website,image-alt,9787,9645,70.5
+ProcessWire,image-alt,9399,8931,67.2
+SPIP,image-alt,9301,8897,65.7
+Prismic,image-alt,9212,8931,60.4
+Silverstripe,image-alt,9093,8667,66.4
+Microsoft SharePoint,image-alt,8937,7796,57.3
+Storyblok,image-alt,8626,8402,76.8
+Mono.net,image-alt,8169,1397,98.4
+Plone,image-alt,7925,7745,71.1
+Pimcore,image-alt,6669,6555,68.6
+Progress Sitefinity,image-alt,6538,6210,69.8
+Statamic,image-alt,6003,5745,68.8
+Strikingly,image-alt,5571,5465,91.9
+DatoCMS,image-alt,4978,4798,74.4
+Optimizely Content Management,image-alt,4976,4864,60.1
+WHMCS,image-alt,4387,3972,71.0
+Scorpion,image-alt,4010,3912,84.3
+Botble CMS,image-alt,3879,3810,78.0
+Shift4Shop,image-alt,3847,3836,57.4
+Skilldo,image-alt,3705,3642,78.3
+Orchard Core,image-alt,3404,3295,62.3
+Omni CMS,image-alt,3266,3146,94.4
+Builder.io,image-alt,3230,3047,64.1
+E-monsite,image-alt,3109,3039,89.8
+BoldGrid,image-alt,3097,2947,78.3
+Nukeviet CMS,image-alt,2999,2918,53.4
+a-blog cms,image-alt,2987,2929,73.7
+SIDEARM Sports,image-alt,2977,2974,79.1
+eZ Publish,image-alt,2944,2888,74.3
+Weblium,image-alt,2914,2805,88.8
+Milestone CMS,image-alt,2760,2757,98.6
+Weblication,image-alt,2729,2603,90.5
+Grav,image-alt,2720,2571,65.7
+TownNews,image-alt,2645,2542,54.4
+OpenCms,image-alt,2589,2540,73.2
+XOOPS,image-alt,2559,2416,52.7
+Woltlab Community Framework,image-alt,2554,2521,82.5
+UMI.CMS,image-alt,2449,2384,49.2
+ISAY,image-alt,2366,2336,1.3
+Squiz Matrix,image-alt,2358,2221,84.8
+Neos CMS,image-alt,2348,2280,57.2
+MemberStack,image-alt,2329,2239,94.9
+Brightspot,image-alt,2312,2231,65.8
+Sitevision CMS,image-alt,2217,2157,96.0
+CMS Made Simple,image-alt,2191,2129,53.9
+XpressEngine,image-alt,2162,2031,29.4
+Antee IPO,image-alt,2116,2073,96.7
+Contentstack,image-alt,2114,2050,79.8
+MotoCMS,image-alt,2099,2064,96.1
+Dynamicweb,image-alt,1835,1811,49.4
+ReadMe,image-alt,1804,1480,85.9
+microCMS,image-alt,1796,1768,70.7
+Brizy Cloud,image-alt,1754,1626,88.7
+Sulu,image-alt,1750,1721,73.4
+Vigbo,image-alt,1741,1677,96.3
+Bloomreach,image-alt,1720,1683,74.0
+Kontent.ai,image-alt,1676,1475,72.7
+Flazio,image-alt,1657,1636,54.4
+Bolt CMS,image-alt,1556,1510,60.0
+Phoenix Site,image-alt,1493,1491,19.0
+ERPNext,image-alt,1295,1206,16.4
+Varbase,image-alt,1282,1276,82.1
+Arc XP,image-alt,1182,1120,29.4
+Movable Type,image-alt,1139,1082,46.9
+Kotisivukone,image-alt,1129,1119,78.7
+ApostropheCMS,image-alt,1120,1091,85.9
+K-Sup,image-alt,1094,1093,62.2
+OpenCities,image-alt,1062,1012,94.9
+WordPress,link-name,9608085,9458205,29.3
+Shopify,link-name,1133252,1117576,47.0
+Wix,link-name,739495,735660,58.7
+Squarespace,link-name,462348,461111,52.5
+Joomla,link-name,339715,332257,28.5
+Drupal,link-name,316028,309095,42.8
+Webflow,link-name,211770,207167,26.7
+PrestaShop,link-name,166512,163308,20.4
+Duda,link-name,157296,149192,26.2
+1C-Bitrix,link-name,137313,134870,12.4
+Tilda,link-name,126401,124111,22.4
+TYPO3 CMS,link-name,114981,112745,36.7
+Tistory,link-name,113635,113524,68.9
+Weebly,link-name,109841,109382,67.1
+GoDaddy Website Builder,link-name,109036,108821,20.5
+Magento,link-name,101503,99462,25.4
+Jimdo,link-name,71442,71305,9.5
+OpenCart,link-name,61735,60964,19.5
+HubSpot CMS Hub,link-name,47304,47089,39.0
+Hatena Blog,link-name,45263,44958,54.6
+Adobe Experience Manager,link-name,43977,43362,60.4
+Google Sites,link-name,36417,36138,50.7
+Craft CMS,link-name,33303,32927,42.4
+Framer Sites,link-name,30677,30151,28.2
+Odoo,link-name,28918,28580,25.5
+Gnuboard,link-name,28906,28072,20.2
+Contao,link-name,25967,25575,31.7
+Skolengo,link-name,25900,24178,50.4
+DNN,link-name,25632,24964,33.5
+Contentful,link-name,25454,24728,62.1
+October CMS,link-name,22328,21969,28.3
+WebNode,link-name,19670,19632,50.7
+DataLife Engine,link-name,19482,19211,26.3
+Liferay,link-name,17508,16537,48.0
+Pixnet,link-name,17168,17074,88.9
+Sitecore,link-name,17166,16685,48.3
+Kentico CMS,link-name,17108,16979,20.7
+MODX,link-name,17010,16645,22.1
+Sanity,link-name,16876,16396,58.5
+Concrete CMS,link-name,15661,15446,34.9
+Wagtail,link-name,13506,13366,40.4
+JouwWeb,link-name,12321,12279,20.1
+Bentobox,link-name,12195,11444,85.8
+Umbraco,link-name,11657,11541,42.0
+Backdrop,link-name,11237,11147,33.8
+Ghost,link-name,10837,10794,74.7
+Popmenu,link-name,10631,10084,99.6
+Megagroup CMS.S3,link-name,10068,9959,10.3
+ExpressionEngine,link-name,9808,9639,37.7
+Strato Website,link-name,9787,9583,30.1
+ProcessWire,link-name,9399,9121,36.2
+SPIP,link-name,9301,9047,34.1
+Prismic,link-name,9212,9031,47.4
+Silverstripe,link-name,9093,8838,40.5
+Microsoft SharePoint,link-name,8937,7868,45.1
+Storyblok,link-name,8626,8476,50.0
+Mono.net,link-name,8169,1406,87.6
+Plone,link-name,7925,7819,47.9
+Pimcore,link-name,6669,6608,28.7
+Progress Sitefinity,link-name,6538,6312,43.2
+Statamic,link-name,6003,5851,40.7
+Strikingly,link-name,5571,5538,85.0
+DatoCMS,link-name,4978,4883,58.4
+Optimizely Content Management,link-name,4976,4935,55.3
+WHMCS,link-name,4387,4360,30.3
+Scorpion,link-name,4010,4006,34.8
+Botble CMS,link-name,3879,3815,36.1
+Shift4Shop,link-name,3847,3843,26.5
+Skilldo,link-name,3705,3645,36.0
+Orchard Core,link-name,3404,3352,35.9
+Omni CMS,link-name,3266,3221,82.0
+Builder.io,link-name,3230,2930,47.3
+E-monsite,link-name,3109,3082,37.3
+BoldGrid,link-name,3097,3062,35.1
+Nukeviet CMS,link-name,2999,2919,32.3
+a-blog cms,link-name,2987,2933,34.2
+SIDEARM Sports,link-name,2977,2974,86.2
+eZ Publish,link-name,2944,2921,47.7
+Weblium,link-name,2914,2879,32.7
+Milestone CMS,link-name,2760,2757,69.6
+Weblication,link-name,2729,2605,54.2
+Grav,link-name,2720,2680,32.7
+TownNews,link-name,2645,2548,32.0
+OpenCms,link-name,2589,2548,59.2
+XOOPS,link-name,2559,2443,32.6
+Woltlab Community Framework,link-name,2554,2534,42.8
+UMI.CMS,link-name,2449,2393,12.7
+ISAY,link-name,2366,2336,1.3
+Squiz Matrix,link-name,2358,2341,77.5
+Neos CMS,link-name,2348,2297,36.5
+MemberStack,link-name,2329,2269,23.6
+Brightspot,link-name,2312,2232,66.8
+Sitevision CMS,link-name,2217,2174,80.6
+CMS Made Simple,link-name,2191,2174,35.6
+XpressEngine,link-name,2162,2084,16.1
+Antee IPO,link-name,2116,2115,61.2
+Contentstack,link-name,2114,2054,60.8
+MotoCMS,link-name,2099,2074,7.4
+Dynamicweb,link-name,1835,1826,25.1
+ReadMe,link-name,1804,1799,91.4
+microCMS,link-name,1796,1765,47.7
+Brizy Cloud,link-name,1754,1625,21.8
+Sulu,link-name,1750,1736,35.7
+Vigbo,link-name,1741,1738,2.6
+Bloomreach,link-name,1720,1686,66.9
+Kontent.ai,link-name,1676,1559,63.5
+Flazio,link-name,1657,1469,96.9
+Bolt CMS,link-name,1556,1536,36.6
+Phoenix Site,link-name,1493,1492,21.9
+ERPNext,link-name,1295,1288,45.4
+Varbase,link-name,1282,1279,39.9
+Arc XP,link-name,1182,1124,38.6
+Movable Type,link-name,1139,1110,46.6
+Kotisivukone,link-name,1129,1128,68.9
+ApostropheCMS,link-name,1120,1107,57.1
+K-Sup,link-name,1094,1093,37.5
+Omeka,link-name,1068,1046,62.2
+OpenCities,link-name,1062,1060,88.3
+Amplience,link-name,1056,1020,49.8

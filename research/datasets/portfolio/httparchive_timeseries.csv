@@ -1,0 +1,35 @@
+metric,client,latest_date,latest,year_earlier_date,year_earlier,unit,source
+a11yImageAlt,desktop,2026_12_01,68.16,2025_12_01,65.11,% of pages/origins,https://cdn.httparchive.org/reports/a11yImageAlt.json
+a11yImageAlt,mobile,2026_12_01,68.33,2025_12_01,65.08,% of pages/origins,https://cdn.httparchive.org/reports/a11yImageAlt.json
+a11yColorContrast,desktop,2026_12_01,31.63,2025_12_01,29.6,% of pages/origins,https://cdn.httparchive.org/reports/a11yColorContrast.json
+a11yColorContrast,mobile,2026_12_01,32.05,2025_12_01,30.31,% of pages/origins,https://cdn.httparchive.org/reports/a11yColorContrast.json
+a11yLinkName,desktop,2026_12_01,47.32,2025_12_01,37.87,% of pages/origins,https://cdn.httparchive.org/reports/a11yLinkName.json
+a11yLinkName,mobile,2026_12_01,46.83,2025_12_01,37.46,% of pages/origins,https://cdn.httparchive.org/reports/a11yLinkName.json
+a11yLabel,desktop,2026_12_01,44.79,2025_12_01,45.35,% of pages/origins,https://cdn.httparchive.org/reports/a11yLabel.json
+a11yLabel,mobile,2026_12_01,38.87,2025_12_01,38.77,% of pages/origins,https://cdn.httparchive.org/reports/a11yLabel.json
+a11yButtonName,desktop,2026_12_01,57.61,2025_12_01,49.7,% of pages/origins,https://cdn.httparchive.org/reports/a11yButtonName.json
+a11yButtonName,mobile,2026_12_01,58.58,2025_12_01,50.58,% of pages/origins,https://cdn.httparchive.org/reports/a11yButtonName.json
+linkText,desktop,2026_12_01,86.82,2025_12_01,84.91,% of pages/origins,https://cdn.httparchive.org/reports/linkText.json
+linkText,mobile,2026_12_01,88.58,2025_12_01,86.84,% of pages/origins,https://cdn.httparchive.org/reports/linkText.json
+canonical,desktop,2026_12_01,63.95,2025_12_01,62.44,% of pages/origins,https://cdn.httparchive.org/reports/canonical.json
+canonical,mobile,2026_12_01,63.89,2025_12_01,62.13,% of pages/origins,https://cdn.httparchive.org/reports/canonical.json
+legible,desktop,2024_03_01,100,2023_03_01,90.91,% of pages/origins,https://cdn.httparchive.org/reports/legible.json
+legible,mobile,2025_11_01,92.44,2024_11_01,91.52,% of pages/origins,https://cdn.httparchive.org/reports/legible.json
+cruxPassesCWV,desktop,2026_11_01,62.06,2025_11_01,57.53281798608847,% of pages/origins,https://cdn.httparchive.org/reports/cruxPassesCWV.json
+cruxPassesCWV,mobile,2026_11_01,54.39,2025_11_01,49.977536848703295,% of pages/origins,https://cdn.httparchive.org/reports/cruxPassesCWV.json
+cruxFastLcp,desktop,2026_11_01,79.88,2025_11_01,76.05606942475025,% of pages/origins,https://cdn.httparchive.org/reports/cruxFastLcp.json
+cruxFastLcp,mobile,2026_11_01,67.39,2025_11_01,63.394663120055064,% of pages/origins,https://cdn.httparchive.org/reports/cruxFastLcp.json
+cruxFastInp,desktop,2026_11_01,97.45,2025_11_01,97.18855175683242,% of pages/origins,https://cdn.httparchive.org/reports/cruxFastInp.json
+cruxFastInp,mobile,2026_11_01,79.02,2025_11_01,77.65589109130416,% of pages/origins,https://cdn.httparchive.org/reports/cruxFastInp.json
+cruxSmallCls,desktop,2026_11_01,75.28,2025_11_01,72.77705247090464,% of pages/origins,https://cdn.httparchive.org/reports/cruxSmallCls.json
+cruxSmallCls,mobile,2026_11_01,83.74,2025_11_01,81.68324768582977,% of pages/origins,https://cdn.httparchive.org/reports/cruxSmallCls.json
+a11yScores,desktop,2026_12_01,89,2025_12_01,86,"median (p50); bytes in KB for bytes* metrics, score 0-100 for a11yScores",https://cdn.httparchive.org/reports/a11yScores.json
+a11yScores,mobile,2026_12_01,89,2025_12_01,85,"median (p50); bytes in KB for bytes* metrics, score 0-100 for a11yScores",https://cdn.httparchive.org/reports/a11yScores.json
+bytesTotal,desktop,2026_12_01,2900.05,2025_12_01,2930.55,"median (p50); bytes in KB for bytes* metrics, score 0-100 for a11yScores",https://cdn.httparchive.org/reports/bytesTotal.json
+bytesTotal,mobile,2026_12_01,2564.58,2025_12_01,2606.67,"median (p50); bytes in KB for bytes* metrics, score 0-100 for a11yScores",https://cdn.httparchive.org/reports/bytesTotal.json
+reqTotal,desktop,2026_12_01,72,2025_12_01,76,"median (p50); bytes in KB for bytes* metrics, score 0-100 for a11yScores",https://cdn.httparchive.org/reports/reqTotal.json
+reqTotal,mobile,2026_12_01,67,2025_12_01,72,"median (p50); bytes in KB for bytes* metrics, score 0-100 for a11yScores",https://cdn.httparchive.org/reports/reqTotal.json
+bytesImg,desktop,2026_12_01,950.9,2025_12_01,1048.56,"median (p50); bytes in KB for bytes* metrics, score 0-100 for a11yScores",https://cdn.httparchive.org/reports/bytesImg.json
+bytesImg,mobile,2026_12_01,792.23,2025_12_01,893.32,"median (p50); bytes in KB for bytes* metrics, score 0-100 for a11yScores",https://cdn.httparchive.org/reports/bytesImg.json
+bytesJs,desktop,2026_12_01,734.09,2025_12_01,763.61,"median (p50); bytes in KB for bytes* metrics, score 0-100 for a11yScores",https://cdn.httparchive.org/reports/bytesJs.json
+bytesJs,mobile,2026_12_01,673,2025_12_01,689.03,"median (p50); bytes in KB for bytes* metrics, score 0-100 for a11yScores",https://cdn.httparchive.org/reports/bytesJs.json

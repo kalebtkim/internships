@@ -1,0 +1,202 @@
+{
+ "_note": "pass = share of crawled sites that PASS. Populations are popular sites (HTTP Archive = Chrome UX Report origins; WebAIM = Tranco top 1M), not student portfolios. Say so wherever the number is shown.",
+ "title": {
+  "sentence": "pass: page has a <title>",
+  "pct_pass": {
+   "desktop": 98.77,
+   "mobile": 98.62
+  },
+  "source": "Web Almanac 2025 results sheet 'Lighthouse Seo Stats 2025', https://docs.google.com/spreadsheets/d/1MoWoxogYWH6fv5r485EttvVgJuw7dMzzcot66X3MWu4 (July 2025 crawl, home pages, 12.1M desktop / 15.4M mobile)"
+ },
+ "description": {
+  "sentence": "pass: page has a non-empty meta description (Lighthouse meta-description)",
+  "pct_pass": {
+   "desktop": 66.08,
+   "mobile": 66.31
+  },
+  "source": "Web Almanac 2025 results sheet 'Lighthouse Seo Stats 2025', https://docs.google.com/spreadsheets/d/1MoWoxogYWH6fv5r485EttvVgJuw7dMzzcot66X3MWu4 (July 2025 crawl, home pages, 12.1M desktop / 15.4M mobile)"
+ },
+ "lang": {
+  "sentence": "pass: <html lang> present",
+  "pct_pass": {
+   "desktop": 88.03,
+   "mobile": 88.53
+  },
+  "also_webaim_2026_pass": 86.5,
+  "source": "Web Almanac 2025 results sheet 'Lighthouse Seo Stats 2025', https://docs.google.com/spreadsheets/d/1MoWoxogYWH6fv5r485EttvVgJuw7dMzzcot66X3MWu4 (July 2025 crawl, home pages, 12.1M desktop / 15.4M mobile); WebAIM Million Feb 2026 https://webaim.org/projects/million/"
+ },
+ "alt": {
+  "sentence": "pass: every <img> has an alt attribute, among pages that have images (Lighthouse image-alt)",
+  "pct_pass": {
+   "desktop": 67.78,
+   "mobile": 69.1
+  },
+  "pct_pass_of_all_pages": {
+   "desktop": 63.7,
+   "mobile": 64.01
+  },
+  "also_webaim_2026_pass": 46.9,
+  "source": "Web Almanac 2025 results sheet 'Lighthouse Seo Stats 2025', https://docs.google.com/spreadsheets/d/1MoWoxogYWH6fv5r485EttvVgJuw7dMzzcot66X3MWu4 (July 2025 crawl, home pages, 12.1M desktop / 15.4M mobile); WebAIM Million Feb 2026"
+ },
+ "links": {
+  "sentence": "pass: no 'click here'-type link text (Lighthouse link-text)",
+  "pct_pass": {
+   "desktop": 84.64,
+   "mobile": 86.64
+  },
+  "also_webaim_2026_pass": null,
+  "source": "Web Almanac 2025 results sheet 'Lighthouse Seo Stats 2025', https://docs.google.com/spreadsheets/d/1MoWoxogYWH6fv5r485EttvVgJuw7dMzzcot66X3MWu4 (July 2025 crawl, home pages, 12.1M desktop / 15.4M mobile); WebAIM 2026 says 15.2% of home pages have ambiguous link text (=> 84.8% pass)"
+ },
+ "links_have_name": {
+  "sentence": "pass: every link has an accessible name (Lighthouse link-name)",
+  "pct_pass": {
+   "desktop": 38.18,
+   "mobile": 38.44
+  },
+  "also_webaim_2026_pass": 53.7,
+  "source": "Web Almanac 2025 results sheet 'Lighthouse Seo Stats 2025', https://docs.google.com/spreadsheets/d/1MoWoxogYWH6fv5r485EttvVgJuw7dMzzcot66X3MWu4 (July 2025 crawl, home pages, 12.1M desktop / 15.4M mobile); WebAIM Million Feb 2026"
+ },
+ "crawl": {
+  "sentence": "pass: not blocked from indexing (Lighthouse is-crawlable: meta robots or X-Robots-Tag)",
+  "pct_pass": {
+   "desktop": 97.64,
+   "mobile": 98.12
+  },
+  "meta_robots_noindex_pct_of_all_home_pages": {
+   "mobile": 0.7,
+   "desktop": 0.83
+  },
+  "source": "Web Almanac 2025 results sheet 'Lighthouse Seo Stats 2025', https://docs.google.com/spreadsheets/d/1MoWoxogYWH6fv5r485EttvVgJuw7dMzzcot66X3MWu4 (July 2025 crawl, home pages, 12.1M desktop / 15.4M mobile); Web Almanac 2025 sheet 'Robots Meta Usage 2025' (noindex) / 'SEO Stats 2025' (totals)"
+ },
+ "viewport": {
+  "sentence": "pass: meta viewport with width or initial-scale",
+  "pct_pass": {
+   "desktop": 92.63,
+   "mobile": 94.93
+  },
+  "source": "Web Almanac 2025 results sheet 'Lighthouse Seo Stats 2025', https://docs.google.com/spreadsheets/d/1MoWoxogYWH6fv5r485EttvVgJuw7dMzzcot66X3MWu4 (July 2025 crawl, home pages, 12.1M desktop / 15.4M mobile)"
+ },
+ "contrast": {
+  "sentence": "pass: Lighthouse color-contrast audit (needs rendering; reviewer does not compute it)",
+  "pct_pass": {
+   "desktop": 29.36,
+   "mobile": 30.61
+  },
+  "also_webaim_2026_pass": 16.1,
+  "source": "Web Almanac 2025 results sheet 'Lighthouse Seo Stats 2025', https://docs.google.com/spreadsheets/d/1MoWoxogYWH6fv5r485EttvVgJuw7dMzzcot66X3MWu4 (July 2025 crawl, home pages, 12.1M desktop / 15.4M mobile); WebAIM Million Feb 2026"
+ },
+ "web_vitals": {
+  "sentence": "share of origins with GOOD experience at the 75th percentile (Chrome UX Report)",
+  "all_three": {
+   "desktop": 62.06,
+   "mobile": 54.39
+  },
+  "lcp": {
+   "desktop": 79.88,
+   "mobile": 67.39
+  },
+  "inp": {
+   "desktop": 97.45,
+   "mobile": 79.02
+  },
+  "cls": {
+   "desktop": 75.28,
+   "mobile": 83.74
+  },
+  "month": "2026_11_01",
+  "source": "https://cdn.httparchive.org/reports/cruxPassesCWV.json (+cruxFastLcp, cruxFastInp, cruxSmallCls)"
+ },
+ "web_vitals_by_stack": {
+  "Wix": {
+   "origins_mobile": 156757,
+   "all_three_mobile": 82.2,
+   "all_three_desktop": 88.8,
+   "month": "2026-11-01"
+  },
+  "Squarespace": {
+   "origins_mobile": 78301,
+   "all_three_mobile": 72.8,
+   "all_three_desktop": 72.5,
+   "month": "2026-11-01"
+  },
+  "Webflow": {
+   "origins_mobile": 54108,
+   "all_three_mobile": 74.8,
+   "all_three_desktop": 83.3,
+   "month": "2026-11-01"
+  },
+  "WordPress": {
+   "origins_mobile": 2398535,
+   "all_three_mobile": 50.6,
+   "all_three_desktop": 55.2,
+   "month": "2026-11-01"
+  },
+  "Next.js": {
+   "origins_mobile": 441773,
+   "all_three_mobile": 41.1,
+   "all_three_desktop": 60.9,
+   "month": "2026-11-01"
+  },
+  "Vercel": {
+   "origins_mobile": 181151,
+   "all_three_mobile": 47.6,
+   "all_three_desktop": 67.7,
+   "month": "2026-11-01"
+  },
+  "Netlify": {
+   "origins_mobile": 44344,
+   "all_three_mobile": 47.0,
+   "all_three_desktop": 62.6,
+   "month": "2026-11-01"
+  },
+  "GitHub Pages": {
+   "origins_mobile": 17244,
+   "all_three_mobile": 69.7,
+   "all_three_desktop": 80.1,
+   "month": "2026-11-01"
+  },
+  "Astro": {
+   "origins_mobile": 61659,
+   "all_three_mobile": 74.5,
+   "all_three_desktop": 85.6,
+   "month": "2026-11-01"
+  },
+  "Hugo": {
+   "origins_mobile": 5884,
+   "all_three_mobile": 78.9,
+   "all_three_desktop": 84.1,
+   "month": "2026-11-01"
+  },
+  "Jekyll": {
+   "origins_mobile": 1763,
+   "all_three_mobile": 77.1,
+   "all_three_desktop": 84.9,
+   "month": "2026-11-01"
+  },
+  "Gatsby": {
+   "origins_mobile": 8364,
+   "all_three_mobile": 44.9,
+   "all_three_desktop": 60.1,
+   "month": "2026-11-01"
+  },
+  "React": {
+   "origins_mobile": 1279393,
+   "all_three_mobile": 46.0,
+   "all_three_desktop": 57.1,
+   "month": "2026-11-01"
+  },
+  "Framer Sites": {
+   "origins_mobile": 10802,
+   "all_three_mobile": 72.8,
+   "all_three_desktop": 88.2,
+   "month": "2026-11-01"
+  },
+  "Weebly": {
+   "origins_mobile": 15312,
+   "all_three_mobile": 41.0,
+   "all_three_desktop": 54.7,
+   "month": "2026-11-01"
+  }
+ },
+ "web_vitals_by_stack_source": "HTTP Archive Technology Report API https://cdn.httparchive.org/v1/cwv?technology=<name>&start=2026-11-01 (same data as https://httparchive.org/reports/techreport)"
+}

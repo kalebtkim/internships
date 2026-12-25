@@ -1,0 +1,53 @@
+Innovation Graph latest quarter (2026, 2)
+ developers (accounts with activity) in latest quarter: US 35064239 IN 29013416 GB 5953889 all-economies(EU row excluded) sum 209096270
+ 'developers' = accounts with any activity (location carried forward); language/license rows count unique developers who pushed in the quarter, so the two are NOT a ratio.
+ US unique pushers by repository language, latest quarter:
+   HTML               979,203
+   JavaScript         831,629
+   CSS                761,983
+   Python             746,215
+   Shell              499,968
+   TypeScript         447,003
+   Dockerfile         291,594
+   Makefile           180,333
+   C++                153,701
+   Jupyter Notebook   153,200
+   C                  149,045
+   PowerShell         122,713
+ US licenses (pushers): [('MIT', '368904'), ('NOASSERTION', '124602'), ('Apache-2.0', '119522'), ('GPL-3.0', '61610'), ('AGPL-3.0', '28236')]
+SO 2017 respondents 51392
+ segment: all who answered (n respondents in segment=51392)
+   Contributions to open source projects            n=28596  important or very important  24.2%   (not very / not at all: 39.4%)
+   Stack Overflow reputation                        n=28618  important or very important  11.3%   (not very / not at all: 62.2%)
+   Experience with tools/frameworks the employer uses n=28694  important or very important  53.4%   (not very / not at all: 14.1%)
+   Educational credentials (schools, field, grades) n=28663  important or very important  22.5%   (not very / not at all: 39.0%)
+   Knowledge of algorithms and data structures      n=28642  important or very important  63.9%   (not very / not at all:  8.5%)
+   Project-management tools & techniques            n=28617  important or very important  28.7%   (not very / not at all: 36.7%)
+   Previous companies worked at                     n=28553  important or very important  22.8%   (not very / not at all: 36.1%)
+   Previous job titles held                         n=28553  important or very important  21.7%   (not very / not at all: 40.7%)
+   Communication skills                             n=28639  important or very important  80.0%   (not very / not at all:  3.4%)
+   Track record of getting things done              n=28545  important or very important  79.4%   (not very / not at all:  4.1%)
+ Professional values: [('Professional developer', 36131), ('Student', 8224), ('Professional non-developer who sometimes writes code', 5140), ('Used to be a professional developer', 983), ('None of these', 914)]
+ segment: Professional developers (n respondents in segment=36131)
+   Contributions to open source projects            n=21064  important or very important  21.2%   (not very / not at all: 42.6%)
+   Stack Overflow reputation                        n=21061  important or very important   9.6%   (not very / not at all: 65.1%)
+   Experience with tools/frameworks the employer uses n=21128  important or very important  51.8%   (not very / not at all: 14.6%)
+   Educational credentials (schools, field, grades) n=21111  important or very important  20.3%   (not very / not at all: 41.2%)
+   Knowledge of algorithms and data structures      n=21081  important or very important  60.9%   (not very / not at all:  9.5%)
+   Project-management tools & techniques            n=21075  important or very important  24.9%   (not very / not at all: 40.8%)
+   Previous companies worked at                     n=21038  important or very important  22.1%   (not very / not at all: 36.7%)
+   Previous job titles held                         n=21023  important or very important  20.9%   (not very / not at all: 41.9%)
+   Communication skills                             n=21083  important or very important  80.9%   (not very / not at all:  3.0%)
+   Track record of getting things done              n=21034  important or very important  79.5%   (not very / not at all:  4.0%)
+ segment: Students (Professional=Student) (n respondents in segment=8224)
+   Contributions to open source projects            n= 3778  important or very important  36.9%   (not very / not at all: 27.4%)
+   Stack Overflow reputation                        n= 3807  important or very important  17.2%   (not very / not at all: 52.9%)
+   Experience with tools/frameworks the employer uses n= 3809  important or very important  61.3%   (not very / not at all: 12.1%)
+   Educational credentials (schools, field, grades) n= 3798  important or very important  32.4%   (not very / not at all: 31.2%)
+   Knowledge of algorithms and data structures      n= 3807  important or very important  76.3%   (not very / not at all:  4.6%)
+   Project-management tools & techniques            n= 3786  important or very important  46.4%   (not very / not at all: 20.2%)
+   Previous companies worked at                     n= 3780  important or very important  25.5%   (not very / not at all: 33.3%)
+   Previous job titles held                         n= 3781  important or very important  26.3%   (not very / not at all: 33.7%)
+   Communication skills                             n= 3795  important or very important  75.6%   (not very / not at all:  5.7%)
+   Track record of getting things done              n= 3764  important or very important  77.4%   (not very / not at all:  4.7%)
+WebAIM 2019-2026 table text lines: 59

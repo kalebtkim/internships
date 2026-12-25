@@ -1,0 +1,83 @@
+{
+ "trials": 2775,
+ "share_trials_that_scrolled": 0.817,
+ "viewport_height_px_median": 1023.5,
+ "page_height_px_median": 2731.9,
+ "max_scroll_px": {
+  "p25": 200.0,
+  "median": 600.1,
+  "p75": 1200.2,
+  "p90": 1600.3
+ },
+ "viewport_bottom_reached_as_share_of_page": {
+  "median": 0.603,
+  "p25": 0.452,
+  "p75": 0.873
+ },
+ "share_of_trials_whose_viewport_reached_the_page_end": 0.125,
+ "viewport_bottom_px_by_time": {
+  "5s": {
+   "median": 1023.5,
+   "p25": 1023.5,
+   "p75": 1188.0,
+   "share_trials_viewport_bottom_beyond_2_screens": 0.011
+  },
+  "10s": {
+   "median": 1173.5,
+   "p25": 1023.5,
+   "p75": 1523.5,
+   "share_trials_viewport_bottom_beyond_2_screens": 0.059
+  },
+  "15s": {
+   "median": 1323.5,
+   "p25": 1023.5,
+   "p75": 1723.6,
+   "share_trials_viewport_bottom_beyond_2_screens": 0.134
+  },
+  "30s": {
+   "median": 1523.5,
+   "p25": 1023.5,
+   "p75": 2123.6,
+   "share_trials_viewport_bottom_beyond_2_screens": 0.255
+  }
+ },
+ "scroll_px_per_s_over_viewing_time_median": 30.6,
+ "viewport_relative_gaze_fifths_by_time": {
+  "0-3s": [
+   0.3336,
+   0.396,
+   0.1893,
+   0.0696,
+   0.0115
+  ],
+  "3-10s": [
+   0.1689,
+   0.3024,
+   0.3232,
+   0.1696,
+   0.0359
+  ],
+  "10-30s": [
+   0.138,
+   0.2714,
+   0.3331,
+   0.2083,
+   0.0491
+  ],
+  "30-100s": [
+   0.162,
+   0.2874,
+   0.3072,
+   0.1998,
+   0.0436
+  ]
+ },
+ "viewport_relative_gaze_fifths_all": [
+  0.1803,
+  0.2993,
+  0.3034,
+  0.1746,
+  0.0425
+ ],
+ "share_of_fixation_time_inside_viewport": 0.963
+}
