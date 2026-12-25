@@ -10,3 +10,10 @@ node research/resumes/calibrate.mjs scores.jsonl               # writes site/rev
 ```
 
 Sources used: `d4rk3r/resumes-raw-pdf` on Hugging Face (MIT, 1940 PDFs; a random 1,257 of those under 400 KB), `SudhakarKuma/IITB-Campus-Placement-Resumes` and `justinabrahms/junior-dev-resumes` on GitHub (no licence stated; read locally only, not redistributed).
+
+Checking the scores against one person's ratings (no outcomes needed; the ratings are judgement, not results):
+
+```
+node research/resumes/rate.mjs DIR /tmp/ratings.json   # rate each PDF 1-5 in the browser, blind to the scores; keys 1-5, S skip, B back
+node research/resumes/agree.mjs scores.jsonl /tmp/ratings.json   # Spearman with a 95% interval for quality and layout checks, and the biggest disagreements
+```
