@@ -64,4 +64,17 @@ const ok = await token(), A = "https://acme.wd5.myworkdayjobs.com/wday/cxs/acme/
   await relay(req({ requests: [{ u: `${A}/jobs` }] }, null), { ...deps, allow: async () => { spent++; return true; } });
   assert.equal(spent, 0, "the budget is only counted for callers with a valid token");
 }
+{
+  // a 429 is asked again (twice at most) and the later answer is the one returned; a 429 that persists is returned as 429
+  let n = 0;
+  const flaky = async () => (++n < 3 ? new Response("slow", { status: 429, headers: { "Retry-After": "5" } }) : new Response("{}", { status: 200 }));
+  const r1 = await (await relay(req({ requests: [{ u: `${A}/jobs` }] }, ok), { ...deps, fetcher: flaky, pause: 0 })).json();
+  assert.equal(r1.results[0].status, 200); assert.equal(n, 3, "asked three times");
+  n = -10;
+  const r2 = await (await relay(req({ requests: [{ u: `${A}/jobs` }] }, ok), { ...deps, fetcher: flaky, pause: 0 })).json();
+  assert.equal(r2.results[0].status, 429); assert.equal(r2.results[0].retryAfter, "5"); assert.equal(n, -7, "three tries and no more");
+  let m = 0;
+  await relay(req({ requests: [{ u: `${A}/jobs` }] }, ok), { ...deps, pause: 0, fetcher: async () => { m++; return new Response("x", { status: 500 }); } });
+  assert.equal(m, 1, "only a 429 is repeated");
+}
 console.log("relay ok");

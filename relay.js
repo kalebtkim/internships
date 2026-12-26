@@ -55,7 +55,7 @@ export async function verify(token, keyList, now = Math.floor(Date.now() / 1000)
 
 /**
  * POST { requests: [{ u, body? }] } with the token as a bearer. Each is asked from here (a POST with the JSON body when there is one, else a GET) and the answers come back in
- * order: { status, body } or { status: 0, error }. deps: { fetcher, keyList, now, allow } for a test. allow() says whether the day's budget has room (see Watcher.fetch in
+ * order: { status, body } or { status: 0, error }. deps: { fetcher, keyList, now, allow, pause } for a test. allow() says whether the day's budget has room (see Watcher.fetch in
  * worker.js: on the free plan, every Worker request counts towards 100,000 a day for the whole site, and this relay must not use it up).
  */
 export async function relay(request, deps = {}) {
@@ -73,8 +73,15 @@ export async function relay(request, deps = {}) {
     const { u, body } = requests[i] || {};
     if (!allowed(u) || (body != null && typeof body !== "object")) return (out[i] = { status: 0, error: "address not allowed" });
     try {
-      const r = await fetcher(u, { method: body ? "POST" : "GET", headers: { ...AGENT, Accept: "application/json", ...(body && { "Content-Type": "application/json" }) }, ...(body && { body: JSON.stringify(body) }), redirect: "manual", signal: AbortSignal.timeout(25_000) });
-      const text = await r.text();
+      // Workday's 429 here is chance more than a penalty (a probe: 83% of requests got through one a second), so a refused request is asked again after a short random pause,
+      // up to twice, before the answer goes back.
+      let r, text;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        r = await fetcher(u, { method: body ? "POST" : "GET", headers: { ...AGENT, Accept: "application/json", ...(body && { "Content-Type": "application/json" }) }, ...(body && { body: JSON.stringify(body) }), redirect: "manual", signal: AbortSignal.timeout(25_000) });
+        text = await r.text();
+        if (r.status !== 429 || attempt === 2) break;
+        await new Promise((done) => setTimeout(done, deps.pause ?? 400 + Math.random() * 600));
+      }
       out[i] = text.length > MAX_BODY ? { status: 0, error: "answer too large" } : { status: r.status, body: text, retryAfter: r.headers.get("Retry-After") };
     } catch (e) { out[i] = { status: 0, error: String(e?.message || e).slice(0, 100) }; }
   };
