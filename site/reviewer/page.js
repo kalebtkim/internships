@@ -9,6 +9,7 @@ import { postingRole, roleField } from "./target.js";
 import { onPosting, posting } from "./posting-panel.js";
 import { CALIBRATION } from "./calibration.js";
 import { distinct, mergeFixes, topActions } from "./advice.js";
+import { boxesOf, exportPdf } from "./report.js";
 import { subgroup, subgroups } from "./rolegroups.js";
 import { ghost, matches } from "./suggest.js";
 import { HIS } from "./hisshare.js";
@@ -29,10 +30,11 @@ const PASS = 0.75;
 /** Below this share, most recruiters miss something that is on the page. */
 const FEW = 0.25;
 
+let pdfDoc = null;   // the open resume as pdf.js has it, kept so the printed report can draw its pages again on white
 const viewer = new Viewer($("#sheet"), async (data) => {
   const pdf = await import("./pdf.min.mjs");
   pdf.GlobalWorkerOptions.workerSrc = new URL("pdf.worker.min.mjs", import.meta.url).href;
-  return pdf.getDocument({ data }).promise;
+  return (pdfDoc = await pdf.getDocument({ data }).promise);
 });
 // A job posting, once read, is the first role in the list (key "posting") and the one judged.
 let ROLES = LISTED;
@@ -189,13 +191,16 @@ const rows = (items) => items.length ? `<ul class="rows">${items.join("")}</ul>`
 const fixRow = (h) => row(esc(h.bad), `<p>${esc(h.why)}${h.video ? ` <a href="${watch(h.video, h.at)}">Hear him say it</a>` : ""}</p>${show_me(h.lines)}`);
 
 /** What to say about a skill that is not fully there: what is missing first, then what only sits in a skills list, then what he would find. */
-function gapBody(r) {
+function gapNotes(r) {
   const order = ["missing", "listed", "shown"], parts = [...r.parts].sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state));
   const alone = parts.length === 1, listed = parts.filter((p) => p.state === "listed");
   // His items are often bundles ("SQL, APIs, cloud and AI") that no one posting names whole, so a bundle shows each skill's share instead.
   const one = r.parts.length === 1 || r.any, rare = r.named != null && one && r.named < 10;
   const spread = r.label ? `The posting lists it as ${r.label}.` : r.share != null ? `${r.share}% of the postings name it.` : r.named == null ? null : one ? `${r.named}% of the postings name ${r.parts.length === 1 ? "it" : "one of these"}.` : `Postings name: ${r.parts.map((p, i) => `${p.name} ${r.partShares[i]}%`).join(", ")}.`;
-  const notes = [spread, rare && "Few postings ask for it, so it matters less than his list suggests.", r.any && !alone && "One of these is enough.", listed.length && `${alone ? "It is" : listed.length === 1 ? `${listed[0].name} is` : "The yellow ones are"} only in a skills list or a title, which recruiters skip. Use ${listed.length === 1 ? "it" : "them"} in a bullet.`, r.tip].filter(Boolean);
+  return [spread, rare && "Few postings ask for it, so it matters less than his list suggests.", r.any && !alone && "One of these is enough.", listed.length && `${alone ? "It is" : listed.length === 1 ? `${listed[0].name} is` : "The yellow ones are"} only in a skills list or a title, which recruiters skip. Use ${listed.length === 1 ? "it" : "them"} in a bullet.`, r.tip].filter(Boolean);
+}
+function gapBody(r) {
+  const alone = r.parts.length === 1, notes = gapNotes(r), order = ["missing", "listed", "shown"], parts = [...r.parts].sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state));
   return `${alone ? "" : `<div class="bits">${parts.map(bit).join("")}</div>`}${notes.map((n) => `<p>${esc(n)}</p>`).join("")}`;
 }
 /** A skill not fully there as a chip with its share: grey when missing, yellow when only listed. It opens to the how-to. */
@@ -241,6 +246,54 @@ const syncToggle = () => { const t = $("#cats-toggle"); if (t) t.textContent = a
 function firstHTML(actions) {
   if (!actions.length) return `<section class="first"><h2>Do these first</h2><p class="fine">Nothing stands out to fix for this role. The categories below have the detail.</p></section>`;
   return `<section class="first"><h2>Do these first</h2><ol class="todo">${actions.map((x) => `<li><details class="peek"><summary><span>${esc(x.title)}</span>${x.points ? `<small class="pts">+${x.points} points</small>` : ""}</summary><p>${esc(x.why)}</p><div class="bits">${x.lines?.length ? `<button type="button" class="bit listed" data-lines="${x.lines}">Show me where</button>` : ""}<button type="button" class="bit" data-cat="${CATEGORY[x.kind]}">See it below</button></div></details></li>`).join("")}</ol><p class="fine">These come from the categories below, which list everything.</p></section>`;
+}
+
+// ---- the printed report (report.js)
+
+const CATEGORY_NAME = { skill: "Skills", work: "Your work", habit: "Layout and wording", check: "Layout and wording", gpa: "Layout and wording", degree: "Degree" };
+let report = null;   // what the report says, rebuilt with every set of results
+/**
+ * Every problem the page has, best first, as the report prints them. The same ranking as "Do these first" (advice.js), all of it: skills that are only in a skills list share one
+ * entry, and so do skills that are nowhere, so thirty of them do not become thirty pages. c: what results() worked out.
+ */
+function collectReport(c) {
+  const { layout } = viewer, text = (ids) => ids.map((i) => layout.lines[i].text).join(" ");
+  const ranked = topActions({ gaps: c.gaps, points: (x) => worth(c.found, x), entries: c.entries, habits: c.fixes, checks: c.qfails, degree: c.fitDegree, text, limit: 999 });
+  const first = new Set(c.actions.map((x) => x.key)), gapOf = new Map(c.gaps.map((x) => [`skill:${x.say}`, x])), fixOf = new Map(c.merged.map((f) => [`fix:${f.id}`, f]));
+  const reads = mostRead(layout, scansAt(SCORED), 3).map((x) => x.line);
+  const findings = [];
+  let missing = null, listed = null;
+  for (const a of ranked) {
+    const priority = first.has(a.key);
+    if (a.kind === "skill") {
+      const x = gapOf.get(a.key), only = x.parts.every((p) => p.state !== "missing") && x.parts.some((p) => p.state === "listed");
+      const group = only
+        ? (listed ??= (findings.push({ cat: "Skills", title: "Move these skills from your skills list into bullets", why: "Recruiters skip skills lists, so a skill that is only there is barely seen. Use each in a bullet under a job or project that is about it, if it is true.", lines: [], skills: [] }), findings.at(-1)))
+        : (missing ??= (findings.push({ cat: "Skills", title: "Show these skills in bullets", why: "These are on what postings ask for and nowhere on your resume. Add one only if it is true, in a bullet under the job or project where you used it, saying what you did and what came of it.", lines: [], add: reads, skills: [] }), findings.at(-1)));
+      group.skills.push({ say: x.say, note: x.label ?? (x.share != null ? `${x.share}%` : "") });
+      if (only) group.lines.push(...x.parts.filter((p) => p.state === "listed").flatMap((p) => p.at ?? []));
+      group.priority ||= priority;
+      continue;
+    }
+    const f = fixOf.get(a.key);
+    const entry = a.kind === "work" ? c.entries[+a.key.split(":")[1]] : null;
+    findings.push({ cat: CATEGORY_NAME[a.kind], priority, title: a.title, why: a.why, lines: entry ? [...entry.head, ...entry.hits] : a.lines ?? [],
+      ...(f?.video && { video: watch(f.video, f.at) }), ...(a.kind === "degree" && { nowhere: "Your education section is part of the resume as a whole, so there is no one box to draw." }),
+      ...(a.kind === "work" && { notes: [entry.known ? `${pct(entry.lines)} of its lines name a skill of this role's field.` : "Nothing in it says what field it is in."] }) });
+  }
+  findings.forEach((f, i) => { f.n = i + 1; });
+  const r = ROLES[role];
+  return {
+    title: `Resume feedback - ${r.name}`, role: `Resume feedback for ${r.name}`, date: new Date().toLocaleDateString("en-US", { dateStyle: "long" }),
+    scores: {
+      fit: { pct: pct(c.whole.score), low: pct(c.whole.low), high: pct(c.whole.high), note: $(".range").textContent },
+      parts: c.cells.map(([k, name, what]) => ({ label: name, pct: c.parts[k] == null ? "–" : pct(c.parts[k]), note: what })),
+      extra: [{ label: "Resume quality", pct: pct(c.strong.score), note: $(".quality:not(.skim) .qrange").textContent }, { label: "Skim score", pct: pct(c.quick), note: $(".skimrange").textContent }],
+    },
+    findings, heatNote: `Drawn for ${seconds} seconds of looking.`,
+    strengths: c.have.slice(0, 30).map((x) => ({ say: x.say, seen: pct(x.seen), lines: [...new Set(x.parts.flatMap((p) => p.lines))] })),
+    hisGaps: c.post && c.his ? c.hisGaps.map((x) => x.say) : [],
+  };
 }
 
 /** Where the sample leaves the share: at 95%, a share from n postings is within about 98/sqrt(n) points. */
@@ -298,6 +351,7 @@ function results() {
   const qfails = strong.checks.filter((c) => !c.ok), merged = mergeFixes(fixes, qfails);
   const goods = [...good.map((h) => h.good), ...distinct(layout, strong.checks.filter((c) => c.ok)).map((c) => c.good)];
   const actions = topActions({ gaps, points: (x) => worth(found, x), entries, habits: fixes, checks: qfails, degree: fitDegree, text: (ids) => ids.map((i) => viewer.layout.lines[i].text).join(" ") });
+  report = collectReport({ gaps, found, entries, fixes, qfails, merged, fitDegree, actions, whole, parts, strong, cells, have, post, his, hisGaps, quick: seenBy(SKIM) });
 
   const how = post ? `<p class="fine">For each one, say what you did with it and what came of it, in a bullet under a job or project. Only add what is true.</p>` : "";
   const warn = listedOnly ? `<p class="warnline">${listedOnly === 1 ? "One skill is" : `${listedOnly} skills are`} only in a skills list, which recruiters skip. Move ${listedOnly === 1 ? "it" : "them"} into a bullet (the yellow chips).</p>` : "";
@@ -396,6 +450,13 @@ const timer = timeSlider($("#times"), [5, 7.4, 10, 15, 20, 30, 45, 60].map((s) =
   value: seconds, label: "How many seconds the recruiter looks, for the picture", onChange: (s) => { seconds = s; show(); },
 });
 $("#hide").addEventListener("click", () => colors(document.body.classList.contains("bare")));
+$("#export").addEventListener("click", async () => {
+  const button = $("#export"), was = button.textContent;
+  button.disabled = true; button.textContent = "Preparing…";
+  try { await exportPdf({ viewer, doc: pdfDoc, report }); }
+  catch (e) { say(`The report could not be made: ${e.message}`); }
+  finally { button.disabled = false; button.textContent = was; }
+});
 $("#play").addEventListener("click", () => {
   if ($("#play").textContent !== "Watch a scan") return show();
   colors(true);
@@ -408,14 +469,8 @@ const linesIn = (e) => { const b = e.target.closest?.("[data-lines]"); return b 
 function mark(ids) {
   document.querySelectorAll("#sheet .spot").forEach((x) => x.remove());
   if (!ids.length) return;
-  const { lines, pages } = viewer.layout, width = Math.max(...pages.map((p) => p.width)), height = pages.at(-1).top + pages.at(-1).height;
-  const boxes = [];
-  for (const i of [...ids].sort((a, b) => a - b)) {
-    const l = lines[i], last = boxes.at(-1), box = { i, x: l.x, y: l.y, right: l.x + l.w, bottom: l.y + l.h };
-    if (last && i === last.i + 1 && box.y - last.bottom < l.h && box.y >= last.y) Object.assign(last, { i, x: Math.min(last.x, box.x), right: Math.max(last.right, box.right), bottom: box.bottom });
-    else boxes.push(box);
-  }
-  $("#sheet").append(...boxes.map((b) => {
+  const { pages } = viewer.layout, width = Math.max(...pages.map((p) => p.width)), height = pages.at(-1).top + pages.at(-1).height;
+  $("#sheet").append(...boxesOf(viewer.layout, ids).map((b) => {
     const el = Object.assign(document.createElement("div"), { className: "spot" });
     Object.assign(el.style, { left: `${(b.x - 5) / width * 100}%`, top: `${(b.y - 2) / height * 100}%`, width: `${(b.right - b.x + 10) / width * 100}%`, height: `${(b.bottom - b.y + 4) / height * 100}%` });
     return el;

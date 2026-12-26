@@ -50,7 +50,7 @@ export function linesOf({ text, starts }, pattern) {
   return [...out];
 }
 
-/** state: "shown" in a bullet, "listed" only where he ignores it, or "missing". lines: where it is shown. */
+/** state: "shown" in a bullet, "listed" only where he ignores it, or "missing". lines: where it is shown; at: where it is listed (state "listed" only). */
 export function check(layout, role) {
   const ids = layout.lines.map((_, i) => i), section = (i) => layout.sections[layout.lines[i].section];
   const bullets = joined(layout, workLines(layout).ids);
@@ -59,8 +59,8 @@ export function check(layout, role) {
   return role.needs.map((need) => {
     const found = need.parts.map(({ name, find }) => {
       const where = need.where === "education" ? education : need.where === "anywhere" ? everything : bullets;
-      const lines = linesOf(where, find);
-      return { name, lines, state: lines.length ? "shown" : linesOf(everything, find).length ? "listed" : "missing" };
+      const lines = linesOf(where, find), anywhere = lines.length ? lines : linesOf(everything, find);
+      return { name, lines, state: lines.length ? "shown" : anywhere.length ? "listed" : "missing", ...(!lines.length && anywhere.length && { at: anywhere }) };
     });
     const shown = found.filter((p) => p.state === "shown").length, there = found.filter((p) => p.state !== "missing").length;
     // covered: in a bullet, which is his rule. present: anywhere on the resume, which is what an applicant tracking system reads.
