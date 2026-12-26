@@ -111,3 +111,24 @@ export function review(data, now = new Date(), posting = null) {
     capped: profile.public_repos > repos.length,
   };
 }
+
+/** How many points of the overall score (0 to 100) one failing signal would add if it were put right, nothing else changing; 0 for one that passes or is not there. */
+export function pointsOf(r, id) {
+  const s = r.signals.find((x) => x.id === id);
+  return s && !s.ok ? (blend({ ...r.parts, activity: r.parts.activity + 1 / r.signals.length }, WEIGHTS).score - r.overall.score) * 100 : 0;
+}
+/** The overall score (0 to 1) if every signal in `ids` were put right at once. */
+export const scoreIfFixed = (r, ids) => blend({ ...r.parts, activity: r.parts.activity + r.signals.filter((s) => !s.ok && ids.includes(s.id)).length / r.signals.length }, WEIGHTS).score;
+
+const PART = { activity: "work", repos: "repositories", role: "role fit" };
+/** A few plain sentences about a profile, from its own numbers. Returns [string]. */
+export function summary(r) {
+  const pct = (v) => `${Math.round(v * 100)}%`, named = Object.entries(r.parts).filter(([, v]) => v != null).map(([k, v]) => ({ name: PART[k], v })).sort((a, b) => b.v - a.v);
+  const best = named.filter((x) => x.v >= 0.75).slice(0, 2), worst = named.filter((x) => x.v < 0.6).slice(-2).reverse();
+  const lines = [`Overall ${pct(r.overall.score)}, likely between ${pct(r.overall.low)} and ${pct(r.overall.high)}.${best.length ? ` What works: ${best.map((x) => `${x.name} (${pct(x.v)})`).join(" and ")}.` : ""}${worst.length ? ` What holds it back: ${worst.map((x) => `${x.name} (${pct(x.v)})`).join(" and ")}.` : ""}`];
+  const fixes = r.signals.filter((s) => !s.ok).map((s) => ({ ...s, points: pointsOf(r, s.id) })).sort((a, b) => b.points - a.points);
+  if (fixes[0]) lines.push(`The most valuable change: ${fixes[0].label.charAt(0).toLowerCase()}${fixes[0].label.slice(1)}, worth about ${Math.max(1, Math.round(fixes[0].points))} ${Math.round(fixes[0].points) <= 1 ? "point" : "points"}.`);
+  const cards = r.repoCards, lacking = ["a description", "a README", "a license"].map((w) => [w, cards.filter((c) => c.missing.includes(w)).length]).filter(([, n]) => n);
+  if (cards.length && lacking.length) lines.push(`Of your ${cards.length === 1 ? "latest repository" : `${cards.length} latest repositories`}, ${lacking.map(([w, n]) => `${n === cards.length ? (cards.length === 1 ? "it lacks" : "all lack") : `${n} lack`} ${w}`).join(", ")}.`);
+  return lines;
+}

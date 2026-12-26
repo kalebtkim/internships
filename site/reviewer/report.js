@@ -94,8 +94,9 @@ const worth = (f) => (f.points >= 0.5 ? `<span class="worth">+${Math.round(f.poi
 
 /** The numbered list of what to do before anything else; each number goes to its card. projected: { count, from, to }, the score if all of them were done. */
 function firstHTML(list, projected = null) {
+  const line = projected ? `<p class="fine projected">${esc(projected.lead || `Doing ${projected.count === 2 ? "both" : `all ${projected.count}`}`)} would take the ${esc(projected.what || "overall score")} from ${esc(projected.from)} to about ${esc(projected.to)}.</p>` : "";
   return list.length
-    ? `<h2>Do these first</h2><ol class="first">${list.map((f) => `<li><a class="num" href="#f${f.n}">${f.n}</a><div><b>${esc(f.title)}</b>${worth(f)}<p>${esc(f.lead ?? f.why)}</p></div></li>`).join("")}</ol>${projected ? `<p class="fine projected">${esc(projected.lead || `Doing ${projected.count === 2 ? "both" : `all ${projected.count}`}`)} would take the ${esc(projected.what || "overall score")} from ${esc(projected.from)} to about ${esc(projected.to)}.</p>` : ""}`
+    ? `<h2>Do these first</h2>${line}<ol class="first">${list.map((f) => `<li><a class="num" href="#f${f.n}">${f.n}</a><div><b>${esc(f.title)}</b>${worth(f)}<p>${esc(f.lead ?? f.why)}</p></div></li>`).join("")}</ol>`
     : "<h2>Nothing stands out to fix</h2>";
 }
 

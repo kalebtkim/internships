@@ -6,7 +6,7 @@ import { DATA } from "../site/reviewer/attention-data.js";
 import { scanPath } from "../site/reviewer/scan.js";
 import { blend } from "../site/reviewer/blend.js";
 import { assess, kindOf, onScreen, overall, pointsOf, projectsOf, review, scoreIfFixed, skim, summary, topFixes } from "../site/reviewer/portfolio.js";
-import { LimitError, load, parseTarget, review as reviewGithub } from "../site/reviewer/github.js";
+import { LimitError, load, parseTarget, pointsOf as githubPoints, review as reviewGithub, scoreIfFixed as githubIfFixed, summary as githubSummary } from "../site/reviewer/github.js";
 import { allowed, fetchPage } from "../pagefetch.js";
 import { fetchVitals, summarize } from "../vitals.js";
 
@@ -268,6 +268,15 @@ const full = () => [
   const quiet = reviewGithub({ ...data, events: [{ type: "PullRequestEvent", created_at: days(45) }], merged: 0, repos: [data.repos[2]], detail: [] }, NOW);
   assert.deepEqual(quiet.signals.map((s) => s.ok), [false, false, false]); assert.equal(quiet.parts.repos, null); near(quiet.overall.score, 0, 1e-12, "no signals");
   assert.equal(reviewGithub({ ...data, profile: { ...data.profile, public_repos: 250 } }, NOW).capped, true);
+  // what each fix is worth, and the plain sentences
+  const half = reviewGithub({ ...data, events: [{ type: "PullRequestEvent", created_at: days(45) }], merged: 0 }, NOW);
+  assert.deepEqual(half.signals.map((s) => s.ok), [true, false, false]);
+  assert.equal(githubPoints(half, "own"), 0, "a signal that passes adds nothing");
+  assert.ok(githubPoints(half, "recent") > 0 && githubPoints(half, "recent") < 100);
+  near(githubIfFixed(half, ["recent", "merged"]), reviewGithub(data, NOW).overall.score, 1e-12, "everything put right is the full score");
+  near((githubIfFixed(half, ["recent"]) - half.overall.score) * 100, githubPoints(half, "recent"), 1e-9, "one fix: the same points both ways");
+  const lines = githubSummary(half);
+  assert.match(lines[0], /^Overall \d+%, likely between \d+% and \d+%\./); assert.ok(lines.some((t) => /^The most valuable change: no pushes/.test(t)) && lines.some((t) => /latest repositories.*lack/.test(t)), lines.join(" | "));
 }
 
 // ---- the fetcher's limits

@@ -8,7 +8,7 @@ import { pacer } from "./pace.js";
 import { timeSlider } from "./timeslider.js";
 import { pickPages } from "./crawl.js";
 import { SOURCES as SITE_SOURCES, WEIGHTS as SITE_WEIGHTS, assess, overall as siteOverall, pointsOf, review as reviewSite, scoreIfFixed, skim, summary, topFixes } from "./portfolio.js";
-import { LimitError, WEIGHTS as GITHUB_WEIGHTS, load as loadGithub, parseTarget, review as reviewGithub } from "./github.js";
+import { LimitError, WEIGHTS as GITHUB_WEIGHTS, load as loadGithub, parseTarget, pointsOf as githubPoints, review as reviewGithub, scoreIfFixed as githubIfFixed, summary as githubSummary } from "./github.js";
 import { onPosting, posting } from "./posting-panel.js";
 import { exportPortfolio } from "./report.js";
 
@@ -251,7 +251,7 @@ playButton.addEventListener("click", () => (scanning ? stopScan() : startScan())
 
 const cell = (name, value, what, bar = true) => `<div><b>${value == null ? "–" : pct(value)}</b><h3>${esc(name)}</h3><span>${esc(what)}</span>${bar && value != null ? `<i style="width:${pct(value)}"></i>` : ""}</div>`;
 const sourceLink = (s) => `<a href="${esc(s.url)}">${esc(s.name)}</a>`;
-const check = (c) => `<li${c.ok ? "" : ' class="half"'}><h3>${c.ok ? "" : "Fix: "}${esc(c.label)}</h3>${c.ok ? "" : `<p>${esc(c.fix)}</p>`}<p class="src">${sourceLink(c.source)}</p></li>`;
+const check = (c) => `<li${c.ok ? "" : ' class="half"'}><h3>${c.ok ? "" : "Fix: "}${esc(c.label)}${worthChip(c.points)}</h3>${c.ok ? "" : `<p>${esc(c.fix)}</p>`}<p class="src">${sourceLink(c.source)}</p></li>`;
 const hero = (o, name) => `<div class="overall"><div><b>${pct(o.score)}</b><span>${esc(name)}</span></div><p class="range">Likely range ${pct(o.low)} to ${pct(o.high)}. A judgement, not a measurement.</p></div>`;
 const setsText = (sets) => Object.keys(sets).join("; ");
 const SOURCE_FILE = "https://github.com/kalebtkim/internships/blob/main/research/reviewer/SOURCES.md";
@@ -390,13 +390,15 @@ function siteReport(a, o, sk) {
 /** The same for a GitHub profile. */
 function githubReport(user, data, r) {
   const g = r.glance, posted = posting();
-  const list = r.signals.filter((x) => !x.ok).map((x, i) => ({ cat: "Work", kind: i < 3 ? "priority" : "other", title: x.label, fix: x.fix, source: [x.source, x.also].filter(Boolean) }));
+  const failing = r.signals.filter((x) => !x.ok).map((x) => ({ ...x, points: githubPoints(r, x.id) })).sort((a, b) => b.points - a.points), after = failing.length > 1 ? githubIfFixed(r, failing.map((x) => x.id)) : null;
+  const list = failing.map((x, i) => ({ cat: "Work", kind: i < 3 ? "priority" : "other", title: x.label, fix: x.fix, points: x.points, source: [x.source, x.also].filter(Boolean) }));
   if (!g.profileReadme) list.push({ cat: "Work", kind: "advice", title: "No profile README", fix: `Make a public repository named ${user} with a README.md in it and GitHub shows it on your profile.`, source: [{ name: "GitHub: profile README", url: "https://docs.github.com/en/account-and-profile/how-tos/profile-customization/managing-your-profile-readme" }] });
   for (const x of r.repoCards.filter((x) => x.missing.length)) list.push({ cat: "Repositories", kind: "other", title: `${x.name} is missing ${x.missing.join(", ")}`, found: `${x.description || "No description."}${x.readmeWords ? ` README: ${x.readmeWords} words.` : ""}${x.health == null ? "" : ` GitHub health ${x.health}%.`}`, fix: "Add what is missing. Employers read repository descriptions, and ones that said how finished a project was helped.", source: [{ name: "GitHub community profile", url: "https://docs.github.com/en/rest/metrics/community" }, { name: "Marlow & Dabbish 2013", url: "https://www.cs.cmu.edu/~xia/resources/Documents/Marlow-cscw13.pdf" }] });
   if (r.role) list.push(...roleFindings(r.role, posted, "your profile"));
   const since = new Date(g.since).getFullYear();
   return {
     kicker: "GitHub feedback", title: `GitHub feedback - ${user}`, heading: data.profile.name || user, sub: `github.com/${user}`,
+    summary: githubSummary(r), projected: after != null && after - r.overall.score >= 0.005 ? { count: failing.length, from: pct(r.overall.score), to: pct(after) } : null,
     date: new Date().toLocaleDateString("en-US", { dateStyle: "long" }),
     scores: {
       fit: { pct: pct(r.overall.score), label: "Overall", note: `Likely range ${pct(r.overall.low)} to ${pct(r.overall.high)}. Your own work, recent activity and accepted contributions, held back when the repositories you show lack what GitHub's checklist asks for.` },
@@ -536,11 +538,13 @@ function howSite() {
 function githubResults(user, data) {
   const r = reviewGithub(data, undefined, posting()), g = r.glance, o = r.overall;
   const since = new Date(g.since).getFullYear();
+  for (const x of r.signals) if (!x.ok) x.points = githubPoints(r, x.id);
   report = githubReport(user, data, r);
   $("#p-results").innerHTML = `
     <div class="head"><h2 class="what">${esc(data.profile.name || user)} <small>github.com/${esc(user)}</small></h2>${exportButton()}</div>
     ${hero(o, "Overall for this GitHub profile")}
     <div class="nums${r.role ? "" : " two"}">${cell("Work", r.parts.activity, "of the three things employers trusted are there: your own work, recent activity, work other projects accepted")}${cell("Repositories", r.parts.repos, "average of GitHub's own health score for your three most recently updated repositories")}${roleCell(r)}</div>
+    <section class="brief"><h2>In short</h2>${githubSummary(r).map((t) => `<p>${esc(t)}</p>`).join("")}</section>
     ${r.role ? roleHTML(r.role, posting(), "Your profile") : ""}
     <h2>What employers trusted<span>${r.signals.length}</span></h2><ul class="cardlist">${r.signals.map(check).join("")}</ul>
     <h2>Your most recent repositories<span>${r.repoCards.length}</span></h2>
