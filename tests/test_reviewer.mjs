@@ -276,7 +276,8 @@ const full = () => [
   near(githubIfFixed(half, ["recent", "merged"]), reviewGithub(data, NOW).overall.score, 1e-12, "everything put right is the full score");
   near((githubIfFixed(half, ["recent"]) - half.overall.score) * 100, githubPoints(half, "recent"), 1e-9, "one fix: the same points both ways");
   const lines = githubSummary(half);
-  assert.match(lines[0], /^Overall \d+%, likely between \d+% and \d+%\./); assert.ok(lines.some((t) => /^The most valuable change: no pushes/.test(t)) && lines.some((t) => /latest repositories.*lack/.test(t)), lines.join(" | "));
+  assert.match(lines[0], /^Overall \d+%, likely between \d+% and \d+%\./); assert.ok(lines.some((t) => /^The most valuable change: no pushes/.test(t)) && lines.some((t) => /latest repositories, \d lacks? a/.test(t) || /latest repositories.*lack/.test(t)), lines.join(" | "));
+  assert.ok(!lines.some((t) => /\b1 lack\b/.test(t)), "one of three lacks, not lack");
 }
 
 // ---- the fetcher's limits

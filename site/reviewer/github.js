@@ -129,6 +129,6 @@ export function summary(r) {
   const fixes = r.signals.filter((s) => !s.ok).map((s) => ({ ...s, points: pointsOf(r, s.id) })).sort((a, b) => b.points - a.points);
   if (fixes[0]) lines.push(`The most valuable change: ${fixes[0].label.charAt(0).toLowerCase()}${fixes[0].label.slice(1)}, worth about ${Math.max(1, Math.round(fixes[0].points))} ${Math.round(fixes[0].points) <= 1 ? "point" : "points"}.`);
   const cards = r.repoCards, lacking = ["a description", "a README", "a license"].map((w) => [w, cards.filter((c) => c.missing.includes(w)).length]).filter(([, n]) => n);
-  if (cards.length && lacking.length) lines.push(`Of your ${cards.length === 1 ? "latest repository" : `${cards.length} latest repositories`}, ${lacking.map(([w, n]) => `${n === cards.length ? (cards.length === 1 ? "it lacks" : "all lack") : `${n} lack`} ${w}`).join(", ")}.`);
+  if (cards.length && lacking.length) lines.push(`Of your ${cards.length === 1 ? "latest repository" : `${cards.length} latest repositories`}, ${lacking.map(([w, n]) => `${n === cards.length ? (cards.length === 1 ? "it lacks" : "all lack") : n === 1 ? "1 lacks" : `${n} lack`} ${w}`).join(", ")}.`);
   return lines;
 }
