@@ -55,7 +55,8 @@ export async function verify(token, keyList, now = Math.floor(Date.now() / 1000)
 
 /**
  * POST { requests: [{ u, body? }] } with the token as a bearer. Each is asked from here (a POST with the JSON body when there is one, else a GET) and the answers come back in
- * order: { status, body } or { status: 0, error }. deps: { fetcher, keyList, now } for a test.
+ * order: { status, body } or { status: 0, error }. deps: { fetcher, keyList, now, allow } for a test. allow() says whether the day's budget has room (see Watcher.fetch in
+ * worker.js: on the free plan, every Worker request counts towards 100,000 a day for the whole site, and this relay must not use it up).
  */
 export async function relay(request, deps = {}) {
   if (request.method !== "POST") return json({ error: "use POST" }, 405);
@@ -65,6 +66,7 @@ export async function relay(request, deps = {}) {
   if (!claims) return json({ error: "not allowed" }, 403);
   const { requests } = await request.json().catch(() => ({}));
   if (!Array.isArray(requests) || !requests.length || requests.length > MAX_REQUESTS) return json({ error: `send 1 to ${MAX_REQUESTS} requests` }, 400);
+  if (deps.allow && !(await deps.allow())) return json({ error: "over today's budget" }, 429);
   const fetcher = deps.fetcher ?? fetch, out = new Array(requests.length);
   let next = 0;
   const ask = async (i) => {

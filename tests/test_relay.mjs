@@ -52,4 +52,16 @@ const ok = await token(), A = "https://acme.wd5.myworkdayjobs.com/wday/cxs/acme/
   assert.equal(asked.some((a) => a.u.includes("evil")), false, "an address that is not Workday's never leaves");
   assert.equal(asked[0].body, JSON.stringify({ limit: 20, offset: 0 }));
 }
+{
+  // over the day's budget: turned away with 429 before anything is fetched
+  const before = asked.length;
+  const over = await relay(req({ requests: [{ u: `${A}/jobs` }] }, ok), { ...deps, allow: async () => false });
+  assert.equal(over.status, 429); assert.equal(asked.length, before, "nothing fetched when over budget");
+  const under = await relay(req({ requests: [{ u: `${A}/jobs` }] }, ok), { ...deps, allow: async () => true });
+  assert.equal(under.status, 200);
+  // an unauthorised caller does not spend any of the budget
+  let spent = 0;
+  await relay(req({ requests: [{ u: `${A}/jobs` }] }, null), { ...deps, allow: async () => { spent++; return true; } });
+  assert.equal(spent, 0, "the budget is only counted for callers with a valid token");
+}
 console.log("relay ok");

@@ -116,7 +116,7 @@ export default {
     if (!env.SITE_PASSWORD) return loginPage("This site is locked until its password is set.", 503);
     const token = await sign(env.SITE_PASSWORD, "session");
     const url = new URL(request.url);
-    if (url.pathname === "/api/relay") return relay(request);
+    if (url.pathname === "/api/relay") return relay(request, { allow: async () => (await (await env.WATCHER.getByName("main").fetch("https://watcher/relay")).json()).ok });
     if (url.pathname === "/login") return login(request, env, url, token);
     if (url.pathname === "/privacy") return privacy();
     if (url.pathname === "/unsubscribe") return unsubscribe(request, env, url);
@@ -277,6 +277,7 @@ const PAID = { perTick: 270, hot: 100, hotTick: 100, wdTick: 30 };    // hot boa
 // second apart, 62% two at a time, 33% six at a time), so its boards go through two lanes of their own, a pause apart, and its boards are counted apart (wdTick).
 const WORKDAY_LANES = 2, WORKDAY_PAUSE = 400;
 const CAP_RETRY = 3600_000;
+const RELAY_FREE_DAILY = 25_000;   // of the free plan's 100,000 requests a day
 const KEEP = 36 * 3600_000;
 const PURGE = 3600_000; // how often postings older than KEEP are dropped
 const INTERN = /\b(interns?|internships?|co-?ops?|externs?|externships?|summer (?:analyst|associate)|student (?:engineer|researcher|trainee))\b/i;
@@ -380,6 +381,8 @@ export class Watcher extends DurableObject {
     this.hotAt = 0;
     this.restAt = 0;
     this.wdAt = 0;
+    this.paid = false;        // a round of the paid size ran without the platform refusing it
+    this.relayDay = 0; this.relayCount = 0;
     this.cappedUntil = 0;     // until then the free plan's sizes are used, because the platform refused the paid ones
     this.asked = 0;
     this.failed = new Map();  // board -> do not ask again before
@@ -388,6 +391,13 @@ export class Watcher extends DurableObject {
 
   async fetch(request) {
     if (!this.armed && (await this.ctx.storage.getAlarm()) === null) { await this.ctx.storage.setAlarm(Date.now() + 1000); this.armed = true; }
+    if (request.url.endsWith("/relay")) {
+      // The relay's budget. A Workers Free account may serve 100,000 requests a day in all, and the refresh job makes a few hundred per run, so on the free plan it gets
+      // RELAY_FREE_DAILY and then is turned away (the job asks Workday directly, as before). Once a full paid-size round has run, there is no limit.
+      const day = Math.floor(Date.now() / 86400_000);
+      if (this.relayDay !== day) { this.relayDay = day; this.relayCount = 0; }
+      return json({ ok: this.paid || ++this.relayCount <= RELAY_FREE_DAILY, paid: this.paid });
+    }
     if (!request.url.endsWith("/live")) return new Response("ok");
     if (!this.live) {
       const rows = (q) => this.sql.exec(q).toArray();
@@ -426,14 +436,16 @@ export class Watcher extends DurableObject {
         try { await this.look(board); this.failed.delete(`${board[0]}:${board[1]}`); }
         catch (e) {
           // Not the board's fault, so it is not put off
-          if (/subrequest/i.test(String(e?.message))) { if (size === PAID) { refused = true; this.cappedUntil = Date.now() + CAP_RETRY; } }
+          if (/subrequest/i.test(String(e?.message))) { if (size === PAID) { refused = true; this.paid = false; this.cappedUntil = Date.now() + CAP_RETRY; } }
           // Asked too fast: again in a minute, not in a quarter of an hour
           else this.failed.set(`${board[0]}:${board[1]}`, now + (String(e?.message) === "429" ? 60_000 : 15 * 60_000));
         }
         if (pause && list.length) await new Promise((done) => setTimeout(done, pause));
       }
     };
+    const total = queue.length;
     await Promise.all([lane(slow), ...Array.from({ length: WORKDAY_LANES }, () => lane(wd, WORKDAY_PAUSE)), ...Array.from({ length: 3 }, () => lane(fast))]);
+    if (size === PAID && !refused && total > 60) this.paid = true;   // more than the free plan's 50 requests went through
     this.asked = Date.now();
     if (this.news.length) {
       try { await this.env.ACCOUNTS.getByName("main").found(this.news); this.news = []; }
