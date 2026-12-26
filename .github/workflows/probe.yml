@@ -1,0 +1,14 @@
+# A one-off check of what the runner's address may read (pipeline/probe.py). Started by hand; changes nothing.
+name: Probe runner access
+on:
+  workflow_dispatch:
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: python pipeline/probe.py
