@@ -25,7 +25,7 @@ UA = "internship-index/1.0 (+https://github.com/kalebtkim/internships)"
 HOST_LIMIT = {"boards-api.greenhouse.io": 6, "api.ashbyhq.com": 6, "api.lever.co": 1, "api.eu.lever.co": 1, "api.smartrecruiters.com": 4}
 PAUSE = {"api.lever.co": 1.0, "api.eu.lever.co": 1.0, "api.smartrecruiters.com": 0.25}  # Lever's robots.txt asks for one second
 # Boards asked at once, per platform. Each has its own queue, so a slow one never holds up the rest.
-WORKERS = {"workday": 4, "greenhouse": 6, "ashby": 6, "lever": 1, "lever-eu": 1, "smartrecruiters": 4}
+WORKERS = {"workday": 4, "greenhouse": 6, "ashby": 6, "lever": 1, "lever-eu": 1, "smartrecruiters": 4, "bamboohr": 6}
 REFUSALS = 12  # this many "too many requests" in a row and a platform is left alone until the next run
 _slots = collections.defaultdict(lambda: threading.Semaphore(2))
 for _h, _n in HOST_LIMIT.items():
@@ -119,7 +119,9 @@ def ashby(slug, known):
 
 
 def lever(slug, known, host="api.lever.co"):
-    jobs = getj(f"https://{host}/v0/postings/{slug}?mode=json", timeout=60)
+    raw = get(f"https://{host}/v0/postings/{slug}?mode=json", timeout=60)
+    SIZE[f"{'lever-eu' if '.eu.' in host else 'lever'}:{slug}"] = len(raw)
+    jobs = json.loads(raw)
     hits = [j for j in jobs if wanted(j["text"], (j.get("categories") or {}).get("commitment"))]
     out = []
     for j in hits:
@@ -172,6 +174,28 @@ def smartrecruiters(company, known, pages=15, max_new=60):
                     "employment_type": "INTERN" if (d.get("typeOfEmployment") or {}).get("id") == "intern" else None,
                     "workplace_type": "remote" if loc.get("remote") else "hybrid" if loc.get("hybrid") else None})
     return (live if complete else None), out
+
+
+def bamboohr(slug, known):
+    """BambooHR lists a company's openings with their employment status, and each opening's page has the date, pay and country."""
+    host = f"{slug}.bamboohr.com"
+    jobs = getj(f"https://{host}/careers/list")["result"]
+    hits = [j for j in jobs if wanted(j["jobOpeningName"], j.get("employmentStatusLabel"))]
+    out = []
+    for j in hits:
+        key = f"bamboohr:{host}:{j['id']}"
+        if key in known:
+            continue
+        try:
+            d = getj(f"https://{host}/careers/{j['id']}/detail", tries=1)["result"]["jobOpening"]
+        except (urllib.error.URLError, TimeoutError, ConnectionError, Gone):
+            continue              # still new next time
+        loc = d.get("location") or {}
+        out.append({"key": key, "source": "bamboohr", "title": d["jobOpeningName"], "location": ", ".join(x for x in (loc.get("city"), loc.get("state"), loc.get("addressCountry")) if x),
+                    "description": d.get("description"), "posted_at": d.get("datePosted"), "url": d.get("jobOpeningShareUrl") or f"https://{host}/careers/{j['id']}", "department": d.get("departmentLabel"),
+                    "employment_type": "INTERN" if re.search(r"\bintern", d.get("employmentStatusLabel") or "", re.I) else None, "salary_summary": d.get("compensation"),
+                    "is_remote": True if j.get("isRemote") else None})
+    return {f"bamboohr:{host}:{j['id']}" for j in hits}, out
 
 
 def _facet(facets):
@@ -245,7 +269,7 @@ def workday(board, known, max_new=60):
     return (live if complete else None), out
 
 
-READ = {"greenhouse": greenhouse, "ashby": ashby, "lever": lever, "lever-eu": lambda s, k: lever(s, k, "api.eu.lever.co"), "workday": workday, "smartrecruiters": smartrecruiters}
+READ = {"greenhouse": greenhouse, "ashby": ashby, "lever": lever, "lever-eu": lambda s, k: lever(s, k, "api.eu.lever.co"), "workday": workday, "smartrecruiters": smartrecruiters, "bamboohr": bamboohr}
 
 
 def board_of(source, url, key=""):
@@ -266,6 +290,9 @@ def board_of(source, url, key=""):
     if source == "smartrecruiters":
         m = re.search(r"smartrecruiters\.com/(?:oneclick-ui/company/)?([\w.-]+)/\d", u)
         return f"smartrecruiters:{m[1]}" if m else ""
+    if source == "bamboohr":
+        m = re.search(r"https?://([\w-]+)\.bamboohr\.com/careers/\d", u)
+        return f"bamboohr:{m[1].lower()}" if m else ""
     return ""
 
 

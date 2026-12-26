@@ -37,6 +37,10 @@ FAST = re.compile(r"software|\bswe\b|\bsde\b|full[- ]?stack|front[- ]?end|back[-
                   r"\bfpga\b|\basic\b|\bvlsi\b|\brtl\b|\bsoc\b|design verification|physical design|silicon|semiconductor|\b[cg]pu\b|robot|mechatronic|autonom|perception|"
                   r"machine learning|deep learning|computer vision|artificial intelligence|\bml\b|\bai\b|aerospace|aerodynamic|aeronautic|avionics|propulsion|flight|spacecraft|satellite|rocket", re.I)
 FAST_FIELDS = {"Software", "Hardware & electrical", "Robotics & automation", "Aerospace & defense"}
+# The platforms the Cloudflare watcher has a reader for (READERS in worker.js)
+WATCHABLE = ("greenhouse", "ashby", "workday", "lever", "lever-eu", "smartrecruiters", "bamboohr")
+# The 100 hottest come round every 40 s and the rest share 19 turns every 10 s, so a list of this size is read through in about 15 minutes
+MAX_WATCH = 1800
 POLLED = ROOT / "work" / "polled.json"   # board -> when it last answered
 REJECTED = ROOT / "work" / "rejected.json"   # posting -> when its page was read and it did not qualify (abroad, graduate-only, ...)
 REJECT_FOR = 14 * 86400                      # asked about again after this long, in case the posting was rewritten
@@ -236,13 +240,14 @@ def refresh(records, minutes):
     REJECTED.write_text(json.dumps(rejected))
     print(f"live boards: +{added} new, -{closed} closed, {doubted} in doubt")
     # What the watcher on Cloudflare should ask, best first. Very large boards stay with this job.
+    # Every board that has a qualifying posting is a candidate, not only the busy ones: the watcher's turn is the only thing that makes a quiet board's new posting show in seconds.
     watch = []
-    for b in sorted(every, key=lambda b: (-wished[b], -worth(b))):
+    for b in sorted(set(every) | {b for b in count if count[b]}, key=lambda b: (-wished[b], -worth(b))):
         kind, ident = b.split(":", 1)
-        # The watcher on Cloudflare reads only these three
-        if fresh.SIZE.get(b, 0) > 2_500_000 or kind == "workday" and not fresh.FACETS.get(b) or kind not in ("greenhouse", "ashby", "workday"):
+        if fresh.SIZE.get(b, 0) > 2_500_000 or kind == "workday" and not fresh.FACETS.get(b) or kind not in WATCHABLE:
             continue
         watch.append([kind, ident, names.get(b) or ident, *(fresh.FACETS.get(b) or [])[:2]])
+    del watch[MAX_WATCH:]
     (ROOT / "work" / "watch.json").write_text(json.dumps(watch, ensure_ascii=False))
     print(f"watch list {len(watch)}", dict(collections.Counter(w[0] for w in watch)))
 

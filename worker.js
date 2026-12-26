@@ -274,7 +274,28 @@ const NOT_INTERN = /\bintern(?:ship)?s?\s*(?:&|and|\/)?\s*(?:program|recruit\w*|
 const wanted = (title) => INTERN.test(title) && !NOT_INTERN.test(title);
 // Only what a US college undergraduate could take. The build applies the full rules (pipeline/extract.py) to what it reads; here only title and place are known.
 const GRADUATE = /\b(?:ph\.?d\.?|doctoral|master'?s|mba|graduate (?:intern|student|co-?op|researcher)|grad intern|high school)\b/i;
-const fits = (j) => (!GRADUATE.test(j.t) || /undergrad/i.test(j.t)) && countryOf(j) === "US";
+// A reader that is told the country by the board passes it as cc
+const fits = (j) => (!GRADUATE.test(j.t) || /undergrad/i.test(j.t)) && (j.cc ? j.cc === "US" : countryOf(j) === "US");
+const internish = (title, ...labels) => !NOT_INTERN.test(title || "") && (INTERN.test(title || "") || labels.some((x) => /\bintern/i.test(x || "")));
+const cond = (etag) => (etag ? { headers: { "If-None-Match": etag } } : {});
+// Lever's robots.txt asks for a second between requests, whichever of its boards they are for
+let leverAt = 0;
+async function leverTurn() {
+  const at = Math.max(Date.now(), leverAt);
+  leverAt = at + 1000;
+  if (at > Date.now()) await new Promise((done) => setTimeout(done, at - Date.now()));
+}
+async function lever(slug, etag, host) {
+  await leverTurn();
+  const r = await ask(`https://${host}/v0/postings/${slug}?mode=json`, cond(etag));
+  if (r.status === 304) return null;
+  if (!r.ok) throw new Error(r.status);
+  const jobs = await r.json();
+  return {
+    etag: r.headers.get("ETag"), whole: true,
+    jobs: jobs.filter((j) => internish(j.text, j.categories?.commitment)).map((j) => ({ k: `lever:${j.id}`, t: j.text, loc: (j.categories?.allLocations?.length ? j.categories.allLocations : [j.categories?.location]).filter(Boolean).join("; "), url: j.hostedUrl, post: j.createdAt, cc: j.country })),
+  };
+}
 
 // Each reader returns { etag, jobs: [{ k, t, loc, url, post }] } or null when nothing changed.
 const READERS = {
@@ -291,6 +312,31 @@ const READERS = {
     if (!r.ok) throw new Error(r.status);
     const { jobs } = await r.json();
     return { etag: r.headers.get("ETag"), whole: true, jobs: jobs.filter((j) => j.isListed !== false && (wanted(j.title) || j.employmentType === "Intern")).map((j) => ({ k: `ashby:${j.id}`, t: j.title, loc: j.location, url: j.jobUrl, post: Date.parse(j.publishedAt) })) };
+  },
+  lever: ([, slug], etag) => lever(slug, etag, "api.lever.co"),
+  "lever-eu": ([, slug], etag) => lever(slug, etag, "api.eu.lever.co"),
+  // The newest 100 US postings that mention an intern. A big employer lists far more, so this board never closes anything by silence: only the build does.
+  async smartrecruiters([, company], etag) {
+    const r = await ask(`https://api.smartrecruiters.com/v1/companies/${company}/postings?limit=100&country=us&q=intern`, cond(etag));
+    if (r.status === 304) return null;
+    if (!r.ok) throw new Error(r.status);
+    const { content } = await r.json();
+    return {
+      etag: r.headers.get("ETag"), whole: false,
+      jobs: content.filter((p) => p.typeOfEmployment?.id === "intern" ? !NOT_INTERN.test(p.name) : wanted(p.name)).map((p) => ({ k: `smartrecruiters:${p.id}`, t: p.name, loc: p.location?.fullLocation, url: `https://jobs.smartrecruiters.com/${p.company?.identifier || company}/${p.id}`, post: Date.parse(p.releasedDate), cc: p.location?.country?.toUpperCase() })),
+    };
+  },
+  // The list has no date. A posting that was not in it a round ago is new, so it counts as found today.
+  async bamboohr([, slug], etag) {
+    const host = `${slug}.bamboohr.com`;
+    const r = await ask(`https://${host}/careers/list`, cond(etag));
+    if (r.status === 304) return null;
+    if (!r.ok) throw new Error(r.status);
+    const { result } = await r.json();
+    return {
+      etag: r.headers.get("ETag"), whole: true,
+      jobs: result.filter((j) => internish(j.jobOpeningName, j.employmentStatusLabel)).map((j) => ({ k: `bamboohr:${host}:${j.id}`, t: j.jobOpeningName, loc: [j.location?.city, j.location?.state, j.atsLocation?.country].filter(Boolean).join(", "), url: `https://${host}/careers/${j.id}`, today: true })),
+    };
   },
   async workday([, board, , parameter, id]) {
     const cut = board.indexOf("/"), host = board.slice(0, cut), site = board.slice(cut + 1);
@@ -355,12 +401,12 @@ export class Watcher extends DurableObject {
     const take = (list, from, n) => { for (let i = 0; i < Math.min(n, list.length); i++) turn.push(list[(from + i) % list.length]); return list.length ? (from + n) % list.length : 0; };
     this.hotAt = take(hot, this.hotAt, HOT_TICK);
     this.restAt = take(rest, this.restAt, PER_TICK - HOT_TICK);
-    const queue = turn.filter((b) => !(this.failed.get(b[1]) > now));
+    const queue = turn.filter((b) => !(this.failed.get(`${b[0]}:${b[1]}`) > now));
     await Promise.all(Array.from({ length: 6 }, async () => {
       while (queue.length) {
         const board = queue.shift();
-        try { await this.look(board); this.failed.delete(board[1]); }
-        catch { this.failed.set(board[1], now + 15 * 60_000); }
+        try { await this.look(board); this.failed.delete(`${board[0]}:${board[1]}`); }
+        catch { this.failed.set(`${board[0]}:${board[1]}`, now + 15 * 60_000); }
       }
     }));
     this.asked = Date.now();

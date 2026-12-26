@@ -14,7 +14,7 @@ Only internships (and co-ops) in the United States that a college undergraduate 
 
 ## How it runs
 
-- **Every 10 seconds** a Cloudflare Durable Object asks 44 job boards whether anything new has appeared. The first 100 boards on the list come round every 40 seconds, the rest about every 12 minutes. Those 100 are the employers with the most US internships in software, hardware, embedded, chips, robotics, AI and aerospace (`FAST` in `pipeline/build.py`). 44 is what the free plan's limit of 50 requests per wake-up leaves room for.
+- **Every 10 seconds** a Cloudflare Durable Object asks 44 job boards whether anything new has appeared. The first 100 boards on the list come round every 40 seconds, the rest (up to 1,700 more, `MAX_WATCH` in `pipeline/build.py`) about every 15 minutes. The watcher reads Greenhouse, Ashby, Workday, Lever, SmartRecruiters and BambooHR (`READERS` in `worker.js`), and every board with at least one qualifying posting is on its list, quiet ones included. Lever is asked at most once a second, as its robots.txt asks; SmartRecruiters is asked for the newest 100 US postings that mention an intern. Those 100 are the employers with the most US internships in software, hardware, embedded, chips, robotics, AI and aerospace (`FAST` in `pipeline/build.py`). 44 is what the free plan's limit of 50 requests per wake-up leaves room for.
 - **About every 10 minutes** a GitHub Actions run (each one starts the next) refreshes from those boards, re-checks a rotating slice of postings for closure, and republishes the data.
 - **Once a day** (around 15:40 UTC) the full open dataset is read again and the whole index is rebuilt.
 - Nothing needs to be left on at home: the refresher is GitHub Actions, the watcher is Cloudflare.

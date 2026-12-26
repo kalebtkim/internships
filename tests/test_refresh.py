@@ -212,11 +212,27 @@ assert fresh.smartrecruiters("acme", set(), pages=1)[0] is None                 
 for src, url, board in (("smartrecruiters", "https://jobs.smartrecruiters.com/Aumovio/744000168796919-intern?oga=true", "smartrecruiters:Aumovio"),
                         ("smartrecruiters", "https://jobs.smartrecruiters.com/oneclick-ui/company/Acme/publication/1", ""), ("smartrecruiters", "https://example.com/1", "")):
     assert fresh.board_of(src, url) == board, url
-# the Cloudflare watcher has no reader for it, so it never goes on the list the watcher is given
+# the Cloudflare watcher reads SmartRecruiters, Lever and BambooHR too, so even a board with one qualifying posting goes on its list; a platform it cannot read does not
+BH, LV, NOPE = "bamboohr:acme", "lever:acme", "jazzhr:acme"
 fresh.boards_from_lists = lambda lists=None: (collections.Counter(), {}) if lists else (collections.Counter({SR: 1}), {SR: "Acme"})
 fresh.poll = lambda boards, known, deadline: []
-build.refresh({"s": row("s", SR)}, 1)
-assert SR.split(":")[1] not in [w[1] for w in json.loads((tmp / "work" / "watch.json").read_text())]
+build.refresh({"s": row("s", SR), "b": row("b", BH), "l": row("l", LV), "n": row("n", NOPE)}, 1)
+listed = {f"{w[0]}:{w[1]}" for w in json.loads((tmp / "work" / "watch.json").read_text())}
+assert {SR, BH, LV} <= listed and NOPE not in listed, listed
+# BambooHR: the list says what is an intern, the opening's page says where and when
+assert fresh.board_of("bamboohr", "https://Acme-Co.bamboohr.com/careers/47") == "bamboohr:acme-co" and fresh.board_of("bamboohr", "https://example.com/careers/1") == ""
+def bamboo_getj(url, data=None, **kw):
+    if url.endswith("/careers/list"):
+        return {"result": [{"id": "1", "jobOpeningName": "Summer Internship", "employmentStatusLabel": "Full-Time"}, {"id": "2", "jobOpeningName": "Cashier", "employmentStatusLabel": "Intern"},
+                           {"id": "3", "jobOpeningName": "Manager", "employmentStatusLabel": "Full-Time"}, {"id": "4", "jobOpeningName": "Data Intern", "employmentStatusLabel": "Part-Time"}]}
+    return {"result": {"jobOpening": {"jobOpeningName": "Summer Internship", "location": {"city": "Austin", "state": "Texas", "addressCountry": "United States"}, "datePosted": "2026-12-01",
+                                      "description": "<p>Help.</p>", "jobOpeningShareUrl": "https://acme.bamboohr.com/careers/1", "employmentStatusLabel": "Full-Time"}}}
+
+
+fresh.getj = bamboo_getj
+live, new = fresh.bamboohr("acme", {"bamboohr:acme.bamboohr.com:4"})
+assert live == {f"bamboohr:acme.bamboohr.com:{i}" for i in "124"} and [j["key"] for j in new] == ["bamboohr:acme.bamboohr.com:1", "bamboohr:acme.bamboohr.com:2"], (live, new)
+assert new[0]["location"] == "Austin, Texas, United States" and new[0]["posted_at"] == "2026-12-01" and build.extract.extract({**new[0], "company": "Acme"})
 
 # only US postings: a posting abroad costs no request for its page, and SmartRecruiters is asked for the US alone
 pages = []
