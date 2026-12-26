@@ -15,6 +15,7 @@ import io
 import json
 import os
 import re
+import socket
 import sys
 import threading
 import time
@@ -28,8 +29,8 @@ UA = "internship-index/1.0 (+https://github.com/kalebtkim/internships)"
 HOST_LIMIT = {"boards-api.greenhouse.io": 6, "api.ashbyhq.com": 6, "api.lever.co": 1, "api.eu.lever.co": 1, "api.smartrecruiters.com": 4}
 PAUSE = {"api.lever.co": 1.0, "api.eu.lever.co": 1.0, "api.smartrecruiters.com": 0.25}  # Lever's robots.txt asks for one second
 # Boards asked at once, per platform. Each has its own queue, so a slow one never holds up the rest.
-# Through the relay Workday refuses more the more is asked at once (83% of requests got through one at a time, 62% two at a time, 33% six at a time), so two workers, and the Worker asks a refused request again before it answers.
-WORKERS = {"workday": 2 if os.environ.get("RELAY_URL") else 4, "greenhouse": 6, "ashby": 6, "lever": 1, "lever-eu": 1, "smartrecruiters": 4, "bamboohr": 6}
+# Through the relay Workday refuses more the more is asked at once (83% of requests got through one at a time, 62% two at a time, 33% six at a time), so three workers, and the Worker asks a refused request again before it answers.
+WORKERS = {"workday": 3 if os.environ.get("RELAY_URL") else 4, "greenhouse": 6, "ashby": 6, "lever": 1, "lever-eu": 1, "smartrecruiters": 4, "bamboohr": 6}
 REFUSALS = 12  # this many "too many requests" in a row and a platform rests; after COOLINGS rests in one run it is left alone until the next
 COOLINGS = 3
 RELAY = os.environ.get("RELAY_URL", "")   # where Workday's requests are made from (relay.js), since Workday turns the runner away; empty: asked directly
@@ -467,7 +468,8 @@ def poll(boards, known, deadline):
         except Gone:
             return b, "gone", None
         except Exception as e:
-            if getattr(e, "code", 0) == 429:
+            # "Too many requests", a platform that is down (503) or whose addresses do not resolve (iCIMS portals at the moment): the platform rests, the others go on
+            if getattr(e, "code", 0) in (429, 503) or isinstance(getattr(e, "reason", e), socket.gaierror):
                 gate.refused()
             return b, f"{type(e).__name__}: {str(e)[:80]}", None
 

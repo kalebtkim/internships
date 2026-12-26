@@ -157,4 +157,26 @@ for r in range(3):
     for _ in range(fresh.REFUSALS):
         g3.refused()
     assert abs((g3.until - time.time()) - 60 * 2 ** r) < 2, (r, g3.until - time.time())
+
+# what makes a platform rest: 429, 503, and addresses that do not resolve; a 404-ish or parse error does not
+import socket
+reasons = []
+orig = fresh.READ.get("greenhouse")
+class Err(Exception):
+    def __init__(self, code=0, reason=None):
+        self.code, self.reason = code, reason
+for exc, rests in ((urllib.error.HTTPError("u", 429, "x", {}, None), True), (urllib.error.HTTPError("u", 503, "x", {}, None), True), (urllib.error.URLError(socket.gaierror(-2, "Name or service not known")), True),
+                   (urllib.error.HTTPError("u", 500, "x", {}, None), False), (ValueError("bad json"), False)):
+    fresh.READ["greenhouse"] = lambda ident, known, exc=exc: (_ for _ in ()).throw(exc)
+    seen = []
+    real_cooling = fresh.Cooling
+    class Spy(real_cooling):
+        def refused(self):
+            seen.append(1)
+            super().refused()
+    fresh.Cooling = Spy
+    fresh.poll(["greenhouse:x"], set(), time.time() + 30)
+    fresh.Cooling = real_cooling
+    assert bool(seen) == rests, (exc, seen)
+fresh.READ["greenhouse"] = orig
 print("transport ok")
