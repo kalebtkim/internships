@@ -52,19 +52,23 @@ a measured scroll speed and the time a recruiter spends on a resume. They feed t
 against AdSERP's own gaze in the first T seconds, over the 2,327 to 641 trials watched at least that long). Position only. The scroll speeds come from the same trials, so this checks the shape over depth and time,
 not that portfolios are read like results pages:
 
-| Model | 5 s | 10 s | 20 s | 30 s | All |
-| --- | --- | --- | --- | --- | --- |
-| Milisavljevic's scroll speed (the first model) | 1.9 | 3.8 | 16.9 | 25.5 | 12.0 |
-| AdSERP median scroller, all trials | 1.9 | 3.0 | 5.1 | 6.9 | 4.2 |
-| Median of those still looking at T | 1.9 | 2.6 | 5.0 | 6.7 | 4.1 |
-| **Average over the 10th, 30th, 50th, 70th and 90th percentile scrollers (used)** | 1.9 | 1.3 | 1.5 | 4.8 | 2.4 |
-| Looking pulled toward the middle of the window once scrolling (AdSERP and students' gaze relative to the window) | worse at every time | | | | |
+| Model | 5 s | 10 s | 20 s | 30 s | 45 s | All |
+| --- | --- | --- | --- | --- | --- | --- |
+| Milisavljevic's scroll speed (the first model), to 30 s | 1.9 | 3.8 | 16.9 | 25.5 | | 12.0 |
+| The median scroller only | 1.9 | 2.6 | 5.0 | 6.7 | 12.1 | 5.7 |
+| Average over the 10th, 30th, 50th, 70th and 90th percentile scrollers | 1.9 | 1.3 | 1.5 | 4.8 | 10.7 | 4.0 |
+| **The same, with 30% of the time after 7 s back on the top screen (used)** | 1.9 | 1.9 | 2.3 | 0.7 | 3.1 | 2.0 |
+| Looking pulled toward the middle of the window once scrolling (AdSERP and students' gaze relative to the window), to 30 s | worse at every time | | | | | |
 
-The last was tried and not used: the page-level looking stays high on the page. The 5 s error is the glance map's (SERPs are top-heavy). Past 30 s the sample is thin and the scrolling is extended, which is a guess.
+Trials per column: 2,327, 1,961, 1,228, 641, 149. The 30% (`HOME` in `attention.js`) is the one fitted number: of 0 to 0.55 tried, 0.25 to 0.35 gave the smallest error. It is also
+close to an independent check: on a long page at 60 s it puts 56% of the looking in the first screen, and Nielsen Norman Group measured 57% above the fold over whole visits (Contentsquare's
+average visit is 62 s). It is fitted on results pages, where people go back over the results.
+
+The middle-of-the-window row was tried and not used: the page-level looking stays high on the page. The 5 s error is the glance map's (results pages are top-heavy). Past 45 s there are 11 viewers at 60 s, so 1 and 2 minutes extend the last rate, which is a guess, and the slider draws them as estimates. Resume times: Pina et al. have 189 views of 45 s or more and 68 of 60 s or more, so those two stops are supported but thin.
 
 | Source | What it measured | Used for |
 | --- | --- | --- |
-| AdSERP, Latifzadeh, Gwizdka and Leiva, SIGIR 2025, [zenodo 15236546](https://zenodo.org/records/15236546) (CC BY 4.0); the fixation table and scroll logs are in `work/datasets/gaze/`, numbers in `research/datasets/gaze/adserp_scroll.json` | 47 people shopping on 2,775 Google results pages (median 2,732 px, 20 s a page), gaze and scroll logged | The scroll speed (`attention.js`, `SCROLL`): how far the window had scrolled by 5, 10, 15, 20 and 30 s for viewers still looking then, at the 10th to the 90th percentile (`research/reviewer/adserp_scroll_quantiles.json`): the median had scrolled 200 / 500 / 700 / 1,100 px at 10 / 15 / 20 / 30 s; the 10th percentile 0 / 0 / 0 / 300, the 90th 950 / 1,312 / 1,574 / 1,796. A shopping task, on results pages: not a hiring manager reading a portfolio |
+| AdSERP, Latifzadeh, Gwizdka and Leiva, SIGIR 2025, [zenodo 15236546](https://zenodo.org/records/15236546) (CC BY 4.0); the fixation table and scroll logs are in `work/datasets/gaze/`, numbers in `research/datasets/gaze/adserp_scroll.json` | 47 people shopping on 2,775 Google results pages (median 2,732 px, 20 s a page), gaze and scroll logged | The scroll speed (`attention.js`, `SCROLL`): how far the window had scrolled by 5, 10, 15, 20, 30 and 45 s for viewers still looking then, at the 10th to the 90th percentile (`research/reviewer/adserp_scroll_quantiles.json`; 149 viewers at 45 s, 11 at 60 s): the median had scrolled 200 / 500 / 700 / 1,100 / 1,300 px at 10 / 15 / 20 / 30 / 45 s; the 10th percentile 0 / 0 / 0 / 300 / 500, the 90th 950 / 1,312 / 1,574 / 1,796 / 1,900. A shopping task, on results pages: not a hiring manager reading a portfolio |
 | Pina et al. 2023 (MAKE 5(3):38), analysed in `research/datasets/resumes/pina_decisions.md` | 196 recruiters, 2,043 views of 30 computer science resumes | The time a resume is read: median 19.8 s (p10 to p90 5.7 to 43.4 s). The resume Fit is scored on simulated recruiters at 20 s, whatever the buttons say, the time its percentiles were worked out at |
 | Ladders, 2012 and 2018 (press reports of company studies, not checked against the originals) | 30 recruiters | 6 then 7.4 s for the first look at a resume: the resume skim score is read at 7.4 s |
 | Salem et al., figshare 35051584; ETTAC 2026, zenodo 20764568 | 89 students and 121 participants browsing the open web | Looked at, not used for scrolling: gaze in screen coordinates, no scroll position. Students' page visits: median 45.5 s, 58% under 60 s |

@@ -295,10 +295,10 @@ const full = () => [
 // ---- looking for longer than 7 seconds: the screen moves down the page at the speeds AdSERP viewers scrolled
 {
   // the measured points, exactly, at each percentile of viewers
-  for (const [q, at] of [[0.1, [0, 0, 0, 0, 0, 300]], [0.5, [0, 0, 200, 500.1, 700.1, 1100.2]], [0.9, [0, 400.1, 950.1, 1312, 1573.5, 1796.3]]])
-    [0, 5, 10, 15, 20, 30].forEach((t, i) => near(scrolled(t, q), at[i], 1e-9, `percentile ${q} at ${t} s`));
+  for (const [q, at] of [[0.1, [0, 0, 0, 0, 0, 300, 500.1]], [0.5, [0, 0, 200, 500.1, 700.1, 1100.2, 1300.2]], [0.9, [0, 400.1, 950.1, 1312, 1573.5, 1796.3, 1900.3]]])
+    [0, 5, 10, 15, 20, 30, 45].forEach((t, i) => near(scrolled(t, q), at[i], 1e-9, `percentile ${q} at ${t} s`));
   near(scrolled(7.5), 100, 1e-6, "between the measured points it is a straight line"); near(scrolled(25), 900.15, 1e-6);
-  near(scrolled(60) - scrolled(30), 30 * 30.46, 0.1, "past 30 s the five lines' average rate over 20 to 30 s is carried on"); near(scrolled(60, 0.1) - scrolled(30, 0.1), scrolled(60, 0.9) - scrolled(30, 0.9), 1e-9, "the same for all, so the order holds");
+  near(scrolled(60) - scrolled(45), 15 * 11.72, 0.1, "past 45 s the five lines' average rate over 30 to 45 s is carried on"); near(scrolled(60, 0.1) - scrolled(45, 0.1), scrolled(60, 0.9) - scrolled(45, 0.9), 1e-9, "the same for all, so the order holds");
   assert.ok(scrolled(-3) === 0 && scrolled(0) === 0 && scrolled(0.0001) < 0.01);
   for (const q of SPEEDS) for (const t of [2, 5, 10, 20, 30, 60, 120]) assert.ok(scrolled(t, q) <= scrolled(t + 1, q), `a viewer never scrolls back: ${q} at ${t} s`);
   for (const t of [10, 20, 30, 60]) for (let i = 1; i < SPEEDS.length; i++) assert.ok(scrolled(t, SPEEDS[i - 1]) <= scrolled(t, SPEEDS[i]), `a higher percentile has scrolled at least as far at ${t} s`);
@@ -318,13 +318,13 @@ const full = () => [
   assert.ok(rowsIn(tall(120), ROWS * 2, 200) > 0.2, "two minutes reach well down a tall page");
   // when something comes into view: at once on the first screen, later the further down it is, never on a page nobody reaches in four minutes
   assert.equal(secondsToReach(500), 0); assert.equal(secondsToReach(1080), 0); assert.equal(secondsToReach(1e6), null);
-  near(scrolled(secondsToReach(3000)) + 1080, 3000, 0.01, "the time it takes to reach 3000 px"); assert.ok(secondsToReach(2000) < secondsToReach(4000) && secondsToReach(4000) < secondsToReach(8000));
+  near(scrolled(secondsToReach(3000)) + 1080, 3000, 0.01, "the time it takes to reach 3000 px"); assert.ok(secondsToReach(2000) < secondsToReach(3000) && secondsToReach(3000) < secondsToReach(4000) && secondsToReach(8000) === null, "an 8,000 px page is not reached in four minutes at the measured pace");
   assert.ok(secondsToReach(3000, 0.1) > secondsToReach(3000, 0.5) && secondsToReach(3000, 0.5) > secondsToReach(3000, 0.9), "the faster the viewer, the sooner");
   // a page one screen tall keeps all of the looking on it, a page that ends stops the scrolling
   const single = pageDensity(60, 1080); assert.equal(single.length, ROWS); near(total(single), 1, 1e-9, "one screen");
   const short = pageDensity(120, 2500); near(total(short), 1, 1e-9, "a short page"); assert.ok(rowsIn(short, Math.ceil(2500 / row), short.length) === 0);
   // a screenful that is more interesting draws more of the looking: the map is asked for at each place the screen has got to, for each of the five speeds, from the top down
-  const asked = []; pageDensity(30, 8000, (off) => { asked.push(off); return positionDensity(7); }, { speeds: [0.5] });
+  const asked = []; pageDensity(30, 8000, (off) => { asked.push(off); return positionDensity(7); }, { speeds: [0.5], home: 0 });
   assert.equal(asked[0], 0); assert.ok(asked.length >= 24 && asked.every((o, i) => i === 0 || o >= asked[i - 1]), "asked from the top down");
 }
 // the picture the heat is drawn on: dark or light, and where it has something in it
@@ -372,7 +372,7 @@ const full = () => [
   assert.equal(by.resume.y, null); assert.equal(by.project1.typical, null); assert.equal(by.project1.fast, null);
   assert.ok(by.contact.fast < by.contact.typical && by.contact.typical < by.contact.slow, "an email 1,830 px down comes into view first for the fast scroller");
   assert.ok(by.contact.typical > 14 && by.contact.typical < 22, `about 18 s for the median: ${by.contact.typical}`);
-  near(s.score, 3 / 7, 1e-12, "name, email and the repository link are in view within 55 s; the resume and three projects are not on the page"); near(s.low, 3 / 7, 1e-12); near(s.high, 3 / 7, 1e-12);
+  near(s.score, 3 / 7, 1e-12, "name, email and the repository link are in view within 55 s; the resume and three projects are not on the page"); near(s.low, 2 / 7, 1e-12, "the slowest tenth, with 750 px to go at 45 s and 12 px a second after, is not there until about 66 s"); near(s.high, 3 / 7, 1e-12);
   const quick = skim(lone, { seconds: 10 });
   near(quick.score, 2 / 7, 1e-12, "in 10 s only the fast scroller has reached the email"); near(quick.high, 3 / 7, 1e-12); near(quick.low, 2 / 7, 1e-12);
   assert.ok(quick.low <= quick.score && quick.score <= quick.high, "slow never sees more than the median, the median never more than fast");

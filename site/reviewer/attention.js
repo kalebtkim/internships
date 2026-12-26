@@ -77,9 +77,10 @@ export function density(seconds, features = null) {
 //
 // UEyes (above) is 7 seconds of looking at one screenful, so past 7 seconds the page has to scroll. How far, from AdSERP (Latifzadeh, Gwizdka and Leiva, SIGIR 2025,
 // zenodo 15236546, CC BY 4.0): 47 people shopping on 2,775 Google results pages with their gaze and scrolling logged. For viewers still looking at T seconds, the furthest
-// the window had been scrolled by then, in px, at the 10th, 30th, 50th, 70th and 90th percentile of viewers (research/reviewer/adserp_scroll_quantiles.py, 2,329 to 641
-// viewers per time). Between the measured times the line is straight; past 30 s the five lines' average rate over 20 to 30 s (30.5 px a second) is carried on, a guess, since 90% of the people
-// there had left by 40 s. Everyone is treated alike for the heat: it is the average over the five percentiles, so it spreads over a slow scroller's page and a fast one's.
+// the window had been scrolled by then, in px, at the 10th, 30th, 50th, 70th and 90th percentile of viewers (research/reviewer/adserp_scroll_quantiles.py, 2,329 viewers at 5 s down
+// to 149 at 45 s). Between the measured times the line is straight. Past 45 s the five lines' average rate over 30 to 45 s (11.7 px a second) is carried on, a guess: only 11 viewers
+// were still looking at 60 s, so 60 s and 2 minutes are estimates and the slider says so. Everyone is treated alike for the heat: it is the average over the five percentiles, so it
+// spreads over a slow scroller's page and a fast one's.
 //
 // What it was checked against, and what it was not: research/reviewer/long_validate.mjs compares the share of looking above each depth with AdSERP's own gaze. This
 // is the same data that gave the scroll, though not the same measurement, so it checks the shape and not whether portfolios are read like results pages: they are
@@ -92,18 +93,25 @@ export function density(seconds, features = null) {
 // under 50 seconds a decision (Vasilev, same kind of study, 1,700 timed reviews), one to two minutes, 65% under four minutes the first time (UXfolio 2026).
 
 export const LONG_WINDOWS = [15, 30, 60, 120];
-const SCROLL_TIMES = [0, 5, 10, 15, 20, 30];
+const SCROLL_TIMES = [0, 5, 10, 15, 20, 30, 45];
 /** Depth scrolled (px) at SCROLL_TIMES, by percentile of viewers still looking at that time. */
 const SCROLL = {
-  0.1: [0, 0, 0, 0, 0, 300],
-  0.3: [0, 0, 0, 200, 400.1, 700.1],
-  0.5: [0, 0, 200, 500.1, 700.1, 1100.2],
-  0.7: [0, 100, 500.1, 800.1, 1100.2, 1400.2],
-  0.9: [0, 400.1, 950.1, 1312, 1573.5, 1796.3],
+  0.1: [0, 0, 0, 0, 0, 300, 500.1],
+  0.3: [0, 0, 0, 200, 400.1, 700.1, 940.1],
+  0.5: [0, 0, 200, 500.1, 700.1, 1100.2, 1300.2],
+  0.7: [0, 100, 500.1, 800.1, 1100.2, 1400.2, 1535.2],
+  0.9: [0, 400.1, 950.1, 1312, 1573.5, 1796.3, 1900.3],
 };
+/**
+ * The share of the time after the first 7 seconds that people look at the top screen again, whatever they have scrolled to: they go back over what they passed. Fitted to AdSERP
+ * (research/reviewer/long_validate.mjs): of 0 to 0.55 tried, 0.25 to 0.35 gave the smallest error against its gaze at 10, 20, 30 and 45 s (1.7 to 1.8 points against 4.5 with none), and at 60 s
+ * it puts 56% of the looking in the first screen of a long page where Nielsen Norman Group measured 57% above the fold over whole visits (their visits average longer pages and times). One
+ * fitted number, on results pages.
+ */
+export const HOME = 0.3;
 /** The percentiles of viewers there are scroll lines for: 0.1 scrolls least, 0.9 most. */
 export const SPEEDS = [0.1, 0.3, 0.5, 0.7, 0.9];
-/** After 30 s, px a second: what the five lines averaged between 20 and 30 s. The same for all, so a faster viewer stays ahead of a slower one. */
+/** After 45 s, px a second: what the five lines averaged between 30 and 45 s. The same for all, so a faster viewer stays ahead of a slower one. */
 const LATE_RATE = SPEEDS.reduce((a, q) => a + (SCROLL[q].at(-1) - SCROLL[q].at(-2)) / (SCROLL_TIMES.at(-1) - SCROLL_TIMES.at(-2)), 0) / SPEEDS.length;
 
 /** How far the page has moved after `t` seconds, in px, for the viewer at percentile `q` of the speeds (a viewer who reaches the bottom stops there: see reachedDepth). */
@@ -134,7 +142,7 @@ export const reachedDepth = (seconds, height, q = 0.5) => Math.min(height, scrol
  * columns, summing to 1) for the screen starting `offset` px down: the glance map read through that screenful's own contrast and edges, or position alone.
  * speeds: the percentiles of scroll speed to average over (all five by default).
  */
-export function pageDensity(seconds, height, screenAt = () => positionDensity(7), { speeds = SPEEDS } = {}) {
+export function pageDensity(seconds, height, screenAt = () => positionDensity(7), { speeds = SPEEDS, home = HOME } = {}) {
   const row = SCREEN.height / ROWS, rows = Math.max(ROWS, Math.ceil(height / row)), last = Math.max(0, height - SCREEN.height);
   const out = Array.from({ length: rows }, () => new Array(COLS).fill(0));
   const add = (grid, offset, weight) => {
@@ -148,7 +156,11 @@ export function pageDensity(seconds, height, screenAt = () => positionDensity(7)
   const w = 1 / speeds.length;
   for (const q of speeds) {
     add(screenAt(0), 0, Math.min(seconds, 7) * w);
-    for (let t = 7; t < seconds; t++) { const dt = Math.min(1, seconds - t), offset = Math.min(last, scrolled(t + dt / 2, q)); add(screenAt(offset), offset, dt * w); }
+    for (let t = 7; t < seconds; t++) {
+      const dt = Math.min(1, seconds - t), offset = Math.min(last, scrolled(t + dt / 2, q));
+      add(screenAt(offset), offset, dt * w * (1 - home));
+      if (home) add(screenAt(0), 0, dt * w * home);   // back at the top of the page: people look again at what they passed
+    }
   }
   return unit(out);
 }

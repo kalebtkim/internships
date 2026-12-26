@@ -103,7 +103,7 @@ function draw() {
     paint(heat, pageDensity(seconds, h, (offset) => density(7, slicer ? slicer(offset * px) : null)), width * scale, height * scale, meta);
     heat.style.height = `${height * scale}px`;
     const depth = reachedDepth(seconds, h);
-    if (depth < h - 1) { line.hidden = false; line.style.top = `${depth * px * scale}px`; line.dataset.label = `The median scroller gets about this far in ${seconds >= 60 ? `${seconds / 60} min` : `${seconds} s`}`; }
+    if (depth < h - 1) { line.hidden = false; line.style.top = `${depth * px * scale}px`; line.dataset.label = `The median scroller gets about this far in ${seconds >= 60 ? `${seconds / 60} min` : `${seconds} s`}${seconds > 45 ? " (estimate)" : ""}`; }
   } else {
     paint(heat, density(seconds, seconds > 1 ? (picture ? features : siteFeatures) : null), width * scale, first * scale, meta, first / height);
     heat.style.height = `${first * scale}px`;
@@ -237,14 +237,14 @@ function reachHTML(a) {
   const when = (i) => (i.typical == null ? "–" : i.slow === i.fast ? secText(i.typical) : `${secText(i.typical)} (${secText(i.fast)} fast, ${secText(i.slow)} slow)`);
   const things = s.items.map((i) => `<tr><th scope="row">${esc(i.label)}</th><td>${i.y == null ? (i.elsewhere ? `not on the home page; on ${esc(i.elsewhere)}, a click away` : "not on the home page") : `${px(i.y)} down`}</td><td>${i.y == null ? "–" : when(i)}</td></tr>`).join("");
   const count = (d) => projects.filter((i) => i.rect[3] <= d).length;
-  const depth = [7, 15, 30, 60, 120].map((t) => {
+  const depth = [7, 15, 30, 45, 60, 120].map((t) => {
     const slow = reachedDepth(t, h, 0.1), mid = reachedDepth(t, h, 0.5), fast = reachedDepth(t, h, 0.9);
-    return `<tr><th scope="row">${secText(t)}</th><td>${mid >= h - 1 ? `the whole page (${px(h)})` : `${px(mid)} (${px(slow)} slow, ${px(fast)} fast)`}</td><td>${projects.length ? `${count(mid)} of ${projects.length}` : "–"}</td></tr>`;
+    return `<tr><th scope="row">${secText(t)}${t > 45 ? " (estimate)" : ""}</th><td>${mid >= h - 1 ? `the whole page (${px(h)})` : `${px(mid)} (${px(slow)} slow, ${px(fast)} fast)`}</td><td>${projects.length ? `${count(mid)} of ${projects.length}` : "–"}</td></tr>`;
   }).join("");
   return `<p><b>Skim score ${pct(s.score)}</b>, from ${pct(s.low)} for a slow scroller to ${pct(s.high)} for a fast one. Of seven things a visitor should get from a home page, how many are on screen within ${s.seconds} seconds. On screen is not read, and a thing that needs a click to find counts as missed.</p>
     <table class="reach"><caption>When each thing comes into view (the median scroller)</caption><thead><tr><th>Thing</th><th>Where on the page</th><th>In view after</th></tr></thead><tbody>${things}</tbody></table>
     <table class="reach"><caption>How far down the median scroller gets, on the page shown (${px(h)} tall)</caption><thead><tr><th>Time</th><th>Seen down to</th><th>Projects above that</th></tr></thead><tbody>${depth}</tbody></table>
-    <p class="quiet">How fast people scroll comes from one study: 47 people shopping on Google results pages, their scrolling logged (AdSERP). Of the viewers still looking at 30 seconds, the median had scrolled 1,100 px, the slowest tenth 300 and the fastest tenth 1,800. That is not a hiring manager reading a portfolio, so a real reader may scroll faster or slower than these. The picture averages over the five speeds. Against the study's own gaze, depth by depth, the model is off by 1 to 5 points at 5 to 30 seconds; past 30 seconds it extends the last rate. The ${s.seconds} seconds is what hiring managers report: 55 on average (Presentum, 16 of them, 243 portfolio applications), under 50 a decision (Vasilev), one to two minutes (UXfolio).</p>`;
+    <p class="quiet">How fast people scroll comes from one study: 47 people shopping on Google results pages, their scrolling logged (AdSERP). Of the viewers still looking at 30 seconds, the median had scrolled 1,100 px, the slowest tenth 300 and the fastest tenth 1,800. That is not a hiring manager reading a portfolio, so a real reader may scroll faster or slower than these. The picture averages over the five speeds. Against the study's own gaze, depth by depth, the picture is off by 1 to 3 points at 5 to 45 seconds. Past 45 seconds it extends the last rate (only 11 viewers were still looking at 60), so 1 and 2 minutes are estimates. The ${s.seconds} seconds is what hiring managers report: 55 on average (Presentum, 16 of them, 243 portfolio applications), under 50 a decision (Vasilev), one to two minutes (UXfolio).</p>`;
 }
 /** One row per page read, with a button to put its picture and heat on the desk, and what it shows in its own first seconds. */
 function pagesHTML(a) {
@@ -560,7 +560,8 @@ $("#p-form").addEventListener("submit", (e) => {
 });
 root.addEventListener("change", (e) => { const input = e.target; if (input.matches("input[type=file]")) { (input.dataset.for === "site" ? addSiteShot : runShot)(input.files[0]); input.value = ""; } });
 // Ticks the same distance apart; the last is the whole visit (a task, scrolling: Nielsen Norman Group), the rest are looks of that many seconds. Up to 7 s is eye tracking (UEyes), after that a scroll model.
-const timer = timeSlider($("#p-times"), [1, 3, 7, 15, 30, 60, 120, "visit"].map((s) => ({ value: s, label: s === "visit" ? "Whole" : s >= 60 ? `${s / 60}m` : `${s}s`, title: s === "visit" ? "The whole visit" : s >= 60 ? `${s / 60} ${s === 60 ? "minute" : "minutes"}` : `${s} seconds` })), {
+// 45 s is as far as there is scroll data (149 viewers were still looking then; 11 at 60 s), so 1 and 2 minutes are drawn as estimates.
+const timer = timeSlider($("#p-times"), [1, 3, 7, 15, 30, 45, 60, 120, "visit"].map((s) => ({ value: s, label: s === "visit" ? "Whole" : s >= 60 ? `${s / 60}m` : `${s}s`, estimate: s !== "visit" && s > 45, title: s === "visit" ? "The whole visit" : s >= 60 ? `${s / 60} ${s === 60 ? "minute" : "minutes"}` : `${s} seconds` })), {
   value: seconds, label: "How long the viewer looks, for the picture",
   onChange: (s) => {
     if (!site && !picture) { timer.set(view === "visit" ? "visit" : seconds); return; }

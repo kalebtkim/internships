@@ -6,7 +6,7 @@ import numpy as np, pandas as pd
 ads = pd.read_parquet(os.path.expanduser("~/internships/work/datasets/gaze/_tables/adserp.parquet"))
 ROW = 54
 out = {}
-for T in (5, 10, 20, 30):
+for T in (5, 10, 20, 30, 45):
     trials = []
     for stim, g in ads.groupby("stim"):
         if g.t.max() < T or g.y.max() <= 0: continue

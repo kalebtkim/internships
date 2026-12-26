@@ -233,5 +233,7 @@ label.link:has(input:focus-visible) { outline: 2px solid var(--accent); outline-
 .timeslider .ticks button span { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); }
 .timeslider .ticks button { min-height: 0; }
 .timeslider .ticks button:hover, .timeslider .ticks button.on { color: var(--ink); }
+.timeslider .ticks button.est span { font-style: italic; }
+.timeslider .ticks button.est::before { background: transparent; border-left: 1px dashed #6a6a76; }
 .timeslider .ticks button.on::before { background: var(--ink); width: 2px; margin-left: -0.5px; }
 @media (max-width: 600px) { .timeslider { flex-basis: 100%; max-width: none; } .timeslider .ticks button { font-size: 11px; } }

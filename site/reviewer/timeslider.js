@@ -2,7 +2,8 @@
 // if the distance followed the time). A native range input, so the arrow keys, Home, End and touch work, and a screen reader reads each stop's label.
 
 /**
- * Fills `root` with the slider. stops: [{ value, label, title? }]; value is whatever the page keeps (seconds, or "visit"). onChange(value) is called when the visitor picks a
+ * Fills `root` with the slider. stops: [{ value, label, title?, estimate? }]; value is whatever the page keeps (seconds, or "visit"); estimate marks a stop past what the
+ * data behind it reaches (the tick is drawn hollow and the label says so). onChange(value) is called when the visitor picks a
  * stop. Returns { set(value) } to move it without calling onChange.
  */
 export function timeSlider(root, stops, { value, label, onChange }) {
@@ -15,12 +16,13 @@ export function timeSlider(root, stops, { value, label, onChange }) {
   stops.forEach((s, i) => {
     const tick = document.createElement("button");
     tick.type = "button"; tick.tabIndex = -1; tick.dataset.i = i; tick.append(Object.assign(document.createElement("span"), { textContent: s.label }));
-    if (s.title) tick.title = s.title;
+    tick.title = `${s.title ?? s.label}${s.estimate ? ": an estimate, little data this long" : ""}`;
+    tick.classList.toggle("est", !!s.estimate);
     ticks.append(tick);
   });
   const sync = () => {
     const i = +input.value, s = stops[i];
-    input.setAttribute("aria-valuetext", s.title ?? s.label);
+    input.setAttribute("aria-valuetext", `${s.title ?? s.label}${s.estimate ? ", an estimate: little data this long" : ""}`);
     input.style.setProperty("--fill", `${stops.length > 1 ? (i / (stops.length - 1)) * 100 : 0}%`);
     [...ticks.children].forEach((t, k) => t.classList.toggle("on", k === i));
   };

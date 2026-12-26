@@ -10,16 +10,17 @@ const cdfAt = (rows, rowPx, d) => { let acc = 0; for (let i = 0; i < rows.length
 const norm = (v) => { const s = v.reduce((a, b) => a + b, 0); return v.map((x) => x / s); };
 const sumCols = (g) => g.map((r) => r.reduce((a, b) => a + b, 0));
 
-const one = (T, H, q) => sumCols(pageDensity(T, H, undefined, { speeds: [q] }));
+const one = (T, H, q) => sumCols(pageDensity(T, H, undefined, { speeds: [q], home: 0 }));
 const VARIANTS = {
   "median only": (T, H) => one(T, H, 0.5),
   "slow (10th)": (T, H) => one(T, H, 0.1),
   "fast (90th)": (T, H) => one(T, H, 0.9),
-  "all five": (T, H) => sumCols(pageDensity(T, H)),
+  "all five": (T, H) => sumCols(pageDensity(T, H, undefined, { home: 0 })),
+  "all five + back to top (used)": (T, H) => sumCols(pageDensity(T, H)),
 };
 const pct = (x) => (100 * x).toFixed(1).padStart(5);
 const table = {};
-for (const T of [5, 10, 20, 30]) {
+for (const T of [5, 10, 20, 30, 45]) {
   const trials = data[String(T)], measured = DEPTHS.map(() => 0), model = Object.fromEntries(Object.keys(VARIANTS).map((k) => [k, DEPTHS.map(() => 0)]));
   for (const { H, hist } of trials) {
     const m = norm(hist);   // AdSERP rows of 54 px in AdSERP px; depths in model px = AdSERP px * S
@@ -30,5 +31,5 @@ for (const T of [5, 10, 20, 30]) {
   console.log(`  measured      ${measured.map(pct).join(" ")}`);
   for (const [k, v] of Object.entries(model)) { const mae = v.reduce((a, x, i) => a + Math.abs(x - measured[i]), 0) / DEPTHS.length; (table[k] ??= []).push(mae); console.log(`  ${k.padEnd(13)} ${v.map(pct).join(" ")}   mean abs error ${pct(mae)} pts`); }
 }
-console.log("\nMean absolute error over depths, by T (5, 10, 20, 30 s) and overall:");
+console.log("\nMean absolute error over depths, by T (5, 10, 20, 30, 45 s) and overall:");
 for (const [k, v] of Object.entries(table)) console.log(`  ${k.padEnd(13)} ${v.map(pct).join(" ")}  | overall ${pct(v.reduce((a, b) => a + b, 0) / v.length)}`);

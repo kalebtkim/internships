@@ -5,7 +5,7 @@ import glob, json, os, xml.etree.ElementTree as ET
 import numpy as np, pandas as pd
 W = os.path.expanduser("~/internships/work/datasets/gaze"); D = f"{W}/adserp"
 ads = pd.read_parquet(f"{W}/_tables/adserp.parquet")
-TIMES = (5, 10, 15, 20, 30); QS = (0.1, 0.3, 0.5, 0.7, 0.9)
+TIMES = (5, 10, 15, 20, 30, 45); QS = (0.1, 0.3, 0.5, 0.7, 0.9)
 rows = []
 for trial, g in ads.groupby("stim"):
     root = ET.parse(f"{D}/trial-metadata/trial-metadata/{trial}.xml").getroot()

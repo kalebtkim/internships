@@ -391,7 +391,7 @@ addEventListener("drop", (e) => {
 // ---------------------------------------------------------------- controls
 
 // Ticks the same distance apart. 7.4 is Ladders' first look and 20 the median time on a resume (Pina et al.); the model was fitted to views of 5.7 to 43 s (their 10th to 90th percentile),
-// so 60 s is past it.
+// so 45 s (189 of the 2,043 views were that long) and 60 s (68) are at the thin end of what it was fitted to.
 const timer = timeSlider($("#times"), [5, 7.4, 10, 15, 20, 30, 45, 60].map((s) => ({ value: s, label: `${s}s`, title: `${s} seconds` })), {
   value: seconds, label: "How many seconds the recruiter looks, for the picture", onChange: (s) => { seconds = s; show(); },
 });
