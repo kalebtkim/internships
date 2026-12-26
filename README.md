@@ -4,12 +4,21 @@ An internship search engine, served at `intern.kalebkim.dev` behind a password.
 
 It watches about 1,400 employers' own job boards around the clock, merges that with a daily read of the open [Stapply job dataset](https://github.com/kalil0321/ats-scrapers) (112 sources), and turns every posting into searchable facts: field, class year or degree, pay, deadline, season, state, remote, skills, major, visa and clearance rules, GPA, hours and extras. Duplicate postings are merged, and each one is checked against its source so closed jobs fall out.
 
+## Scope
+
+Only internships (and co-ops) in the United States that a college undergraduate (freshman, sophomore, junior or senior) can apply to.
+
+- **Internships only.** A title must name an intern, co-op, extern, summer analyst/associate/scholar/fellow or student engineer/researcher/trainee. Student assistants, student workers and the non-English words for internship (Praktikum, stagiaire, ...) are not read as internships.
+- **United States only.** `pipeline/bulk.py` asks the open dataset only for rows whose country is the US or not stated, and skips the EU and German job registries. `extract.extract` then keeps a posting when the source says `US`, or its place names a state, "United States" or a big US city, or it is remote or unplaced and its text talks about the US. Everything else, including a place with no sign of the US, is dropped. Live finds from the watcher have only a title and place, so the page and the email alerts drop those `site/places.js` puts abroad.
+- **Undergraduates only.** A posting is dropped when it names only high school or only graduate levels (master's, PhD, MBA, law, pharmacy and other health professions) and no undergraduate year or bachelor's. One that names no level, or is open to undergraduates and others, stays. `extract.keep` is the rule, and it also trims saved records.
+
 ## How it runs
 
 - **Every 10 seconds** a Cloudflare Durable Object asks 44 job boards whether anything new has appeared. The first 100 boards on the list come round every 40 seconds, the rest about every 12 minutes. Those 100 are the employers with the most US internships in software, hardware, embedded, chips, robotics, AI and aerospace (`FAST` in `pipeline/build.py`). 44 is what the free plan's limit of 50 requests per wake-up leaves room for.
 - **About every 10 minutes** a GitHub Actions run (each one starts the next) refreshes from those boards, re-checks a rotating slice of postings for closure, and republishes the data.
 - **Once a day** (around 15:40 UTC) the full open dataset is read again and the whole index is rebuilt.
 - Nothing needs to be left on at home: the refresher is GitHub Actions, the watcher is Cloudflare.
+- **Requests are spent only on what can qualify.** The board lists of Greenhouse, Ashby and Lever already say where a posting is, so one abroad costs no request for its page (`extract.in_us`). SmartRecruiters is asked for `country=us`, which for a large employer is a dozen times fewer postings and lets a board be read whole, so closed ones fall out. A posting whose page was read and did not qualify (abroad, graduate-only) is remembered in `work/rejected.json` and not read again for two weeks; before, it was read again every run and, on boards that read only a few new postings at a time, held up the real new ones. The watcher stores and mails only finds whose title and place fit a US undergraduate (`fits` in `worker.js`). A board whose postings all fell out of scope leaves the rotation by itself, so the boards that remain come round sooner.
 
 ## Posting dates
 

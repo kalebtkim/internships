@@ -57,12 +57,12 @@ assert.equal((await call("/api/me", { method: "PUT", body: {}, cookie: ann, type
 
 // alerts: only the chosen roles, only people who turned them on, never twice
 const choose = (cookie, body) => call("/api/me", { method: "PUT", cookie, body });
-const kept = await choose(ann, { alerts: [{ role: "embedded", cos: [] }, { role: "embedded" }, { role: "nonsense" }, { role: "constructor" }, { role: "", cos: [" . "] }, { role: "hardware", cos: ["..."] }, { role: "", cos: ["Nvidia", "AMD"] }, { role: "", cos: ["nvidia ", "Apple"] }, { role: "marketing", cos: ["Boeing"] }], us: true, live: true });
+const kept = await choose(ann, { alerts: [{ role: "embedded", cos: [] }, { role: "embedded" }, { role: "nonsense" }, { role: "constructor" }, { role: "", cos: [" . "] }, { role: "hardware", cos: ["..."] }, { role: "", cos: ["Nvidia", "AMD"] }, { role: "", cos: ["nvidia ", "Apple"] }, { role: "marketing", cos: ["Boeing"] }], live: true });
 assert.deepEqual((await kept.json()).user.alerts, [{ role: "embedded", cos: [] }, { role: "", cos: ["Nvidia", "AMD", "Apple"] }, { role: "marketing", cos: ["Boeing"] }]);
-const long = await choose(ann, { alerts: [{ role: "", cos: Array.from({ length: 500 }, (_, i) => `Company ${i}`) }], us: true, live: true });
+const long = await choose(ann, { alerts: [{ role: "", cos: Array.from({ length: 500 }, (_, i) => `Company ${i}`) }], live: true });
 assert.equal((await long.json()).user.alerts[0].cos.length, 200);
-await choose(ann, { alerts: [{ role: "embedded", cos: [] }, { role: "", cos: ["AMD", "Nvidia"] }], us: true, live: true });
-await choose(bob, { alerts: [{ role: "embedded", cos: [] }], us: true, live: false });
+await choose(ann, { alerts: [{ role: "embedded", cos: [] }, { role: "", cos: ["AMD", "Nvidia"] }], live: true });
+await choose(bob, { alerts: [{ role: "embedded", cos: [] }], live: false });
 const job = (k, t, o = {}) => ({ k, t, co: "Acme <b>", loc: "Austin, TX", url: `https://boards.greenhouse.io/acme/jobs/${k.replace(/\D/g, "") || 1}`, post: clock / 1000, ...o });
 await box.found([job("1", "Embedded Software Intern"), job("2", "Marketing Intern"), job("3", "Firmware Intern", { loc: "Paris, France" }), job("4", "Embedded Software Intern", { loc: "Boston, MA" })]);
 await fire();
@@ -138,8 +138,8 @@ assert.equal(countryOf({ t: "Technical Sales Intern - Summer Internship - France
 assert.equal(countryOf({ t: "Jordan Brand Intern", loc: "Beaverton, Oregon" }), "US");
 assert.equal(countryOf({ t: "Sales Intern - Germany", loc: "4 Locations" }), "DE");
 assert.equal(countryOf({ t: "Stage Analyste Data H/F", loc: "Bois-Colombes" }), "FR");
-assert.equal(wants({ us: true, alerts: [{ role: "hardware", cos: [] }] })({ t: "Electrical Intern", co: "X", loc: "2 Locations", url: "https://a.wd3.myworkdayjobs.com/x/job/France-ECHIROLLES/Y_1" }), "");
-const at = (role, co, t, by, more = {}) => !!wants({ us: true, alerts: [{ role, cos: [co].flat() }] })({ t, co: by, loc: "Austin, TX", ...more });
+assert.equal(wants({ alerts: [{ role: "hardware", cos: [] }] })({ t: "Electrical Intern", co: "X", loc: "2 Locations", url: "https://a.wd3.myworkdayjobs.com/x/job/France-ECHIROLLES/Y_1" }), "");
+const at = (role, co, t, by, more = {}) => !!wants({ alerts: [{ role, cos: [co].flat() }] })({ t, co: by, loc: "Austin, TX", ...more });
 assert.ok(at("hardware", "nvidia", "Hardware Intern", "NVIDIA Corporation"));
 assert.ok(!at("hardware", "nvidia", "Marketing Intern", "NVIDIA"));      // the company but not the role
 assert.ok(!at("hardware", "nvidia", "Hardware Intern", "AMD"));          // the role but not the company
@@ -149,7 +149,7 @@ for (const [want, co] of [["JP Morgan", "JPMorgan Chase"], ["JPMorgan", "J.P. Mo
 for (const [want, co] of [["AMD", "Amdocs"], ["Apple", "Applebee's"], ["Intel", "Intelsat"], ["Arm", "Army"]]) assert.ok(!at("", want, "Intern", co), want);
 assert.ok(!at("", "Meta", "Software Intern", "Metabase"));
 assert.ok(at("", "Boeing", "Finance Intern", "The Boeing Company"));
-assert.ok(!at("", "Siemens", "Intern", "Siemens", { cc: "DE" }));         // the build knows the country, whatever the place says
+assert.ok(!at("", "Siemens", "Intern", "Siemens", { loc: "Munich, Germany" }));
 assert.deepEqual(splitNames("Nvidia, AMD;Apple\n- Texas Instruments\n2. Acme, Inc.\n\n• 3M\tAT&T"), ["Nvidia", "AMD", "Apple", "Texas Instruments", "Acme", "3M", "AT&T"]);
 assert.deepEqual(addNames(["Nvidia"], ["AMD", "NVIDIA", "The AMD"]), ["Nvidia", "AMD"]);
 const roles = { "Full-Stack Engineer Intern": ["software", "fullstack"], "Backend Developer Intern": ["software", "backend"], "FPGA Design Intern": ["hardware", "chip"], "Embedded Systems Co-op": ["embedded"], "Maintenance Intern": [], "Retail Intern": [] };

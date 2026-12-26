@@ -21,6 +21,7 @@ import { fetchPage } from "./pagefetch.js";
 import { picture, snapshot } from "./screenshot.js";
 import { checkLinks } from "./links.js";
 import { readPosting } from "./posting.js";
+import { countryOf } from "./site/places.js";
 import { fetchVitals } from "./vitals.js";
 export { Accounts } from "./accounts.js";
 
@@ -271,6 +272,9 @@ const PURGE = 3600_000; // how often postings older than KEEP are dropped
 const INTERN = /\b(interns?|internships?|co-?ops?|externs?|externships?|summer (?:analyst|associate)|student (?:engineer|researcher|trainee))\b/i;
 const NOT_INTERN = /\bintern(?:ship)?s?\s*(?:&|and|\/)?\s*(?:program|recruit\w*|early careers?|talent)?\s*(?:manager|coordinator|director|recruiter|supervisor|specialist|advisor|lead)\b|\b(?:manager|director|coordinator|head|recruiter)\b\s*(?:of|for|,)\s*(?:\w+\s){0,2}(?:interns|internships|intern(?:ship)? program\w*)\b/i;
 const wanted = (title) => INTERN.test(title) && !NOT_INTERN.test(title);
+// Only what a US college undergraduate could take. The build applies the full rules (pipeline/extract.py) to what it reads; here only title and place are known.
+const GRADUATE = /\b(?:ph\.?d\.?|doctoral|master'?s|mba|graduate (?:intern|student|co-?op|researcher)|grad intern|high school)\b/i;
+const fits = (j) => (!GRADUATE.test(j.t) || /undergrad/i.test(j.t)) && countryOf(j) === "US";
 
 // Each reader returns { etag, jobs: [{ k, t, loc, url, post }] } or null when nothing changed.
 const READERS = {
@@ -403,7 +407,7 @@ export class Watcher extends DurableObject {
     if (before) {
       // The first visit only learns what is already there.
       for (const j of got.jobs) {
-        if (known.has(j.k)) continue;
+        if (known.has(j.k) || !fits(j)) continue;
         const row = { t: j.t, co: board[2], loc: j.loc || "", url: j.url, post: Math.floor((j.post || now) / 1000) };
         // An old posting that comes back is not news
         if (j.post ? now - j.post < 3 * 86400_000 : j.today) {

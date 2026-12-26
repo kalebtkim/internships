@@ -14,7 +14,7 @@ import fresh
 
 tmp = pathlib.Path(tempfile.mkdtemp())
 (tmp / "work").mkdir()
-build.ROOT, build.FACETS, build.POLLED = tmp, tmp / "work" / "facets.json", tmp / "work" / "polled.json"
+build.ROOT, build.FACETS, build.POLLED, build.REJECTED = tmp, tmp / "work" / "facets.json", tmp / "work" / "polled.json", tmp / "work" / "rejected.json"
 build.FACETS_SEED = tmp / "seed.json"
 
 WD, GH = "workday:acme.wd1.myworkdayjobs.com/jobs", "greenhouse:acme"
@@ -125,15 +125,15 @@ today = (build.NOW - 8 * 3600) // 86400 * 86400
 assert {n: r["post"] for n, r in named.items()} == {"nine": today - 9 * 86400, "now": today, "day": today - 86400, "old": None, "has": 86400, "mum": None}
 assert named["old"]["seen"] == today - 30 * 86400 and named["mum"]["seen"] == build.NOW
 # what the email alerts hear about: new, not old, and not from a company the watcher already asks
-def fresh_row(k, co, seen=0, post=0, cc="US"):
-    return {"k": k, "t": "Intern", "co": co, "loc": "", "cc": cc, "url": "u", "seen": build.NOW - seen, "post": post and build.NOW - post}
+def fresh_row(k, co, seen=0, post=0):
+    return {"k": k, "t": "Intern", "co": co, "loc": "", "url": "u", "seen": build.NOW - seen, "post": post and build.NOW - post}
 
 
 DAY = 86400
-got = build.news([fresh_row("new", "Apple"), fresh_row("dated", "Apple", 60, DAY, ""), fresh_row("known", "Apple", 2 * DAY), fresh_row("stale", "Apple", 60, 9 * DAY), fresh_row("watched", "Nvidia Corp")], ["NVIDIA"])
-assert [j["k"] for j in got] == ["new", "dated"] and not got[0]["post"] and got[1]["cc"] == "US", got
-crowd = build.news([fresh_row(f"x{i}", "Apple", 60, cc="DE") for i in range(4000)] + [fresh_row("us", "Apple", 60), fresh_row("newest", "Apple", 0, cc="DE")], [])
-assert len(crowd) == 4000 and [j["k"] for j in crowd[:2]] == ["newest", "us"]
+got = build.news([fresh_row("new", "Apple"), fresh_row("dated", "Apple", 60, DAY), fresh_row("known", "Apple", 2 * DAY), fresh_row("stale", "Apple", 60, 9 * DAY), fresh_row("watched", "Nvidia Corp")], ["NVIDIA"])
+assert [j["k"] for j in got] == ["new", "dated"] and not got[0]["post"], got
+crowd = build.news([fresh_row(f"x{i}", "Apple", 60) for i in range(4000)] + [fresh_row("newest", "Apple", 0)], [])
+assert len(crowd) == 4000 and crowd[0]["k"] == "newest"
 
 # when a posting's own page says it was posted
 DEC14 = 1797206400
@@ -186,7 +186,7 @@ assert shown(own(post=None)) is None
 assert shown(own(post=build.NOW, seen=NINE)) == NINE
 # SmartRecruiters: the board says who is an intern, a record already made stays open while it is listed, and a long board closes nothing
 SR = "smartrecruiters:acme"
-listing = [{"id": "1", "name": "Software Developer", "typeOfEmployment": {"id": "intern"}}, {"id": "2", "name": "Werkstudent Marketing", "typeOfEmployment": {"id": "part-time"}},
+listing = [{"id": "1", "name": "Software Developer", "typeOfEmployment": {"id": "intern"}}, {"id": "2", "name": "Marketing Intern", "typeOfEmployment": {"id": "part-time"}},
            {"id": "3", "name": "Senior Engineer", "typeOfEmployment": {"id": "permanent"}}, {"id": "4", "name": "Analyst", "typeOfEmployment": {"id": "permanent"}},
            {"id": "5", "name": "Intern Program Manager", "typeOfEmployment": {"id": "intern"}}]
 
@@ -217,4 +217,29 @@ fresh.boards_from_lists = lambda lists=None: (collections.Counter(), {}) if list
 fresh.poll = lambda boards, known, deadline: []
 build.refresh({"s": row("s", SR)}, 1)
 assert SR.split(":")[1] not in [w[1] for w in json.loads((tmp / "work" / "watch.json").read_text())]
+
+# only US postings: a posting abroad costs no request for its page, and SmartRecruiters is asked for the US alone
+pages = []
+fresh.get = lambda url, *a, **k: json.dumps({"jobs": [{"id": i, "title": "Software Intern", "location": {"name": loc}, "absolute_url": f"u{i}"} for i, loc in ((1, "Berlin, Germany"), (2, "Austin, TX"), (3, "Remote"))]}).encode()
+fresh.getj = lambda url, *a, **k: pages.append(url) or {"content": "", "departments": []}
+live, new = fresh.greenhouse("acme", set())
+assert live == {"greenhouse:1", "greenhouse:2", "greenhouse:3"} and [j["key"] for j in new] == ["greenhouse:2", "greenhouse:3"] and len(pages) == 2, (live, pages)
+asked_urls = []
+fresh.getj = lambda url, data=None, **kw: asked_urls.append(url) or sr_getj(url, data, **kw)
+fresh.smartrecruiters("acme", set(), pages=1, max_new=0)
+assert asked_urls and all("country=us" in u for u in asked_urls), asked_urls
+# what was read and did not qualify is not read again
+seen_known = []
+
+
+def reject_poll(boards, known, deadline):
+    seen_known.append(set(known))
+    yield GH, None, ([{"key": "greenhouse:9", "source": "greenhouse", "title": "Software Intern", "location": "Berlin, Germany", "description": "x", "url": "u"}] if len(seen_known) == 1 else [])
+
+
+fresh.boards_from_lists = lambda lists=None: (collections.Counter(), {}) if lists else (collections.Counter({GH: 1}), {GH: "Acme"})
+fresh.poll = reject_poll
+build.refresh({}, 1)
+build.refresh({}, 1)
+assert "greenhouse:9" not in seen_known[0] and "greenhouse:9" in seen_known[1], seen_known
 print("all pass")

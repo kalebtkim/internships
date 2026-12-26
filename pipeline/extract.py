@@ -48,18 +48,13 @@ def sentence_at(text, start, end, limit=230):
 
 # ---------------------------------------------------------------- is it an internship?
 
-IS_INTERN = re.compile(
-    r"\b(interns?|internships?|co-?ops?|co op|summer (?:analyst|associate|scholar|fellow)|student (?:engineer|researcher|trainee|assistant|worker)|"
-    r"externs?|externships?|industrial placement|placement (?:year|student)|working student|werkstudent\w*|(?:pflicht)?praktik(?:um|ant\w*)|stagiaire|"
-    r"est[aá]gi[oa]\w*|becari[oa]|pr[aá]cticas|pasant[ií]a|tirocin\w+|praktykant\w*|sta[zż]yst\w*|sommarjobb)\b|^stage\b|\bstage\s*[-–(]|实习|インターン|인턴",
-    re.I)
+IS_INTERN = re.compile(r"\b(interns?|internships?|co-?ops?|co op|summer (?:analyst|associate|scholar|fellow)|student (?:engineer|researcher|trainee)|externs?|externships?)\b", re.I)
 NOT_INTERN = re.compile(
     r"\bintern(?:ship)?s?\s*(?:&|and|/)?\s*(?:program|programme|recruit\w*|early careers?|talent)?\s*(?:manager|coordinator|director|recruiter|supervisor|specialist|advisor|lead|instructor|preceptor)\b|"
     r"\b(?:manager|director|coordinator|supervisor|head|recruiter|faculty|professor|instructor|lecturer|advisor)\b\s*(?:of|for|,)\s*(?:\w+\s){0,2}(?:interns|internships|intern(?:ship)? program\w*|co-?op program\w*)\b|"
     r"\binternal\b(?!.*\bintern\b)|\b(?:co-?op|cooperative)\s+(?:store|market|grocer\w*|food|bank)|\bfood co-?op\b|\bno.?intern\b",
     re.I)
-STUDENTISH = re.compile(
-    r"\b(student|college|universit\w+|undergrad\w*|degree|semester|academic|intern(?:ship)?s?|enrolled|studi\w+|[eé]tudiant\w*|estudiante|faculdade|gradua\w+)\b", re.I)
+STUDENTISH = re.compile(r"\b(student|college|universit\w+|undergrad\w*|degree|semester|academic|intern(?:ship)?s?|enrolled|gradua\w+)\b", re.I)
 
 
 def is_internship(title, desc, flagged=False):
@@ -68,7 +63,7 @@ def is_internship(title, desc, flagged=False):
     m = IS_INTERN.search(title)
     if m:
         # "Co-op" is also a shop. Without the word intern, ask the text for a student.
-        if re.fullmatch(r"co-?ops?|co op|stage\s*[-–(]?", m.group(0).strip(), re.I):
+        if re.fullmatch(r"co-?ops?|co op", m.group(0).strip(), re.I):
             return bool(re.search(r"\bintern|engineer|student|summer|fall|spring|winter|20\d\d", title, re.I) or STUDENTISH.search(desc or ""))
         return True
     if not flagged:
@@ -567,6 +562,9 @@ _ABBR = re.compile(r"(?:^|[\s,;|/\-(])(" + "|".join(STATES) + r")(?=$|[\s,;|/\-)
 _FULL = re.compile(r"\b(" + "|".join(sorted(STATES.values(), key=len, reverse=True)) + r")\b(?! City,? (?!NY))", re.I)
 _BY_NAME = {v.lower(): k for k, v in STATES.items()}
 US_HINT = re.compile(r"\bUnited States\b|\bUSA?\b|\bU\.S\.")
+# Big US cities that boards write without a state
+US_CITY = re.compile(r"\b(?:NYC|New York|San Francisco|Bay Area|Silicon Valley|Seattle|Boston|Austin|Chicago|Los Angeles|San Diego|San Jose|Atlanta|Denver|Houston|Dallas|Philadelphia|Pittsburgh|Washington,? D\.?C\.?)\b")
+NO_PLACE = re.compile(r"(?:remote|virtual|hybrid|anywhere|work from home|multiple locations?|various locations?|flexible|nationwide|[\s,;/()|-])*", re.I)
 
 
 def states(location):
@@ -583,6 +581,16 @@ def states(location):
         if s not in found:
             found.append(s)
     return found
+
+
+def in_us(loc, country, text=None):
+    """Is a posting in the US? The country the source gives decides. Without one, the place must show it. Nothing in the place says where it is
+    (remote, unplaced): then only a text that talks about the US counts. text=None means the text is not read yet, so those might still count."""
+    if country:
+        return country == "US"
+    if states(loc) or US_HINT.search(loc) or US_CITY.search(loc):
+        return True
+    return bool(NO_PLACE.fullmatch(loc.strip())) and (text is None or bool(US_HINT.search(text)))
 
 
 REMOTE = re.compile(r"\bremote\b|\bwork from home\b|\bvirtual (?:internship|position)", re.I)
@@ -646,10 +654,10 @@ def extract(job):
     who = eligibility(title, text)
     p = pay(job, text)
     loc = re.sub(r"\s+", " ", html.unescape(job.get("location") or "")).strip(" ,;|")
+    if not in_us(loc, job.get("country_iso"), text):
+        return None
     st = states(loc)
-    cc = job.get("country_iso") or ("US" if st or US_HINT.search(loc) else "")
-    if cc != "US":
-        st = []
+    cc = "US"
     f = flags(title, text, bool(p), who["assoc"])
     rec = {
         "k": job["key"], "co": re.sub(r"\s+", " ", html.unescape(job.get("company") or "")).strip(), "t": title[:180], "loc": loc[:240], "st": st, "cc": cc,
@@ -663,4 +671,12 @@ def extract(job):
         rate = TO_HOUR[p["per"]]
         rec["pay"] = [round(p["lo"], 2), round(p["hi"], 2), p["per"], p["cur"]]
         rec["hr"] = round(p["lo"] / rate, 2), round(p["hi"] / rate, 2)
-    return rec
+    return rec if keep(rec) else None
+
+
+def keep(rec):
+    """The index holds US internships a college undergraduate (freshman to senior) can apply to. A posting that names no level stays.
+    One that names only high school or only graduate levels goes; one open to undergraduates and others stays.
+    Also applied to saved records, which were built before these limits."""
+    lv = rec["lv"]
+    return rec["cc"] == "US" and (not lv or bool(lv & UNDERGRAD) or bool(rec["ug"]))

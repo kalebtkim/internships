@@ -107,7 +107,7 @@ export function wants(user) {
   const alerts = user.alerts.map((a) => [a, matcher(a)]);
   return (job) => {
     const alert = alerts.find(([, fits]) => fits(job))?.[0];
-    return alert && !(user.us && (job.cc || countryOf(job)) !== "US") ? `${roleText(alert.role)}${alert.cos.length ? ` at ${job.co}` : ""}` : "";
+    return alert && countryOf(job) === "US" ? `${roleText(alert.role)}${alert.cos.length ? ` at ${job.co}` : ""}` : "";
   };
 }
 
@@ -166,6 +166,7 @@ export class Accounts extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
+    // `us` is no longer read: every alert is for US internships only. The column stays so saved tables keep their shape.
     this.sql.exec(`CREATE TABLE IF NOT EXISTS people (sub TEXT PRIMARY KEY, email TEXT, name TEXT, live INTEGER, us INTEGER, alerts TEXT, unsub TEXT UNIQUE, mailed INTEGER);
                    CREATE TABLE IF NOT EXISTS sessions (h TEXT PRIMARY KEY, sub TEXT, until INTEGER);
                    CREATE TABLE IF NOT EXISTS queue (sub TEXT, k TEXT, at INTEGER, row TEXT, sent INTEGER, PRIMARY KEY (sub, k));
@@ -187,7 +188,7 @@ export class Accounts extends DurableObject {
   }
   view(sub) {
     const [u] = this.rows("SELECT * FROM people WHERE sub = ?", sub);
-    return u ? { sub, email: u.email, name: u.name, live: !!u.live, us: !!u.us, alerts: JSON.parse(u.alerts) } : null;
+    return u ? { sub, email: u.email, name: u.name, live: !!u.live, alerts: JSON.parse(u.alerts) } : null;
   }
 
   choose(sub, b) {
@@ -200,7 +201,7 @@ export class Accounts extends DurableObject {
       // Companies that were all unreadable must not turn into "any company"
       if ((cos.length || role && !a.cos?.length) && (alerts.has(key) || alerts.size < MOST)) alerts.set(key, { role, cos });
     }
-    this.sql.exec("UPDATE people SET alerts = ?, us = ?, live = ? WHERE sub = ?", JSON.stringify([...alerts.values()]), b.us ? 1 : 0, b.live ? 1 : 0, sub);
+    this.sql.exec("UPDATE people SET alerts = ?, live = ? WHERE sub = ?", JSON.stringify([...alerts.values()]), b.live ? 1 : 0, sub);
     // What was waiting matched the old choices.
     this.sql.exec("DELETE FROM queue WHERE sub = ? AND sent = 0", sub);
     return this.view(sub);
@@ -217,8 +218,8 @@ export class Accounts extends DurableObject {
   async found(jobs) {
     if (!this.env.RESEND_KEY) return;
     let any = false;
-    for (const u of this.rows("SELECT sub, us, alerts FROM people WHERE live = 1")) {
-      const why = wants({ us: !!u.us, alerts: JSON.parse(u.alerts) });
+    for (const u of this.rows("SELECT sub, alerts FROM people WHERE live = 1")) {
+      const why = wants({ alerts: JSON.parse(u.alerts) });
       for (const job of jobs) {
         const reason = why(job);
         if (reason) { this.sql.exec("INSERT OR IGNORE INTO queue VALUES (?, ?, ?, ?, 0)", u.sub, job.k, Date.now(), JSON.stringify({ ...job, why: reason })); any = true; }

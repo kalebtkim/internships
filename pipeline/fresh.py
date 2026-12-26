@@ -19,7 +19,7 @@ import urllib.error
 import urllib.request
 from urllib.parse import urlparse
 
-from extract import IS_INTERN, NOT_INTERN
+from extract import IS_INTERN, NOT_INTERN, in_us
 
 UA = "internship-index/1.0 (+https://github.com/kalebtkim/internships)"
 HOST_LIMIT = {"boards-api.greenhouse.io": 6, "api.ashbyhq.com": 6, "api.lever.co": 1, "api.eu.lever.co": 1, "api.smartrecruiters.com": 4}
@@ -88,7 +88,8 @@ def greenhouse(slug, known):
     out = []
     for j in hits:
         key = f"greenhouse:{j['id']}"
-        if key in known:
+        # The list already says where it is, so an abroad posting costs no request for its page
+        if key in known or not in_us((j.get("location") or {}).get("name") or "", None):
             continue
         d = getj(f"https://boards-api.greenhouse.io/v1/boards/{slug}/jobs/{j['id']}?pay_transparency=true")
         rng = (d.get("pay_input_ranges") or [None])[0]
@@ -107,10 +108,10 @@ def ashby(slug, known):
     out = []
     for j in hits:
         key = f"ashby:{j['id']}"
-        if key in known:
-            continue
         places = [j.get("location")] + [x.get("location") for x in j.get("secondaryLocations") or []]
         country = ((j.get("address") or {}).get("postalAddress") or {}).get("addressCountry") or ""
+        if key in known or not in_us("; ".join(p for p in places if p), "US" if re.fullmatch(r"US|USA|United States(?: of America)?", country) else None):
+            continue
         out.append({"key": key, "source": "ashby", "title": j["title"], "location": "; ".join(p for p in places if p), "description": j.get("descriptionHtml"), "posted_at": j.get("publishedAt"),
                     "url": j["jobUrl"], "department": j.get("department"), "employment_type": "INTERN" if j.get("employmentType") == "Intern" else None, "is_remote": j.get("isRemote"),
                     "country_iso": "US" if re.fullmatch(r"US|USA|United States(?: of America)?", country) else None, "salary_summary": (j.get("compensation") or {}).get("scrapeableCompensationSalarySummary")})
@@ -123,9 +124,9 @@ def lever(slug, known, host="api.lever.co"):
     out = []
     for j in hits:
         key = f"lever:{j['id']}"
-        if key in known:
-            continue
         c, s = j.get("categories") or {}, j.get("salaryRange") or {}
+        if key in known or not in_us("; ".join(c.get("allLocations") or [c.get("location") or ""]), j.get("country")):
+            continue
         period = re.search(r"hour|month|week|year", s.get("interval") or "")
         out.append({"key": key, "source": "lever", "title": j["text"], "location": "; ".join(c.get("allLocations") or [c.get("location") or ""]), "country_iso": j.get("country"),
                     "description": "\n".join([j.get("description") or ""] + [f"{x['text']}\n{x['content']}" for x in j.get("lists") or []] + [j.get("additional") or ""]),
@@ -139,7 +140,7 @@ def smartrecruiters(company, known, pages=15, max_new=60):
     base = f"https://api.smartrecruiters.com/v1/companies/{company}/postings"
     posts = []
     for page in range(pages):
-        r = getj(f"{base}?limit=100&offset={page * 100}")
+        r = getj(f"{base}?limit=100&country=us&offset={page * 100}")     # a big employer has a dozen times more postings abroad
         posts += r["content"]
         if len(r["content"]) < 100 or len(posts) >= r["totalFound"]:
             complete = True

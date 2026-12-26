@@ -1,8 +1,8 @@
 import sys; sys.path.insert(0,"/home/caeroseoul/internships/pipeline")
 import extract as e
 T=lambda t,d="",f=False:e.is_internship(t,d,f)
-yes=["Construction Project Manager Intern or Co-Op (Summer 2027)","HR Manager - Internship","Software Engineer Co-Op","DVM Student Externship","Student - LSB Fulfillment & Operations Coordinator Intern","Hardware Engineer Co-op","Praktikum Mechatronik","Internal Audit Intern","International Tax Intern"]
-no=["Undergraduate Internship Manager, College of Business","Manager, Division Executive & Internal Communications","International Tax Manager","Coop Steward - Part time","Internship Program Coordinator","Director of Internships","Food Co-op Cashier","Internal Medicine Physician"]
+yes=["Construction Project Manager Intern or Co-Op (Summer 2027)","HR Manager - Internship","Software Engineer Co-Op","DVM Student Externship","Student - LSB Fulfillment & Operations Coordinator Intern","Hardware Engineer Co-op","Internal Audit Intern","International Tax Intern"]
+no=["Undergraduate Internship Manager, College of Business","Manager, Division Executive & Internal Communications","International Tax Manager","Coop Steward - Part time","Internship Program Coordinator","Director of Internships","Food Co-op Cashier","Internal Medicine Physician","Praktikum Mechatronik","Werkstudent Marketing","Student Assistant, Library","Student Worker"]
 for x in yes: assert T(x),x
 for x in no: assert not T(x),x
 L=e.LEVELS; lv=lambda d,t="Intern":[L[i] for i in range(10) if e.eligibility(t,d)["lv"]>>i&1]
@@ -22,4 +22,13 @@ assert "visa_no" in F("We are unable to provide visa sponsorship for this role")
 assert "unpaid" in F("This is an unpaid internship") and "unpaid" not in F("unpaid time off")
 assert e.terms("Software Intern - Summer 2027","")==["Summer 2027"] and e.gpa("minimum 3.2 GPA")==3.2 and e.gpa("GPA of 3.0 or higher on a 4.0 scale")==3.0
 assert e.states("Austin, TX, USA")==["TX"] and e.states("US-CA-Santa Clara")==["CA"] and e.states("Washington, DC")==["DC"]
+# only US internships a student below a master's can take
+J=lambda t,loc,d="",**k:e.extract({"key":"k","source":"x","title":t,"location":loc,"description":d,**k})
+assert J("Software Intern","Austin, TX") and J("Software Intern","San Francisco") and J("Software Intern","Remote","Open to candidates in the United States.") and J("Software Intern","","",country_iso="US")
+assert not J("Software Intern","Berlin, Germany") and not J("Software Intern","Toronto, ON",country_iso="CA") and not J("Software Intern","Paris") and not J("Software Intern","Remote","Based in Canada.")
+assert not J("Software Intern","Remote") and not J("Software Intern","London, UK") and not J("Intern","Austin, TX",country_iso="IN")
+assert not J("PhD Software Intern","Austin, TX") and not J("Pharmacy Intern","Dallas, TX","Enrolled in an accredited school of pharmacy") and not J("Finance Intern (MBA)","Boston, MA")
+assert not J("Research Intern","Seattle, WA","Currently enrolled in a Master's or PhD program.")
+assert J("Research Intern","Seattle, WA","Pursuing a Bachelor's, Master's or PhD in computer science.") and J("Software Intern","Austin, TX","Rising junior or senior; MS students welcome.")
+assert not J("High School Summer Intern","Austin, TX","Must be a current high school senior.") and J("Intern","Austin, TX","Open to all students.")
 print("all pass")

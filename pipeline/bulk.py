@@ -1,6 +1,6 @@
-"""Daily pull: every internship in the CC0 Stapply job dataset, across all of its sources.
+"""Daily pull: every US internship in the CC0 Stapply job dataset, across all of its sources.
 
-DuckDB reads the remote Parquet files column by column, so only internship rows leave the server.
+DuckDB reads the remote Parquet files column by column, so only internship rows in the US (or with no country given) leave the server.
 Writes raw rows to work/bulk.jsonl.gz.
 """
 
@@ -16,19 +16,19 @@ import duckdb
 MANIFEST = "https://storage.stapply.ai/jobs/v1/manifest.json"
 WANT = ["global_id", "title", "company", "ats_type", "location", "country_iso", "is_remote", "salary_min", "salary_max", "salary_currency", "salary_period", "salary_summary",
         "employment_type", "engagement_type", "department", "description", "posted_at", "url", "apply_url", "application_deadline", "workplace_type", "fetched_at", "is_stale"]
-# Very large public registries: read titles only, their descriptions are gigabytes
-NO_TEXT = {"eures", "bundesagentur"}
-TITLE = (r"(?i)\b(interns?|internships?|co-?ops?|co op|summer (analyst|associate|scholar|fellow)|student (engineer|researcher|trainee)|externs?|externships?|industrial placement|placement (year|student)|"
-         r"working student|werkstudent\w*|(pflicht)?praktik(um|ant\w*)|stagiaire|est[aá]gi[oa]\w*|becari[oa]|pasant[ií]a|tirocin\w+|praktykant\w*)\b|^stage\b|实习|インターン|인턴")
+# Public registries of the European Union and Germany: no US postings in them
+SKIP = {"eures", "bundesagentur"}
+TITLE = r"(?i)\b(interns?|internships?|co-?ops?|co op|summer (analyst|associate|scholar|fellow)|student (engineer|researcher|trainee)|externs?|externships?)\b"
 
 
 def read_source(name, info):
     con = duckdb.connect()
     con.execute("INSTALL httpfs; LOAD httpfs; SET enable_progress_bar=false; SET threads=4; SET http_retries=6; SET http_timeout=120")
     have = set(info["columns"]) | {"is_stale"}
-    cols = [c if c in have and not (c == "description" and name in NO_TEXT) else f"NULL AS {c}" for c in WANT]
+    cols = [c if c in have else f"NULL AS {c}" for c in WANT]
     flagged = " OR ".join(c for c in ["employment_type = 'INTERN'" if "employment_type" in have else "", "engagement_type = 'internship'" if "engagement_type" in have else ""] if c)
-    sql = f"SELECT {', '.join(cols)} FROM read_parquet(?) WHERE (regexp_matches(title, ?){' OR ' + flagged if flagged else ''})"
+    us = " AND (country_iso = 'US' OR country_iso IS NULL)" if "country_iso" in have else ""
+    sql = f"SELECT {', '.join(cols)} FROM read_parquet(?) WHERE (regexp_matches(title, ?){' OR ' + flagged if flagged else ''}){us}"
     for attempt in range(4):
         try:
             cur = con.execute(sql, [info["parquet"], TITLE])
@@ -44,7 +44,7 @@ def read_source(name, info):
 def main(out):
     req = urllib.request.Request(MANIFEST, headers={"User-Agent": "internship-index"})
     manifest = json.load(urllib.request.urlopen(req, timeout=60))
-    sources = {k: v for k, v in manifest["by_ats"].items() if v.get("parquet") and v.get("rows")}
+    sources = {k: v for k, v in manifest["by_ats"].items() if v.get("parquet") and v.get("rows") and k not in SKIP}
     print(f"{len(sources)} sources, snapshot {manifest['generated_at']}")
     total, failed = 0, []
     with gzip.open(out, "wt", encoding="utf8", compresslevel=4) as f, cf.ThreadPoolExecutor(6) as ex:

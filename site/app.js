@@ -15,7 +15,7 @@ const num = (n) => n.toLocaleString("en-US");
 
 // ---------------------------------------------------------------- state
 
-const FRESH = { q: "", posted: 0, role: [], lv: [], lvOnly: false, cat: [], pay: 0, paid: false, dl: "", term: [], st: [], wp: [], cc: "US", sk: [], mj: [], el: [], gpa: 0, ty: [], co: [], sort: "new" };
+const FRESH = { q: "", posted: 0, role: [], lv: [], lvOnly: false, cat: [], pay: 0, paid: false, dl: "", term: [], st: [], wp: [], sk: [], mj: [], el: [], gpa: 0, ty: [], co: [], sort: "new" };
 let f = structuredClone(FRESH);
 let meta, rows = [], all = [], shown = 0, openId = null;
 const loaded = new Set();
@@ -71,7 +71,7 @@ async function loadSet(part) {
   let from = 0;
   for (let i = 0; i < c.id.length; i++) {
     out.push(finish({
-      id: c.id[i], t: c.t[i], co: v.co[c.co[i]], site: meta.sites?.[c.co[i]] || "", loc: c.loc[i], st: c.st[i], cc: v.cc[c.cc[i]] || "US", wp: c.wp[i], hr: c.hr[i], post: c.post[i], seen: c.seen[i], ok: c.ok[i], dl: c.dl[i],
+      id: c.id[i], t: c.t[i], co: v.co[c.co[i]], site: meta.sites?.[c.co[i]] || "", loc: c.loc[i], st: c.st[i], wp: c.wp[i], hr: c.hr[i], post: c.post[i], seen: c.seen[i], ok: c.ok[i], dl: c.dl[i],
       lv: c.lv[i], ug: c.ug[i], cat: c.cat[i], term: c.term[i].map((x) => v.term[x]), wk: c.wk[i], gpa: c.gpa[i], fl: c.fl[i], sk: c.sk[i], mj: c.mj[i], src: v.src[c.src[i]], url: c.url[i], n: c.n[i],
       file: details, from, to: from + c.len[i] - 1,
     }));
@@ -126,7 +126,6 @@ function closes(r) {
   return days < 0 ? "deadline passed" : days === 0 ? "closes today" : days === 1 ? "closes tomorrow" : `closes ${dateText(dayMs(r.dl))}`;
 }
 const has = (r, name) => r.fl >> meta.flags.indexOf(name) & 1;
-const country = (() => { const n = new Intl.DisplayNames("en", { type: "region" }); return (c) => { try { return n.of(c) || c; } catch { return c; } }; })();
 
 // ---------------------------------------------------------------- search
 
@@ -190,7 +189,6 @@ function tests() {
     term: (r) => any(f.term, (x) => r.term.includes(x)),
     st: (r) => any(f.st, (x) => r.st.includes(x)),
     wp: (r) => any(f.wp, (x) => r.wp === x),
-    cc: (r) => f.cc === "all" || r.cc === f.cc,
     sk: (r) => any(f.sk, (x) => r.sk.includes(x)),
     mj: (r) => any(f.mj, (x) => r.mj.includes(x)),
     el: (r) => f.el.every((x) => RULES[x][1](r)) && (!f.gpa || !r.gpa || r.gpa <= f.gpa),
@@ -231,7 +229,7 @@ const CAT_COLOR = [["hw", /Hardware|Robotics|Mechanical|Aerospace|Other engineer
 const LV_COLOR = ["mid", "good", "sec", "low", "algo", "pink", "bad", "hw", "plain", "good"];
 const COLOR = {
   posted: () => C.bad, role: (k) => C[ROLES[k][2]], lv: (i) => C[LV_COLOR[i]], cat: (i) => C[CAT_COLOR.find(([, re]) => re.test(meta.cats[i]))?.[0] || "none"], pay: () => C.good, dl: () => C.mid,
-  term: (t) => ({ Summer: C.mid, Fall: C.hw, Winter: C.low, Spring: C.good })[t.split(" ")[0]] || C.none, wp: (v) => ({ 3: C.sec, 2: C.algo, 1: C.none })[v], st: () => C.plain, cc: () => C.plain,
+  term: (t) => ({ Summer: C.mid, Fall: C.hw, Winter: C.low, Spring: C.good })[t.split(" ")[0]] || C.none, wp: (v) => ({ 3: C.sec, 2: C.algo, 1: C.none })[v], st: () => C.plain,
   sk: () => C.low, mj: () => C.algo, el: () => C.bad, ty: (v) => v === "unpaid" ? C.bad : C.pink, co: () => C.plain, sort: () => C.plain,
 };
 const color = (k, v) => COLOR[k](v);
@@ -257,12 +255,12 @@ const SORTS = [["new", "Newest"], ["match", "Best match"], ["deadline", "Closing
 const MENUS = [
   ["posted", "Posted", "Posted in the last", ["posted"], () => options("posted", POSTED, { limit: 20, one: true })],
   ["role", "Role", "Role", ["role"], () => options("role", Object.entries(ROLES).map(([k, [n]]) => [k, n]), { limit: 11, find: "Find a role" })],
-  ["lv", "Year", "Your year right now", ["lv", "lvOnly"], () => options("lv", meta.levels.map((n, i) => [i, n]), { limit: 20 }) + flip("lvOnly", "Hide jobs that don't name a year")],
+  ["lv", "Year", "Your year right now", ["lv", "lvOnly"], () => options("lv", meta.levels.map((n, i) => [i, n]).slice(1, 5), { limit: 20 }) + flip("lvOnly", "Hide jobs that don't name a year")],
   ["cat", "Field", "Field", ["cat"], () => options("cat", sorted("cat", meta.cats), { limit: 10, find: "Find a field" })],
   ["pay", "Pay", "Pay", ["pay", "paid"], () => `<div class="field"><label for="pay">At least $</label><input id="pay" type="number" min="0" max="200" step="1" inputmode="numeric" data-num="pay" value="${f.pay || ""}" placeholder="0"><span>an hour</span></div>` + flip("paid", "Only jobs that state their pay")],
   ["dl", "Deadline", "Application deadline", ["dl"], () => options("dl", [["", "Any"], ...Object.entries(DL).map(([v, [n]]) => [v, n])], { limit: 20, one: true })],
   ["term", "Season", "Season", ["term"], () => options("term", termList(), { limit: 8 })],
-  ["st", "Place", "Place", ["wp", "st", "cc"], () => options("wp", [[3, "Remote"], [2, "Hybrid"], [1, "On-site"]]) + (f.cc === "US" || f.cc === "all" ? `<p class="part">State</p>` + options("st", sorted("st", meta.stateCodes.map((c) => meta.states[c])), { limit: 6, find: "Find a state" }) : "") + `<p class="part">Country</p>` + options("cc", countryList(), { limit: 4, find: "Find a country", one: true })],
+  ["st", "Place", "Place", ["wp", "st"], () => options("wp", [[3, "Remote"], [2, "Hybrid"], [1, "On-site"]]) + `<p class="part">State</p>` + options("st", sorted("st", meta.stateCodes.map((c) => meta.states[c])), { limit: 6, find: "Find a state" })],
   ["sk", "Skills", "Skills", ["sk"], () => options("sk", sorted("sk", meta.skills), { limit: 9, find: "Find a skill" })],
   ["mj", "Major", "Major", ["mj"], () => options("mj", sorted("mj", meta.majors), { limit: 9, find: "Find a major" })],
   ["el", "Requirements", "Leave out jobs you can't take", ["el", "gpa"], () => Object.entries(RULES).map(([v, [n]]) => line("el", v, n, undefined, f.el.includes(v))).join("") + `<div class="field"><label for="gpa">My GPA</label><input id="gpa" type="number" min="0" max="4" step="0.1" inputmode="decimal" data-num="gpa" value="${f.gpa || ""}" placeholder="any"></div><p class="hint">Hides jobs that ask for a higher GPA.</p>`],
@@ -273,7 +271,6 @@ const MENUS = [
 const SEASONS = ["Winter", "Spring", "Summer", "Fall"];
 const termKey = (t) => { const [s, y] = t.split(" "); return +y * 4 + SEASONS.indexOf(s); };
 const termList = () => [...new Set([...counts.term.keys(), ...f.term])].sort((a, b) => termKey(a) - termKey(b)).map((t) => [t, t]);
-const countryList = () => [["US", "United States"], ["all", "Everywhere"], ...meta.vocab.cc.filter((c) => c && c !== "US").map((c) => [c, country(c)]).sort((a, b) => a[1].localeCompare(b[1]))];
 const changedPart = (p) => JSON.stringify(f[p]) !== JSON.stringify(FRESH[p]);
 
 function makeMenus() {
@@ -329,7 +326,6 @@ function chipList() {
   if (f.paid) c.push(["States pay", drop("paid")]);
   if (f.dl) c.push([`Deadline: ${DL[f.dl][0].toLowerCase()}`, drop("dl")]);
   f.term.forEach((t) => c.push([t, drop("term", t)]));
-  if (f.cc !== "US") c.push([f.cc === "all" ? "Everywhere" : country(f.cc), drop("cc")]);
   f.wp.forEach((v) => c.push([PLACE[v], drop("wp", v)]));
   f.st.forEach((i) => c.push([meta.states[meta.stateCodes[i]], drop("st", i)]));
   f.sk.forEach((i) => c.push([meta.skills[i], drop("sk", i)]));
@@ -536,7 +532,6 @@ ${u ? `<p>Get an email when a role opens, at the companies you pick or anywhere.
 <p class="check" role="status">${esc(message)}</p>
 <ul class="mine" id="mine"></ul>
 <label class="opt" style="--c:${C.good}"><input type="checkbox" name="live"${u.live ? " checked" : ""}><span class="opt-t">Send emails to ${esc(u.email)}</span></label>
-<label class="opt" style="--c:${C.good}"><input type="checkbox" name="us"${u.us ? " checked" : ""}><span class="opt-t">Only jobs in the US</span></label>
 ${me.mail ? "" : `<p class="hint">Email sending isn't switched on for this site yet. Your alerts are kept for when it is.</p>`}
 <p class="dlg-f"><button type="button" class="link" data-do="out">Disconnect</button><button type="button" class="link" data-do="forget">Delete my alerts</button></p>`
     : `<p>Connect your Gmail and get an email when ${co ? `<b>${esc(co)}</b> posts an internship` : "a role you want opens, at the companies you pick or anywhere"}. The email has the link, place, pay, deadline and who can apply.</p>
@@ -549,7 +544,7 @@ ${me.on ? `<div class="acts"><a class="btn go" href="/auth/google">Connect Gmail
   $(co ? '[name="role"]' : "#co, .acts a", dialog)?.focus();
 }
 
-const openNow = (a) => { const fits = matcher(a); return rows.filter((r) => (!me.user.us || r.cc === "US") && fits(r)); };
+const openNow = (a) => { const fits = matcher(a); return rows.filter(fits); };
 const tag = (name, data) => `<button type="button" class="token${unknown(name) ? " odd" : ""}" ${data} aria-label="Remove ${esc(name)}">${esc(name)}</button>`;
 const SOME = 12, unfolded = new Set();   // rows show this many companies until asked for the rest
 function drawAlertList() {
@@ -572,12 +567,12 @@ const unknown = (name) => { if (!meta) return false; known ??= new Set(meta.voca
 
 /** Every change is saved as it is made. */
 async function keepAlerts(change, done) {
-  const say = $(".check", dialog), { alerts, us, live } = me.user;
+  const say = $(".check", dialog), { alerts, live } = me.user;
   try {
-    me.user = (await send("PUT", "/api/me", { alerts, us, live, ...change })).user;
+    me.user = (await send("PUT", "/api/me", { alerts, live, ...change })).user;
     say.className = "check yes"; say.textContent = done;
   } catch { say.className = "check no"; say.textContent = "That didn't save. Try again."; }
-  for (const k of ["live", "us"]) $(`[name="${k}"]`, dialog).checked = me.user[k];
+  $('[name="live"]', dialog).checked = me.user.live;
   drawAlertList();
 }
 
@@ -608,7 +603,6 @@ dialog.addEventListener("keydown", (e) => {
 dialog.addEventListener("change", (e) => {
   const { name, checked } = e.target;
   if (name === "live") keepAlerts({ live: checked }, checked ? "Emails are on." : "Emails are paused.");
-  if (name === "us") keepAlerts({ us: checked }, "Saved.");
 });
 dialog.addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -652,8 +646,7 @@ function fromLive(j) {
   const at = rules.findIndex((re) => re.test(bare)), loc = j.loc || "";
   const st = meta.stateCodes.map((c, i) => [c, i]).filter(([c]) => new RegExp(`(?:^|[\\s,;|/(-])${c}(?=$|[\\s,;|/).-])`).test(loc) || loc.includes(meta.states[c])).map(([, i]) => i);
   const season = j.t.match(/\b(?<s>summer|fall|spring|winter)\b.{0,12}?\b(?<y>20\d\d)\b/i)?.groups || j.t.match(/\b(?<y>20\d\d)\b.{0,12}?\b(?<s>summer|fall|spring|winter)\b/i)?.groups;
-  const cc = countryOf(j);
-  return finish({ id: idOf(j.k), t: j.t, co: j.co, site: meta.sites?.[meta.vocab.co.indexOf(j.co)] || "", loc, st: cc === "US" ? st : [], cc, wp: /remote/i.test(loc) ? 3 : /hybrid/i.test(loc) ? 2 : 0, hr: 0, post: j.post, seen: Math.floor(j.at / 1000), ok: Math.floor(j.at / 1000), dl: 0, lv: 0, ug: 0, cat: at < 0 ? meta.cats.length - 1 : at,
+  return finish({ id: idOf(j.k), t: j.t, co: j.co, site: meta.sites?.[meta.vocab.co.indexOf(j.co)] || "", loc, st, wp: /remote/i.test(loc) ? 3 : /hybrid/i.test(loc) ? 2 : 0, hr: 0, post: j.post, seen: Math.floor(j.at / 1000), ok: Math.floor(j.at / 1000), dl: 0, lv: 0, ug: 0, cat: at < 0 ? meta.cats.length - 1 : at,
     term: season ? [`${season.s[0].toUpperCase()}${season.s.slice(1).toLowerCase()} ${season.y}`] : [], wk: 0, gpa: 0, fl: 0, sk: [], mj: [], src: "live", url: j.url, n: 1, fresh: true });
 }
 
@@ -663,7 +656,7 @@ async function poll(first) {
     live.asked = r.asked; live.boards = r.boards;
     live.closed = new Set(r.closed.map(idOf));
     const known = new Set(rows.map((x) => x.id)), same = new Set(rows.map((x) => `${x.co}|${x.t}`.toLowerCase()));
-    const news = r.jobs.map(fromLive).filter((x) => !known.has(x.id) && !same.has(`${x.co}|${x.t}`.toLowerCase()) && !waiting.some((w) => w.id === x.id));
+    const news = r.jobs.filter((j) => countryOf(j) === "US").map(fromLive).filter((x) => !known.has(x.id) && !same.has(`${x.co}|${x.t}`.toLowerCase()) && !waiting.some((w) => w.id === x.id));
     if (news.length) {
       if (first) rows.push(...news);
       else {
@@ -708,7 +701,6 @@ function totals() {
 
 async function change() {
   openId = null;
-  if (f.cc !== "US" && !loaded.has("intl")) { $("#count").textContent = "Loading other countries"; try { await loadSet("intl"); } catch { $("#count").textContent = "Couldn't load other countries. Try again in a moment."; return; } }
   show();
 }
 function drop(k, v) {
@@ -732,9 +724,8 @@ function clearAll() { f = { ...structuredClone(FRESH), sort: f.sort === "match" 
   box.addEventListener("change", (e) => {
     const d = e.target.dataset, raw = e.target.value;
     if (d.k) {
-      const v = ["role", "el", "ty", "term", "co", "dl", "cc", "sort"].includes(d.k) ? raw : +raw;
+      const v = ["role", "el", "ty", "term", "co", "dl", "sort"].includes(d.k) ? raw : +raw;
       if (Array.isArray(f[d.k])) f[d.k] = e.target.checked ? [...f[d.k], v] : f[d.k].filter((x) => x !== v); else f[d.k] = v;
-      if (d.k === "cc" && v !== "US" && v !== "all") f.st = [];
       if (d.k === "sort") $("#m-sort").hidePopover();
     } else if (d.bool) f[d.bool] = e.target.checked;
     else if (d.num) f[d.num] = Math.max(0, Number(raw) || 0);
@@ -789,7 +780,7 @@ try {
   $("#q").value = f.q;
   makeMenus();
   clock(); totals();
-  await Promise.all([loadSet("us"), f.cc !== "US" && loadSet("intl")]);
+  await loadSet("us");
   show();
   await poll(true);
   if (rows.some((r) => r.fresh) || live.closed.size) { if (!openId && scrollY < 300) show(); }

@@ -38,6 +38,8 @@ FAST = re.compile(r"software|\bswe\b|\bsde\b|full[- ]?stack|front[- ]?end|back[-
                   r"machine learning|deep learning|computer vision|artificial intelligence|\bml\b|\bai\b|aerospace|aerodynamic|aeronautic|avionics|propulsion|flight|spacecraft|satellite|rocket", re.I)
 FAST_FIELDS = {"Software", "Hardware & electrical", "Robotics & automation", "Aerospace & defense"}
 POLLED = ROOT / "work" / "polled.json"   # board -> when it last answered
+REJECTED = ROOT / "work" / "rejected.json"   # posting -> when its page was read and it did not qualify (abroad, graduate-only, ...)
+REJECT_FOR = 14 * 86400                      # asked about again after this long, in case the posting was rewritten
 NOW = int(time.time())
 MAX_AGE = 365 * 86400
 VERSION = hashlib.md5((ROOT / "pipeline" / "extract.py").read_bytes()).hexdigest()[:8]
@@ -47,7 +49,7 @@ def load():
     if not STATE.exists():
         return {}
     with gzip.open(STATE, "rt", encoding="utf8") as f:
-        return {r["k"]: r for r in map(json.loads, f)}
+        return {r["k"]: r for r in map(json.loads, f) if extract.keep(r)}
 
 
 def save(records):
@@ -170,7 +172,7 @@ def refresh(records, minutes):
         if r["board"]:
             r["board"] = same.get(r["board"], r["board"])
             count[r["board"]] += 1
-            wished[r["board"]] += r["cc"] in ("US", "") and (r["cat"] in FAST_FIELDS or bool(FAST.search(r["t"])))
+            wished[r["board"]] += r["cat"] in FAST_FIELDS or bool(FAST.search(r["t"]))
             names.setdefault(r["board"], r["co"])
     for raw, n in wider.items():
         b = same.get(raw, raw)
@@ -183,6 +185,7 @@ def refresh(records, minutes):
     rest = [b for b in count if b not in set(every) and int(hashlib.md5(b.encode()).hexdigest(), 16) % 6 == turn]
     # There is rarely time for all of them. Whoever has waited longest goes first, sooner the more it tends to have.
     polled = json.loads(POLLED.read_text()) if POLLED.exists() else {}
+    rejected = {k: t for k, t in (json.loads(REJECTED.read_text()) if REJECTED.exists() else {}).items() if NOW - t < REJECT_FOR}
     worth = lambda b: hot[b] * 3 + count[b]
     queue = sorted(every + rest, key=lambda b: -(NOW - polled.get(b, NOW - 86400)) * (1 + min(worth(b), 9)))
     every.sort(key=lambda b: -worth(b))
@@ -191,7 +194,9 @@ def refresh(records, minutes):
     for k, r in records.items():
         by_board[r["board"]].add(k)
     added = closed = doubted = 0
-    for board, live, new in fresh.poll(queue, set(records), time.time() + minutes * 60):
+    # What was read and did not qualify is not read again for two weeks. Otherwise a board full of postings abroad
+    # costs the same requests every run and, where only a few are read per board, keeps the new ones waiting.
+    for board, live, new in fresh.poll(queue, set(records) | set(rejected), time.time() + minutes * 60):
         polled[board] = NOW
         for j in new:
             j["board"] = board
@@ -201,6 +206,8 @@ def refresh(records, minutes):
                 r["seen"], r["live"] = NOW, NOW
                 records[r["k"]] = r
                 added += 1
+            else:
+                rejected[j["key"]] = NOW
         if live is None:
             continue
         for k in live & set(records):
@@ -226,6 +233,7 @@ def refresh(records, minutes):
                 r["seen"] = min(r["seen"], day)    # "30+ days ago": no date, but it was open by then
     FACETS.write_text(json.dumps(fresh.FACETS))
     POLLED.write_text(json.dumps(polled))
+    REJECTED.write_text(json.dumps(rejected))
     print(f"live boards: +{added} new, -{closed} closed, {doubted} in doubt")
     # What the watcher on Cloudflare should ask, best first. Very large boards stay with this job.
     watch = []
@@ -243,7 +251,7 @@ def verify(records, limit, minutes):
     """Ask, posting by posting, about the ones that came without a date or that no live board vouches for. Oldest answer first."""
     undated = lambda r: not r["post"] and NOW >= (r.get("ask") or 0)
     due = [r for r in records.values() if r["url"] and (r.get("doubt") or (undated(r) or NOW - max(r.get("live") or 0, r.get("chk") or 0, r.get("tried") or 0) > 20 * 3600) and r["src"] not in ("smartrecruiters",))]
-    due.sort(key=lambda r: (not r.get("doubt"), r["cc"] not in ("US", ""), not undated(r), max(r.get("chk") or 0, r.get("tried") or 0), -(r["post"] or r["seen"])))
+    due.sort(key=lambda r: (not r.get("doubt"), not undated(r), max(r.get("chk") or 0, r.get("tried") or 0), -(r["post"] or r["seen"])))
     picked, per_host = [], collections.Counter()
     for r in due:
         host = re.sub(r"^https?://([^/]+).*", r"\1", r["url"])
@@ -313,7 +321,7 @@ def group(records):
     for r in records.values():
         if r["dl"] and r["dl"] < today or r["post"] and NOW - r["post"] > MAX_AGE or not r["url"] or not r["co"]:
             continue
-        groups[(norm_company(r["co"]) or r["co"], norm_title(r["t"]) or r["t"], r["cc"])].append(r)
+        groups[(norm_company(r["co"]) or r["co"], norm_title(r["t"]) or r["t"])].append(r)
     out = []
     for rows in groups.values():
         best_rank = min(RANK[r["src"]] for r in rows)
@@ -359,7 +367,7 @@ def merge_reposts(rows):
     """An aggregator's copy often rewords the title. Fold it into the employer's own posting."""
     by_company = collections.defaultdict(list)
     for r in rows:
-        by_company[(norm_company(r["co"]), r["cc"])].append(r)
+        by_company[norm_company(r["co"])].append(r)
     gone = set()
     for same in by_company.values():
         first = [(r, _words(r["t"])) for r in same if RANK[r["src"]] < 2]
@@ -397,9 +405,9 @@ def news(rows, watched):
     """New postings at companies the watcher does not ask itself, for the email alerts. The rest it sees first."""
     known = {norm_company(c) for c in watched}
     fresh_rows = [r for r in rows if NOW - r["seen"] < 36 * 3600 and NOW - (r["post"] or NOW) < 4 * 86400 and norm_company(r["co"]) not in known]
-    # The watcher has little memory. A run that finds more than this has just met a new source, and the US ones go first.
-    fresh_rows.sort(key=lambda r: (-r["seen"], r["cc"] not in ("US", "")))
-    return [{"k": r["k"], "t": r["t"], "co": r["co"], "loc": r["loc"], "cc": r["cc"] or "US", "url": r["url"], "post": r["post"], "seen": r["seen"]} for r in fresh_rows[:4000]]
+    # The watcher has little memory. A run that finds more than this has just met a new source.
+    fresh_rows.sort(key=lambda r: -r["seen"])
+    return [{"k": r["k"], "t": r["t"], "co": r["co"], "loc": r["loc"], "url": r["url"], "post": r["post"], "seen": r["seen"]} for r in fresh_rows[:4000]]
 
 
 def write_json(path, obj):
@@ -413,7 +421,7 @@ def emit(records, learn=False):
     if learn:
         # Watched companies first: theirs are the postings at the top of the list
         seen = {c: [] for c in watched}
-        for r in sorted(rows, key=lambda r: r["cc"] not in ("US", "")):
+        for r in rows:
             seen.setdefault(r["co"], []).append(r["url"])
         logos = sites.learn(seen)
     else:
@@ -422,7 +430,7 @@ def emit(records, learn=False):
         shutil.rmtree(DATA)
     stamp = format(NOW, "x")
     DATA.mkdir(parents=True)
-    vocab = {n: {} for n in ("co", "src", "term", "cc")}
+    vocab = {n: {} for n in ("co", "src", "term")}
     # When the records were last refreshed, which is not when these files are merely written again
     meta = {"updated": int(STATE.stat().st_mtime), "stamp": stamp, "levels": extract.LEVELS, "cats": extract.CATEGORY_NAMES, "skills": [n for n, _ in extract.SKILLS], "majors": [n for n, _ in extract.MAJORS],
             "flags": extract.FLAGS, "states": extract.STATES, "stateCodes": list(extract.STATES), "sets": {}}
@@ -432,8 +440,8 @@ def emit(records, learn=False):
     def ix(name, value):
         return vocab[name].setdefault(value, len(vocab[name]))
 
-    for part, chosen in (("us", [r for r in rows if r["cc"] in ("US", "")]), ("intl", [r for r in rows if r["cc"] not in ("US", "")])):
-        cols = {c: [] for c in "id co t loc st cc wp hr post seen ok dl lv ug cat term wk gpa fl sk mj src url n len".split()}
+    for part, chosen in (("us", rows),):
+        cols = {c: [] for c in "id co t loc st wp hr post seen ok dl lv ug cat term wk gpa fl sk mj src url n len".split()}
         # One line of details per posting. The page asks for a single line by its byte range.
         with open(DATA / f"{part}-details-{stamp}.jsonl", "wb") as lines:
             for r in chosen:
@@ -443,7 +451,6 @@ def emit(records, learn=False):
                 loc = r["loc"] if r["n"] == 1 else (r["places"][0][0] if r["places"] else "")
                 cols["loc"].append(loc[:90])
                 cols["st"].append([st_ix[s] for s in r["st"]])
-                cols["cc"].append(ix("cc", r["cc"]))
                 cols["wp"].append({"": 0, "onsite": 1, "hybrid": 2, "remote": 3}[r["wp"]])
                 cols["hr"].append(r["hr"] if r.get("hr") and (r["pay"][3] == "USD") else 0)
                 cols["post"].append(r["post"] or 0)
@@ -479,11 +486,10 @@ def emit(records, learn=False):
         shutil.copy(watch, DATA / "watch.json")
     write_json(DATA / "new.json", news(rows, watched))
     write_json(DATA / "meta.json", meta)
-    us = [r for r in rows if r["cc"] in ("US", "")]
-    pct = lambda f: f"{sum(map(bool, map(f, us))) / max(1, len(us)):.0%}"
-    print(f"rows us={len(us)} intl={len(rows) - len(us)} | US stated: level {pct(lambda r: r['lv'])} level-or-undergrad {pct(lambda r: r['lv'] or r['ug'])} pay {pct(lambda r: r.get('hr'))} "
+    pct = lambda f: f"{sum(map(bool, map(f, rows))) / max(1, len(rows)):.0%}"
+    print(f"rows {len(rows)} | stated: level {pct(lambda r: r['lv'])} level-or-undergrad {pct(lambda r: r['lv'] or r['ug'])} pay {pct(lambda r: r.get('hr'))} "
           f"deadline {pct(lambda r: r['dl'])} posted {pct(lambda r: r['post'])} term {pct(lambda r: r['term'])} visa {pct(lambda r: {'visa_no', 'visa_yes'} & set(r['fl']))} gpa {pct(lambda r: r['gpa'])}")
-    if len(us) < 3000:
+    if len(rows) < 3000:
         sys.exit("refusing to publish: far too few rows")
 
 
