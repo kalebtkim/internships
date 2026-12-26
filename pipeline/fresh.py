@@ -10,8 +10,10 @@ import collections
 import concurrent.futures as cf
 import csv
 import gzip
+import http.client
 import io
 import json
+import os
 import re
 import threading
 import time
@@ -26,7 +28,10 @@ HOST_LIMIT = {"boards-api.greenhouse.io": 6, "api.ashbyhq.com": 6, "api.lever.co
 PAUSE = {"api.lever.co": 1.0, "api.eu.lever.co": 1.0, "api.smartrecruiters.com": 0.25}  # Lever's robots.txt asks for one second
 # Boards asked at once, per platform. Each has its own queue, so a slow one never holds up the rest.
 WORKERS = {"workday": 4, "greenhouse": 6, "ashby": 6, "lever": 1, "lever-eu": 1, "smartrecruiters": 4, "bamboohr": 6}
-REFUSALS = 12  # this many "too many requests" in a row and a platform is left alone until the next run
+REFUSALS = 12  # this many "too many requests" in a row and a platform rests; after COOLINGS rests in one run it is left alone until the next
+COOLINGS = 3
+RELAY = os.environ.get("RELAY_URL", "")   # where Workday's requests are made from (relay.js), since Workday turns the runner away; empty: asked directly
+WORKDAY = re.compile(r"^[a-z0-9-]+\.wd\d+\.(?:myworkdayjobs|myworkdaysite)\.com$")
 _slots = collections.defaultdict(lambda: threading.Semaphore(2))
 for _h, _n in HOST_LIMIT.items():
     _slots[_h] = threading.Semaphore(_n)
@@ -41,8 +46,66 @@ class Gone(Exception):
     pass
 
 
+_conns = threading.local()
+
+
+def _pooled(host, path, body, headers, timeout):
+    """One request on a connection kept open for this thread and host: the next request to the same host skips the TCP and TLS set-up (about half the time of a small request).
+    A connection the server closed meanwhile is replaced and the request sent once more; that is only done for a reused connection, so a request is never repeated on a fresh one."""
+    pool = _conns.__dict__.setdefault("pool", {})
+    for reused in (True, False):
+        c = pool.get(host) if reused else None
+        if c is None:
+            if reused:
+                continue
+            c = pool[host] = http.client.HTTPSConnection(host, timeout=timeout)
+        try:
+            c.request("POST" if body is not None else "GET", path, body=body, headers=headers)
+            r = c.getresponse()
+            return r.status, r.reason, r.headers, r.read()
+        except (http.client.HTTPException, OSError):
+            c.close()
+            pool.pop(host, None)
+            if not reused:
+                raise
+    raise AssertionError("unreachable")
+
+
+_token = {"jwt": "", "at": 0.0}
+_token_lock = threading.Lock()
+
+
+def _identity():
+    """GitHub's OpenID token for this run, which relay.js accepts in place of a password. New every 4 minutes (they last longer, but not by much)."""
+    with _token_lock:
+        if not _token["jwt"] or time.time() - _token["at"] > 240:
+            req = urllib.request.Request(os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"] + "&audience=https://intern.kalebkim.dev", headers={"Authorization": "bearer " + os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"], "User-Agent": UA})
+            with urllib.request.urlopen(req, timeout=30) as r:
+                _token["jwt"], _token["at"] = json.load(r)["value"], time.time()
+        return _token["jwt"]
+
+
+def _relayed(url, data, timeout):
+    """(status, reason, headers, body) for a request that is made from Cloudflare, or None when it cannot be (no relay, no token, relay down): then it is asked directly."""
+    if not RELAY or "ACTIONS_ID_TOKEN_REQUEST_URL" not in os.environ:
+        return None
+    try:
+        payload = json.dumps({"requests": [{"u": url, **({"body": data} if data is not None else {})}]}).encode()
+        status, _, _, raw = _pooled(urlparse(RELAY).netloc, urlparse(RELAY).path, payload, {"User-Agent": UA, "Content-Type": "application/json", "Authorization": "Bearer " + _identity()}, timeout + 20)
+        if status != 200:
+            return None
+        got = json.loads(raw)["results"][0]
+        if not got.get("status"):
+            return None
+        headers = {"Retry-After": got["retryAfter"]} if got.get("retryAfter") else {}
+        return got["status"], "", headers, (got.get("body") or "").encode()
+    except Exception:
+        return None
+
+
 def get(url, data=None, timeout=40, tries=3):
     host = urlparse(url).netloc
+    path = url[url.index(host) + len(host):] or "/"
     headers = {"User-Agent": UA, "Accept": "application/json", "Accept-Encoding": "gzip"}
     body = None
     if data is not None:
@@ -52,10 +115,17 @@ def get(url, data=None, timeout=40, tries=3):
         wait = 2.0 * (attempt + 1)
         with _slots[host]:
             try:
-                with urllib.request.urlopen(urllib.request.Request(url, data=body, headers=headers), timeout=timeout) as r:
-                    raw = r.read()
-                    if r.headers.get("Content-Encoding") == "gzip":
-                        raw = gzip.decompress(raw)
+                answer = (_relayed(url, data, timeout) if WORKDAY.match(host) else None) or _pooled(host, path, body, headers, timeout)
+                status, reason, head, raw = answer
+                if status in (301, 302, 303, 307, 308):     # rare for these APIs; urllib follows them
+                    with urllib.request.urlopen(urllib.request.Request(url, data=body, headers=headers), timeout=timeout) as r:
+                        raw = r.read()
+                        if r.headers.get("Content-Encoding") == "gzip":
+                            raw = gzip.decompress(raw)
+                elif status >= 400:
+                    raise urllib.error.HTTPError(url, status, reason, head, io.BytesIO(raw))
+                elif head.get("Content-Encoding") == "gzip":
+                    raw = gzip.decompress(raw)
                 time.sleep(PAUSE.get(host, 0))
                 return raw
             except urllib.error.HTTPError as e:
@@ -63,8 +133,8 @@ def get(url, data=None, timeout=40, tries=3):
                     raise Gone(url) from e
                 if e.code not in (429, 500, 502, 503, 504) or attempt == tries - 1:
                     raise
-                wait = min(float(e.headers.get("Retry-After") or wait * 2), 30)
-            except (urllib.error.URLError, TimeoutError, ConnectionError):
+                wait = min(float((e.headers or {}).get("Retry-After") or wait * 2), 30)
+            except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException, OSError):
                 if attempt == tries - 1:
                     raise
         time.sleep(wait)
@@ -334,26 +404,60 @@ def greenhouse_directory():
         return {}
 
 
+class Cooling:
+    """What to do when a platform answers "too many requests". REFUSALS in a row and it rests (everyone waiting waits, a minute, then two, then four) instead of being left
+    alone for the rest of the run; one good answer ends the rest. After COOLINGS rests in a run it is left alone, for there is no point in asking someone who keeps saying no."""
+
+    def __init__(self):
+        self.lock, self.run, self.until, self.rests = threading.Lock(), 0, 0.0, 0
+
+    def refused(self):
+        with self.lock:
+            self.run += 1
+            if self.run >= REFUSALS and time.time() >= self.until:
+                self.rests += 1
+                self.run = 0
+                self.until = time.time() + 60 * 2 ** (self.rests - 1)
+
+    def good(self):
+        with self.lock:
+            self.run, self.rests = 0, 0
+
+    def wait(self, deadline):
+        """False when this platform is to be left alone (or the run has no time left for the rest), else waits out any rest and returns True."""
+        while True:
+            with self.lock:
+                if self.rests > COOLINGS:
+                    return False
+                left = self.until - time.time()
+            if left <= 0:
+                return True
+            if time.time() + left > deadline:
+                return False
+            time.sleep(min(left, 5))
+
+
 def poll(boards, known, deadline):
     """boards: iterable of 'reader:id'. Yields (board, live keys or None, new raw jobs)."""
     ok = bad = gone = 0
-    refused = collections.Counter()
+    cool = {}
 
     def one(b):
         if time.time() > deadline:
             return b, "late", None
         kind, ident = b.split(":", 1)
-        if refused[kind] >= REFUSALS:
+        gate = cool.setdefault(kind, Cooling())
+        if not gate.wait(deadline):
             return b, "left alone", None
         try:
             answer = READ[kind](ident, known)
-            refused[kind] = 0
+            gate.good()
             return b, "ok", answer
         except Gone:
             return b, "gone", None
         except Exception as e:
             if getattr(e, "code", 0) == 429:
-                refused[kind] += 1
+                gate.refused()
             return b, f"{type(e).__name__}: {str(e)[:80]}", None
 
     results, errors = [], collections.Counter()

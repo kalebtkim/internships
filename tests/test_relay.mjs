@@ -1,0 +1,55 @@
+import assert from "node:assert/strict";
+import { AUDIENCE, REPO, allowed, relay, verify } from "../relay.js";
+
+// ---- the token: signed here with a key made for the test, exactly as GitHub's are
+const { publicKey, privateKey } = await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"]);
+const other = await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"]);
+const jwk = { ...(await crypto.subtle.exportKey("jwk", publicKey)), kid: "k1", use: "sig" };
+const url = (o) => btoa(typeof o === "string" ? o : JSON.stringify(o)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const now = 1_800_000_000;
+const good = { iss: "https://token.actions.githubusercontent.com", aud: AUDIENCE, exp: now + 300, nbf: now - 10, repository: REPO, job_workflow_ref: `${REPO}/.github/workflows/refresh.yml@refs/heads/main` };
+async function token(claims = {}, { key = privateKey, head = { alg: "RS256", kid: "k1" } } = {}) {
+  const body = `${url(head)}.${url({ ...good, ...claims })}`;
+  const sig = new Uint8Array(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(body)));
+  return `${body}.${url(String.fromCharCode(...sig))}`;
+}
+assert.equal((await verify(await token(), [jwk], now)).repository, REPO, "a genuine token of this repository");
+assert.equal(await verify(await token({ aud: "https://example.com" }), [jwk], now), null, "wrong audience");
+assert.equal(await verify(await token({ repository: "someone/else", job_workflow_ref: "someone/else/.github/workflows/x.yml@main" }), [jwk], now), null, "another repository");
+assert.equal(await verify(await token({ job_workflow_ref: `${REPO}/other/refresh.yml@main` }), [jwk], now), null, "not from a workflow file");
+assert.equal(await verify(await token({ exp: now - 1 }), [jwk], now), null, "expired");
+assert.equal(await verify(await token({ nbf: now + 3600 }), [jwk], now), null, "not yet valid");
+assert.equal(await verify(await token({ iss: "https://evil.example" }), [jwk], now), null, "wrong issuer");
+assert.equal(await verify(await token({}, { key: other.privateKey }), [jwk], now), null, "signed with another key");
+assert.equal(await verify(await token({}, { head: { alg: "RS256", kid: "nope" } }), [jwk], now), null, "unknown key id");
+assert.equal(await verify(await token({}, { head: { alg: "none", kid: "k1" } }), [jwk], now), null, "alg none");
+assert.equal(await verify("", [jwk], now), null); assert.equal(await verify("a.b", [jwk], now), null); assert.equal(await verify("not a token at all", [jwk], now), null);
+assert.equal((await verify(await token({ aud: ["x", AUDIENCE] }), [jwk], now)).iss, good.iss, "an audience list that includes ours");
+
+// ---- which addresses may be asked
+for (const u of ["https://acme.wd5.myworkdayjobs.com/wday/cxs/acme/External/jobs", "https://acme.wd1.myworkdayjobs.com/wday/cxs/acme/External_Careers/job/US-CA-Remote/Software-Intern_R123",
+  "https://x.wd503.myworkdaysite.com/wday/cxs/x/Site/jobs"]) assert.ok(allowed(u), u);
+for (const u of ["https://evil.example/wday/cxs/a/b/jobs", "https://acme.wd5.myworkdayjobs.com.evil.example/wday/cxs/a/b/jobs", "http://acme.wd5.myworkdayjobs.com/wday/cxs/a/b/jobs", "https://acme.wd5.myworkdayjobs.com/other", "https://acme.wd5.myworkdayjobs.com/wday/cxs/a/b/admin",
+  "https://169.254.169.254/wday/cxs/a/b/jobs", "https://acme.wd5.myworkdayjobs.com/wday/cxs/a/b/jobs?x=1", null, 5]) assert.ok(!allowed(u), String(u));
+
+// ---- the relay
+const req = (body, auth, method = "POST") => new Request("https://intern.kalebkim.dev/api/relay", { method, headers: { ...(auth && { Authorization: `Bearer ${auth}` }), "Content-Type": "application/json" }, ...(method === "POST" && { body: JSON.stringify(body) }) });
+const asked = [], fetcher = async (u, init) => { asked.push({ u, method: init.method, body: init.body }); return u.includes("/job/") ? new Response("nope", { status: 404 }) : u.includes("slow") ? Promise.reject(new Error("timeout")) : new Response(`{"total":1}`, { status: 200, headers: { "Retry-After": "7" } }); };
+const deps = { fetcher, keyList: [jwk], now };
+const ok = await token(), A = "https://acme.wd5.myworkdayjobs.com/wday/cxs/acme/External";
+{
+  assert.equal((await relay(req({ requests: [] }, null), deps)).status, 403, "no token");
+  assert.equal((await relay(req({ requests: [{ u: `${A}/jobs` }] }, await token({ repository: "a/b", job_workflow_ref: "a/b/.github/workflows/x@m" })), deps)).status, 403, "wrong repository");
+  assert.equal((await relay(req({}, ok, "GET"), deps)).status, 405);
+  assert.equal((await relay(req({ requests: [] }, ok), deps)).status, 400); assert.equal((await relay(req({ requests: Array(25).fill({ u: `${A}/jobs` }) }, ok), deps)).status, 400, "at most 24");
+  assert.equal(asked.length, 0, "nothing was fetched for any refused call");
+  const r = await relay(req({ requests: [{ u: `${A}/jobs`, body: { limit: 20, offset: 0 } }, { u: `${A}/job/US/Intern_R1` }, { u: "https://evil.example/x" }, { u: "https://acme.wd5.myworkdayjobs.com/wday/cxs/a/b/jobs", body: "string" }, { u: `${A.replace("acme.wd5", "slow.wd5")}/jobs` }] }, ok), deps);
+  assert.equal(r.status, 200);
+  const { results } = await r.json();
+  assert.deepEqual(results.map((x) => x.status), [200, 404, 0, 0, 0], "answers come back in the order asked");
+  assert.equal(results[0].body, `{"total":1}`); assert.equal(results[0].retryAfter, "7"); assert.match(results[2].error, /not allowed/); assert.match(results[4].error, /timeout/);
+  assert.deepEqual(asked.map((a) => `${a.method} ${a.u.endsWith("/jobs") ? "list" : "detail"}`).sort(), ["GET detail", "GET list", "POST list"], "a body means POST, none means GET");
+  assert.equal(asked.some((a) => a.u.includes("evil")), false, "an address that is not Workday's never leaves");
+  assert.equal(asked[0].body, JSON.stringify({ limit: 20, offset: 0 }));
+}
+console.log("relay ok");

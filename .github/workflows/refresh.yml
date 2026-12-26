@@ -1,4 +1,4 @@
-# Rebuilds the listings: a quick pass every ten minutes, a full one once a day.
+# Rebuilds the listings: a quick pass every seven minutes, a full one once a day.
 # Runs on GitHub, so nothing has to be left on at home.
 # Each run starts the next, because GitHub skips schedules this frequent. The schedule only restarts a broken chain.
 # To stop it, cancel a run or disable the workflow.
@@ -20,6 +20,7 @@ concurrency:
 permissions:
   contents: write
   actions: write   # to start the next run
+  id-token: write  # GitHub's token for this run, which the Worker's Workday relay accepts (relay.js)
 
 jobs:
   refresh:
@@ -51,6 +52,9 @@ jobs:
           mkdir -p work
           python pipeline/bulk.py work/bulk.jsonl.gz
       - name: Refresh from live job boards
+        env:
+          # Workday turns GitHub's runners away, so its requests are made from Cloudflare (relay.js). Without this they are asked directly, and mostly refused.
+          RELAY_URL: https://intern.kalebkim.dev/api/relay
         run: |
           python pipeline/build.py "$MODE" work/bulk.jsonl.gz
           rm -f work/bulk.jsonl.gz
@@ -64,6 +68,6 @@ jobs:
       - name: Start the next run
         if: ${{ !cancelled() }}
         run: |
-          left=$(( ${STARTED:-$(date +%s)} + 600 - $(date +%s) ))
+          left=$(( ${STARTED:-$(date +%s)} + 420 - $(date +%s) ))
           if [ "$left" -gt 0 ]; then sleep "$left"; fi
           gh workflow run refresh.yml -R "$GITHUB_REPOSITORY" --ref main

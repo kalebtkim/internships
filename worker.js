@@ -5,6 +5,7 @@
 //
 //   /data/*      the listings, from this repo's "data" release
 //   /logo/*      company logos, by web address
+//   /api/relay   Workday requests for the refresh job, made from here because Workday turns GitHub's runners away (relay.js); not behind the password, but only GitHub's token for this repository opens it
 //   /api/live    postings found since the listings were last built
 //   /api/check   is this one posting still open?
 //   /api/page    one web page's HTML, for the portfolio reviewer (pagefetch.js)
@@ -23,6 +24,7 @@ import { checkLinks } from "./links.js";
 import { readPosting } from "./posting.js";
 import { countryOf } from "./site/places.js";
 import { fetchVitals } from "./vitals.js";
+import { relay } from "./relay.js";
 export { Accounts } from "./accounts.js";
 
 const DATA = "https://github.com/kalebtkim/internships/releases/download/data/";
@@ -114,6 +116,7 @@ export default {
     if (!env.SITE_PASSWORD) return loginPage("This site is locked until its password is set.", 503);
     const token = await sign(env.SITE_PASSWORD, "session");
     const url = new URL(request.url);
+    if (url.pathname === "/api/relay") return relay(request);
     if (url.pathname === "/login") return login(request, env, url, token);
     if (url.pathname === "/privacy") return privacy();
     if (url.pathname === "/unsubscribe") return unsubscribe(request, env, url);
@@ -264,9 +267,13 @@ async function isOpen(target) {
 // ------------------------------------------------------------ the watcher
 
 const EVERY = 10_000;
-const PER_TICK = 44;    // the free plan allows 50 requests each time it wakes
-const HOT = 100;        // the first boards on the list, asked every 40 seconds
-const HOT_TICK = 25;    // everything else takes turns with what is left, about every 12 minutes
+// How many boards a round asks, and how the list is split. The free plan allows 50 requests each time the watcher wakes (44 boards and a few reads of its own); the paid plan
+// 10,000, so there the limit is how fast the boards answer: 6 connections at a time, about 20 a second. The watcher tries the paid size, and if the platform refuses it
+// ("Too many subrequests") it uses the free one for an hour and tries again, so upgrading the plan needs no change here.
+//   hot: the first boards on the list, asked every (hot / hotTick) rounds; everything else takes turns with what is left.
+const FREE = { perTick: 44, hot: 100, hotTick: 25 };      // hot boards every 40 s, the rest about every 15 minutes
+const PAID = { perTick: 300, hot: 200, hotTick: 100 };    // hot boards every 20 to 40 s, the rest about every 3 minutes
+const CAP_RETRY = 3600_000;
 const KEEP = 36 * 3600_000;
 const PURGE = 3600_000; // how often postings older than KEEP are dropped
 const INTERN = /\b(interns?|internships?|co-?ops?|externs?|externships?|summer (?:analyst|associate)|student (?:engineer|researcher|trainee))\b/i;
@@ -369,6 +376,7 @@ export class Watcher extends DurableObject {
     this.builtAt = 0;         // when the build's new postings were read
     this.hotAt = 0;
     this.restAt = 0;
+    this.cappedUntil = 0;     // until then the free plan's sizes are used, because the platform refused the paid ones
     this.asked = 0;
     this.failed = new Map();  // board -> do not ask again before
     this.news = [];           // found this round, for the email alerts
@@ -395,20 +403,28 @@ export class Watcher extends DurableObject {
     if (Date.now() - this.listed > 15 * 60_000) await this.readBoards();
     else if (Date.now() - this.builtAt > 10 * 60_000) await this.readBuilt();
     if (!this.boards?.length) return;
-    const now = Date.now();
-    const hot = this.boards.slice(0, HOT), rest = this.boards.slice(HOT);
+    const now = Date.now(), size = now < this.cappedUntil ? FREE : PAID;
+    const hot = this.boards.slice(0, size.hot), rest = this.boards.slice(size.hot);
     const turn = [];
     const take = (list, from, n) => { for (let i = 0; i < Math.min(n, list.length); i++) turn.push(list[(from + i) % list.length]); return list.length ? (from + n) % list.length : 0; };
-    this.hotAt = take(hot, this.hotAt, HOT_TICK);
-    this.restAt = take(rest, this.restAt, PER_TICK - HOT_TICK);
+    this.hotAt = take(hot, this.hotAt, size.hotTick);
+    this.restAt = take(rest, this.restAt, size.perTick - size.hotTick);
     const queue = turn.filter((b) => !(this.failed.get(`${b[0]}:${b[1]}`) > now));
-    await Promise.all(Array.from({ length: 6 }, async () => {
-      while (queue.length) {
-        const board = queue.shift();
+    // Lever asks for a second between requests, so its boards go through one lane of their own and cannot hold up the other five.
+    const slow = queue.filter((b) => b[0].startsWith("lever")), fast = queue.filter((b) => !b[0].startsWith("lever"));
+    let refused = false;   // the platform said "Too many subrequests": stop this round and use the free sizes for an hour
+    const lane = async (list) => {
+      while (list.length && !refused) {
+        const board = list.shift();
         try { await this.look(board); this.failed.delete(`${board[0]}:${board[1]}`); }
-        catch { this.failed.set(`${board[0]}:${board[1]}`, now + 15 * 60_000); }
+        catch (e) {
+          // Not the board's fault, so it is not put off
+          if (/subrequest/i.test(String(e?.message))) { if (size === PAID) { refused = true; this.cappedUntil = Date.now() + CAP_RETRY; } }
+          else this.failed.set(`${board[0]}:${board[1]}`, now + 15 * 60_000);
+        }
       }
-    }));
+    };
+    await Promise.all([lane(slow), ...Array.from({ length: 5 }, () => lane(fast))]);
     this.asked = Date.now();
     if (this.news.length) {
       try { await this.env.ACCOUNTS.getByName("main").found(this.news); this.news = []; }

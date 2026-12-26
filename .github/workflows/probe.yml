@@ -2,6 +2,9 @@
 name: Probe runner access
 on:
   workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write   # for the Worker's relay (relay.js)
 jobs:
   probe:
     runs-on: ubuntu-latest

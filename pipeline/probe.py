@@ -46,16 +46,35 @@ def run(boards, workers, pause, label):
     return c
 
 
+def through_relay(boards, label):
+    """The same requests, made by the Worker (relay.js). Needs the run's OpenID token: workflow permission id-token: write."""
+    sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
+    import fresh
+    reqs = []
+    for b in boards:
+        host, site = b[1].split("/", 1)
+        reqs.append({"u": f"https://{host}/wday/cxs/{host.split('.')[0]}/{site}/jobs", "body": {"appliedFacets": {}, "limit": 1, "offset": 0, "searchText": "intern"}})
+    t = time.time()
+    status, _, _, raw = fresh._pooled("intern.kalebkim.dev", "/api/relay", json.dumps({"requests": reqs}).encode(), {"User-Agent": UA, "Content-Type": "application/json", "Authorization": "Bearer " + fresh._identity()}, 90)
+    if status != 200:
+        print(f"{label}: the relay answered {status}: {raw[:200]!r}", flush=True)
+        return
+    res = json.loads(raw)["results"]
+    print(f"{label}: {len(reqs)} requests in {time.time() - t:.1f}s -> {dict(collections.Counter(r['status'] for r in res))} first errors: {[r.get('error') for r in res if r.get('error')][:2]}", flush=True)
+
+
 def main():
     watch = json.load(urllib.request.urlopen(urllib.request.Request(WATCH, headers={"User-Agent": UA}), timeout=60))
     wd = [b for b in watch if b[0] == "workday"]
     print(f"{len(wd)} workday boards; runner address:", urllib.request.urlopen("https://api.ipify.org", timeout=20).read().decode(), flush=True)
     print("first request:", post(wd[0]), flush=True)
     run(wd[1:9], 1, 1.0, "one at a time, 1 s apart")
-    time.sleep(20)
     run(wd[9:41], 4, 0.0, "four at once, no pause")
-    time.sleep(60)
-    run(wd[41:57], 1, 4.0, "after a minute, one at a time, 4 s apart")
+    try:
+        through_relay(wd[100:124], "through the Worker's relay, 24 at once")
+        through_relay(wd[200:224], "again, a different 24")
+    except Exception as e:
+        print("relay not reachable:", type(e).__name__, str(e)[:160], flush=True)
     for host in ("careers-gdms.icims.com", "careers-lowesfoods.icims.com", "egug.fa.us2.oraclecloud.com"):
         try:
             print("resolve", host, sorted({a[4][0] for a in socket.getaddrinfo(host, 443)})[:3])
