@@ -32,7 +32,7 @@ portfolios, and the page says so. The score (First seconds) is never computed pa
 
 | Source | What it measured | Used for |
 | --- | --- | --- |
-| [Milisavljevic et al., Frontiers in Psychology 2021, "Similarities and Differences Between Eye and Mouse Dynamics During Web Pages Exploration"](https://doi.org/10.3389/fpsyg.2021.554595) (Table 4, free viewing) | 139 people freely viewing 18 web pages 5,000 to 19,230 px tall for 60 s, 1920 px wide, on a 24.5 inch screen at 57 cm (35.2 px per degree); eyes, mouse and scrolling recorded | Scrolls per 5 s bin (1.50, 2.22, 2.26, 2.33) times page movement per scroll (5.88, 6.48, 6.46, 6.78 degrees) = about 310, 506, 514 and 556 px per bin, then 111 px a second. The raw data are not public (request via the company that ran it, Sublime Skinz); only the paper's tables are used. Mostly psychology students on French blogs and articles, not recruiters |
+| [Milisavljevic et al., Frontiers in Psychology 2021, "Similarities and Differences Between Eye and Mouse Dynamics During Web Pages Exploration"](https://doi.org/10.3389/fpsyg.2021.554595) (Table 4, free viewing) | 139 people freely viewing 18 web pages 5,000 to 19,230 px tall for 60 s, 1920 px wide, on a 24.5 inch screen at 57 cm (35.2 px per degree); eyes, mouse and scrolling recorded | Scrolls per 5 s bin (1.50, 2.22, 2.26, 2.33) times page movement per scroll (5.88, 6.48, 6.46, 6.78 degrees) = about 310, 506, 514 and 556 px per bin, then 111 px a second. **Tried first and replaced**: against AdSERP's own gaze it put the looking 17 points too deep at 20 s and 25 at 30 s (table below). The raw data are not public (request via the company that ran it, Sublime Skinz); only the paper's tables were used. Mostly psychology students on French blogs and articles, not recruiters |
 | [Presentum](https://www.presentum.com) and Vasilev, "Scientific hiring" (rockbee.com/scientific-hiring) | 16 hiring managers, 243 designer applications, 1,700 timed reviews | 55 s on average for a portfolio and cover letter; decisions under about 50 s; average manager 75% accurate against the majority. Designers, some read on phones |
 | [UXfolio, Nov 2026](https://blog.uxfol.io/how-hiring-managers-review-ux-portfolios) | 100+ hiring decision-makers | 65% spend under 4 minutes on the first pass, typically 1 to 2 minutes |
 | Storyline Design survey, 2026 | Hiring managers for design portfolios | 71% spend 3 minutes or less deciding whether to continue |
@@ -40,24 +40,39 @@ portfolios, and the page says so. The score (First seconds) is never computed pa
 | Chartbeat scroll research (Haile, Time, 2014) | Reader sessions on news pages | Most attention at about 550 px; half of readers reach 1,500 px; a check, not an input |
 | MCFW-Gaze (Zenodo) | 15 people, 600 s of free web browsing | Looked at, not used: it records gaze on the display with no scroll position, so it cannot say how far down the page anyone got |
 
-So the windows are 1, 3, 7, 15 s, 30 s (default), 1 min, 2 min and the whole page. The heat and the dashed line on the picture use the faster scroll speed (Milisavljevic).
+So the windows are 1, 3, 7, 15 s, 30 s (default), 1 min, 2 min and the whole page, on a slider whose ticks are the same distance apart.
 
-### Two scroll speeds, and the skim scores
+### Scroll speed, and the skim scores
 
-The open datasets collected in `research/datasets/` (another session's work; the reports are `gaze/REPORT.md`, `resumes/REPORT.md`, `portfolio/REPORT.md`, `postings/REPORT.md`) added
-a second, slower, measured scroll speed and the time a recruiter spends on a resume. Both feed the two "skim" scores, which are kept apart from the overall scores
+The open datasets collected in `research/datasets/` (another session's work; the reports are `gaze/REPORT.md`, `resumes/REPORT.md`, `portfolio/REPORT.md`, `postings/REPORT.md`) gave
+a measured scroll speed and the time a recruiter spends on a resume. They feed the two "skim" scores, which are kept apart from the overall scores
 (the overall asks how good the content is; the skim asks how much a hurried reader gets).
+
+**Checking the longer-look model** (`research/reviewer/long_validate.py` and `.mjs`; mean absolute error, in points of share of looking, over the depths 540, 1,080, 1,620, 2,160 and 3,240 px,
+against AdSERP's own gaze in the first T seconds, over the 2,327 to 641 trials watched at least that long). Position only. The scroll speeds come from the same trials, so this checks the shape over depth and time,
+not that portfolios are read like results pages:
+
+| Model | 5 s | 10 s | 20 s | 30 s | All |
+| --- | --- | --- | --- | --- | --- |
+| Milisavljevic's scroll speed (the first model) | 1.9 | 3.8 | 16.9 | 25.5 | 12.0 |
+| AdSERP median scroller, all trials | 1.9 | 3.0 | 5.1 | 6.9 | 4.2 |
+| Median of those still looking at T | 1.9 | 2.6 | 5.0 | 6.7 | 4.1 |
+| **Average over the 10th, 30th, 50th, 70th and 90th percentile scrollers (used)** | 1.9 | 1.3 | 1.5 | 4.8 | 2.4 |
+| Looking pulled toward the middle of the window once scrolling (AdSERP and students' gaze relative to the window) | worse at every time | | | | |
+
+The last was tried and not used: the page-level looking stays high on the page. The 5 s error is the glance map's (SERPs are top-heavy). Past 30 s the sample is thin and the scrolling is extended, which is a guess.
 
 | Source | What it measured | Used for |
 | --- | --- | --- |
-| AdSERP, Latifzadeh, Gwizdka and Leiva, SIGIR 2025, [zenodo 15236546](https://zenodo.org/records/15236546) (CC BY 4.0); numbers in `research/datasets/gaze/adserp_scroll.json` | 47 people shopping on 2,775 Google results pages (median 2,732 px, 20 s a page), gaze and scroll logged | The slower scroll speed (`attention.js`, profile "task"): the page had moved 0 / 150 / 300 / 500 px at 5 / 10 / 15 / 30 s (median), then the last rate carried on, a guess. A shopping task, so people stopped when they had their answer |
+| AdSERP, Latifzadeh, Gwizdka and Leiva, SIGIR 2025, [zenodo 15236546](https://zenodo.org/records/15236546) (CC BY 4.0); the fixation table and scroll logs are in `work/datasets/gaze/`, numbers in `research/datasets/gaze/adserp_scroll.json` | 47 people shopping on 2,775 Google results pages (median 2,732 px, 20 s a page), gaze and scroll logged | The scroll speed (`attention.js`, `SCROLL`): how far the window had scrolled by 5, 10, 15, 20 and 30 s for viewers still looking then, at the 10th to the 90th percentile (`research/reviewer/adserp_scroll_quantiles.json`): the median had scrolled 200 / 500 / 700 / 1,100 px at 10 / 15 / 20 / 30 s; the 10th percentile 0 / 0 / 0 / 300, the 90th 950 / 1,312 / 1,574 / 1,796. A shopping task, on results pages: not a hiring manager reading a portfolio |
 | Pina et al. 2023 (MAKE 5(3):38), analysed in `research/datasets/resumes/pina_decisions.md` | 196 recruiters, 2,043 views of 30 computer science resumes | The time a resume is read: median 19.8 s (p10 to p90 5.7 to 43.4 s). The resume Fit is scored on simulated recruiters at 20 s, whatever the buttons say, the time its percentiles were worked out at |
 | Ladders, 2012 and 2018 (press reports of company studies, not checked against the originals) | 30 recruiters | 6 then 7.4 s for the first look at a resume: the resume skim score is read at 7.4 s |
 | Salem et al., figshare 35051584; ETTAC 2026, zenodo 20764568 | 89 students and 121 participants browsing the open web | Looked at, not used for scrolling: gaze in screen coordinates, no scroll position. Students' page visits: median 45.5 s, 58% under 60 s |
 
 - **Portfolio skim score** (`portfolio.js`, `skim`): of seven things (name, a way to reach you, a resume link, a link to code or something live, the first three projects) on the home
-  page, the share on screen within 55 s (Presentum's average) at the slower scroll speed, and up to the share at the faster. A thing on another page counts as missed. In view is not read.
-- **Resume skim score** (`page.js`): of the skills that count, the share the simulated recruiters notice in 7.4 s; the same at 20 and 60 s is shown beside it.
+  page, the share on screen within 55 s (Presentum's average) for the median scroller, with the 10th (slow) and 90th (fast) percentile as the range. A thing on another page is noted as a click away and counted as missed. In view is not read.
+- **Resume skim score** (`page.js`): of the skills that count, the share the simulated recruiters notice in 7.4 s; the same at 20 and 60 s is shown beside it. `research/resumes/time_check.mjs` runs the resume model at each time on the slider (5 to 60 s) over real resumes:
+  visibility, the share of lines read and fixations all rise smoothly with time (on 29 resumes, Software: visibility 2.9, 4.7, 6.8, 11.0, 14.1, 18.6, 23.3, 27.1% at 5, 7.4, 10, 15, 20, 30, 45, 60 s). It is not a check against recruiters.
 - Limits: neither speed is a recruiter reading a portfolio, the resume model was fitted to one study of recruiters reading computer science resumes, and no dataset links either skim score to interviews.
 
 ## 2. What employers say they look at on a GitHub profile

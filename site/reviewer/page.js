@@ -1,6 +1,7 @@
 // The resume check: a heatmap of where recruiters look, next to one recruiter's list for the role.
 
 import { Viewer, simulate } from "./heatmap.js";
+import { timeSlider } from "./timeslider.js";
 import { check, clarity, degreeFit, degreeScore, habits, mostRead, overall, totals, WEIGHTS, worth } from "./check.js";
 import { LISTED_ROLES as LISTED, askedFound as foundOf, askedOf, beats, scoreRole } from "./score.js";
 import { quality, WEIGHTS as QUALITY_WEIGHTS } from "./quality.js";
@@ -328,7 +329,7 @@ function results() {
 }
 
 function show() {
-  document.querySelectorAll("#times button").forEach((b) => b.setAttribute("aria-pressed", +b.dataset.s === seconds));
+  timer.set(seconds);
   viewer.show(seconds);
   $("#play").textContent = "Watch a scan";
   results();
@@ -389,7 +390,11 @@ addEventListener("drop", (e) => {
 
 // ---------------------------------------------------------------- controls
 
-$("#times").addEventListener("click", (e) => { const s = e.target.dataset.s; if (s) { seconds = +s; show(); } });
+// Ticks the same distance apart. 7.4 is Ladders' first look and 20 the median time on a resume (Pina et al.); the model was fitted to views of 5.7 to 43 s (their 10th to 90th percentile),
+// so 60 s is past it.
+const timer = timeSlider($("#times"), [5, 7.4, 10, 15, 20, 30, 45, 60].map((s) => ({ value: s, label: `${s}s`, title: `${s} seconds` })), {
+  value: seconds, label: "How many seconds the recruiter looks, for the picture", onChange: (s) => { seconds = s; show(); },
+});
 $("#hide").addEventListener("click", () => colors(document.body.classList.contains("bare")));
 $("#play").addEventListener("click", () => {
   if ($("#play").textContent !== "Watch a scan") return show();

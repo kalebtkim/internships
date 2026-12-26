@@ -57,6 +57,3 @@
 #portfolio-mode .reach thead th { color: var(--ink-soft); font-size: 12.5px; border-top: 0; }
 #portfolio-mode #p-reach { position: absolute; left: 0; right: 0; z-index: 3; height: 0; border-top: 2px dashed var(--accent); pointer-events: none; }
 #portfolio-mode #p-reach::after { content: attr(data-label); position: absolute; right: 8px; top: 0; padding: 2px 8px; font-size: 12px; color: var(--page); background: var(--accent); border-radius: 0 0 6px 6px; }
-/* eight times do not fit a phone in a row: they wrap, and the switch may be as wide as the screen but no wider */
-#portfolio-mode #p-times { flex-wrap: wrap; max-width: 100%; }
-@media (max-width: 600px) { #portfolio-mode #p-times button { padding: 0 9px; min-height: 36px; } }

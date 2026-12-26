@@ -214,3 +214,24 @@ label.link:has(input:focus-visible) { outline: 2px solid var(--accent); outline-
 .posting-strip b { font-weight: 400; color: var(--ink); }
 .posting-strip .link { color: var(--ink); background: var(--under); cursor: pointer; }
 #p-play { min-width: 128px; font-variant-numeric: tabular-nums; }
+
+/* the time slider: stops the same distance apart, a label under each */
+.timeslider { --thumb: 18px; flex: 1 1 340px; min-width: 260px; max-width: 640px; padding: 4px 18px 0; box-sizing: border-box; }
+.timeslider input[type="range"] { appearance: none; display: block; width: 100%; height: var(--thumb); margin: 0; padding: 0; background: transparent; cursor: pointer; --fill: 0%; }
+.timeslider input[type="range"]::-webkit-slider-runnable-track { height: 4px; background: linear-gradient(to right, var(--ink-soft) var(--fill), #3a3a45 var(--fill)); border-radius: 2px; }
+.timeslider input[type="range"]::-moz-range-track { height: 4px; background: #3a3a45; border-radius: 2px; }
+.timeslider input[type="range"]::-moz-range-progress { height: 4px; background: var(--ink-soft); border-radius: 2px; }
+.timeslider input[type="range"]::-webkit-slider-thumb { appearance: none; width: var(--thumb); height: var(--thumb); margin-top: calc((4px - var(--thumb)) / 2); background: var(--ink); border: 0; border-radius: 50%; }
+.timeslider input[type="range"]::-moz-range-thumb { width: var(--thumb); height: var(--thumb); background: var(--ink); border: 0; border-radius: 50%; }
+.timeslider input[type="range"]:focus-visible { outline: none; }
+.timeslider input[type="range"]:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--accent, #8ab4ff); outline-offset: 2px; }
+.timeslider input[type="range"]:focus-visible::-moz-range-thumb { outline: 2px solid var(--accent, #8ab4ff); outline-offset: 2px; }
+/* each label is centred on where the thumb sits for that stop: the thumb's centre runs from half a thumb in to half a thumb from the end */
+.timeslider .ticks { position: relative; display: flex; justify-content: space-between; margin: 0 calc(var(--thumb) / 2); height: 30px; }
+.timeslider .ticks button { position: relative; flex: 0 0 28px; width: 28px; height: 30px; margin: 0 -14px; padding: 0; font-size: 12px; line-height: 1; color: var(--ink-faint); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.timeslider .ticks button::before { content: ""; position: absolute; left: 50%; top: 2px; width: 1px; height: 6px; background: #4a4a56; }
+.timeslider .ticks button span { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); }
+.timeslider .ticks button { min-height: 0; }
+.timeslider .ticks button:hover, .timeslider .ticks button.on { color: var(--ink); }
+.timeslider .ticks button.on::before { background: var(--ink); width: 2px; margin-left: -0.5px; }
+@media (max-width: 600px) { .timeslider { flex-basis: 100%; max-width: none; } .timeslider .ticks button { font-size: 11px; } }

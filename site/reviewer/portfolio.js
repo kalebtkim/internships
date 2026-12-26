@@ -281,11 +281,25 @@ export function visit(page, pick) {
 /**
  * The skim score: of the things a visitor should get from a portfolio, how many are on screen within the time a hiring manager typically spends, taking the
  * home page only (anything a visitor must click to find is counted as not seen). The things: the name, a way to reach you, a resume link, a link to code or
- * something live, and the first three projects. "On screen" is not read, and the viewer is a model: see attention.js for the two scroll speeds, the slower
- * (a task: AdSERP) and the faster (free viewing of long pages: Milisavljevic). score counts what the slower reaches, upTo what the faster does.
+ * something live, and the first three projects. "On screen" is not read, and the viewer is a model: the page is scrolled at the speeds people scrolled
+ * Google results pages while shopping (AdSERP; attention.js has the data and what is wrong with using it for portfolios). score is for the viewer at the
+ * median speed, low for the one at the 10th percentile (slow), high for the 90th (fast). Each item has the seconds until it is on screen at those speeds.
  * seconds: 55, the average of 16 hiring managers over 243 portfolio applications (Presentum); under 50 s a decision in the same kind of study (Vasilev).
  */
 export const SKIM_SECONDS = 55;
+/** The path of the first other page read that has this thing (a click away from the home page, so not counted in the skim), or null. */
+function elsewhere(a, id) {
+  const has = (r) => {
+    const f = r.facts, n = id.startsWith("project") ? +id.slice(7) : 0;
+    if (id === "who") return r.groups.who.elements.length > 0;
+    if (id === "contact") return r.groups.contact.elements.length > 0;
+    if (id === "resume") return f.resume;
+    if (id === "code") return f.links.some((l) => l.kind === "repo") || f.live.length > 0;
+    return f.projects.items.length >= n;
+  };
+  const r = a.reviews.slice(1).find(has);
+  try { return r?.url ? new URL(r.url).pathname : r ? "another page" : null; } catch { return r ? "another page" : null; }
+}
 export function skim(a, { seconds = SKIM_SECONDS } = {}) {
   const f = a.reviews[0].facts, g = a.home.groups, top = (rects) => (rects.length ? Math.min(...rects.map((r) => r[3])) : null);
   const items = [
@@ -294,9 +308,12 @@ export function skim(a, { seconds = SKIM_SECONDS } = {}) {
     { id: "resume", label: "A resume link", y: top(f.links.filter((l) => RESUME.test(l.text) || (/\.pdf(?:$|[?#])/i.test(l.href) && RESUME.test(l.href))).map((l) => l.rect)) },
     { id: "code", label: "A link to code or something live", y: top([...f.links.filter((l) => l.kind === "repo").map((l) => l.rect), ...f.live.map((l) => l.rect)]) },
     ...[0, 1, 2].map((i) => ({ id: `project${i + 1}`, label: `Project ${i + 1}${f.projects.items[i] ? `: ${f.projects.items[i].text.slice(0, 40)}` : ""}`, y: f.projects.items[i]?.rect[3] ?? null })),
-  ].map((it) => ({ ...it, fast: it.y == null ? null : secondsToReach(it.y, "free"), slow: it.y == null ? null : secondsToReach(it.y, "task") }));
+  ].map((it) => {
+    const at = (q) => (it.y == null ? null : secondsToReach(it.y, q));
+    return { ...it, slow: at(0.1), typical: at(0.5), fast: at(0.9), elsewhere: it.y == null ? elsewhere(a, it.id) : null };
+  });
   const within = (key) => items.filter((it) => it[key] != null && it[key] <= seconds).length / items.length;
-  return { seconds, items, score: within("slow"), upTo: within("fast") };
+  return { seconds, items, score: within("typical"), low: within("slow"), high: within("fast") };
 }
 
 export { density, reachError };

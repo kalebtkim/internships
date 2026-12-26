@@ -5,6 +5,7 @@ import { scanPath } from "./scan.js";
 import { DATA } from "./attention-data.js";
 import { clean, show } from "./read.js";
 import { pacer } from "./pace.js";
+import { timeSlider } from "./timeslider.js";
 import { pickPages } from "./crawl.js";
 import { SOURCES as SITE_SOURCES, WEIGHTS as SITE_WEIGHTS, assess, overall as siteOverall, review as reviewSite, skim, topFixes } from "./portfolio.js";
 import { LimitError, WEIGHTS as GITHUB_WEIGHTS, load as loadGithub, parseTarget, review as reviewGithub } from "./github.js";
@@ -102,13 +103,13 @@ function draw() {
     paint(heat, pageDensity(seconds, h, (offset) => density(7, slicer ? slicer(offset * px) : null)), width * scale, height * scale, meta);
     heat.style.height = `${height * scale}px`;
     const depth = reachedDepth(seconds, h);
-    if (depth < h - 1) { line.hidden = false; line.style.top = `${depth * px * scale}px`; line.dataset.label = `A fast scroller gets about this far in ${seconds >= 60 ? `${seconds / 60} min` : `${seconds} s`}`; }
+    if (depth < h - 1) { line.hidden = false; line.style.top = `${depth * px * scale}px`; line.dataset.label = `The median scroller gets about this far in ${seconds >= 60 ? `${seconds / 60} min` : `${seconds} s`}`; }
   } else {
     paint(heat, density(seconds, seconds > 1 ? (picture ? features : siteFeatures) : null), width * scale, first * scale, meta, first / height);
     heat.style.height = `${first * scale}px`;
   }
   root.classList.toggle("visit", view === "visit");
-  $("#p-times").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.s) === String(view === "visit" ? "visit" : seconds)));
+  timer.set(view === "visit" ? "visit" : seconds);
 }
 
 /** Sizes the frame or picture to the desk and keeps the heat on it. */
@@ -229,19 +230,21 @@ function firstHTML(a) {
 }
 /** A time like "12 s", or "–" for a thing that is not on the page or not reached in 4 minutes. */
 const secText = (t) => (t == null ? "–" : t < 1 ? "at once" : t >= 60 ? `${(t / 60).toFixed(1)} min` : `${Math.round(t)} s`);
-const range = (a, b) => (a == null && b == null ? "–" : a === b ? secText(a) : `${secText(b)} to ${secText(a)}`);
-/** The skim score and how far down a viewer gets, for the home page. Both rest on a model of scrolling from two studies: see attention.js. */
+const px = (d) => `${Math.round(d).toLocaleString("en-US")} px`;
+/** The skim score and how far down a viewer gets, for the home page. Both rest on a model of scrolling from one study: see attention.js. */
 function reachHTML(a) {
   const s = skim(a), p = site.pages[site.current], h = p.page.height, projects = a.reviews[site.current].facts.projects.items;
-  const things = s.items.map((i) => `<tr><th scope="row">${esc(i.label)}</th><td>${i.y == null ? "not on the home page" : `${Math.round(i.y).toLocaleString("en-US")} px down`}</td><td>${i.y == null ? "–" : range(i.slow, i.fast)}</td></tr>`).join("");
+  const when = (i) => (i.typical == null ? "–" : i.slow === i.fast ? secText(i.typical) : `${secText(i.typical)} (${secText(i.fast)} fast, ${secText(i.slow)} slow)`);
+  const things = s.items.map((i) => `<tr><th scope="row">${esc(i.label)}</th><td>${i.y == null ? (i.elsewhere ? `not on the home page; on ${esc(i.elsewhere)}, a click away` : "not on the home page") : `${px(i.y)} down`}</td><td>${i.y == null ? "–" : when(i)}</td></tr>`).join("");
+  const count = (d) => projects.filter((i) => i.rect[3] <= d).length;
   const depth = [7, 15, 30, 60, 120].map((t) => {
-    const slow = reachedDepth(t, h, "task"), fast = reachedDepth(t, h, "free"), n = (d) => projects.filter((i) => i.rect[3] <= d).length;
-    return `<tr><th scope="row">${secText(t)}</th><td>${slow >= h - 1 ? `${Math.round(h).toLocaleString("en-US")} px (the whole page)` : `${Math.round(slow).toLocaleString("en-US")} to ${Math.round(fast).toLocaleString("en-US")} px${fast >= h - 1 ? " (the whole page at the fast end)" : ""}`}</td><td>${projects.length ? `${n(slow) === n(fast) ? n(slow) : `${n(slow)} to ${n(fast)}`} of ${projects.length}` : "–"}</td></tr>`;
+    const slow = reachedDepth(t, h, 0.1), mid = reachedDepth(t, h, 0.5), fast = reachedDepth(t, h, 0.9);
+    return `<tr><th scope="row">${secText(t)}</th><td>${mid >= h - 1 ? `the whole page (${px(h)})` : `${px(mid)} (${px(slow)} slow, ${px(fast)} fast)`}</td><td>${projects.length ? `${count(mid)} of ${projects.length}` : "–"}</td></tr>`;
   }).join("");
-  return `<p><b>Skim score ${pct(s.score)}</b>, up to ${pct(s.upTo)}. Of seven things a visitor should get from a home page, how many are on screen within ${s.seconds} seconds: the slower scroller reaches ${Math.round(s.score * 7)}, the faster ${Math.round(s.upTo * 7)}. On screen is not read, and a thing that needs a click to find counts as missed.</p>
-    <table class="reach"><caption>When each thing comes into view, from the faster to the slower scroller</caption><thead><tr><th>Thing</th><th>Where on the page</th><th>In view after</th></tr></thead><tbody>${things}</tbody></table>
-    <table class="reach"><caption>How far down a viewer gets, on the page shown (${Math.round(h).toLocaleString("en-US")} px tall)</caption><thead><tr><th>Time</th><th>Seen down to, slower to faster</th><th>Projects above that</th></tr></thead><tbody>${depth}</tbody></table>
-    <p class="quiet">Two studies set the scrolling. Slower: 47 people shopping on Google results pages scrolled about 13 px a second after the first few seconds (AdSERP, the median; they stopped once they had their answer). Faster: 139 people freely viewing long pages scrolled about 110 px a second (Milisavljevic et al.). Neither is a recruiter reading a portfolio, so the truth for a hiring manager may lie anywhere near or outside that range. The ${s.seconds} seconds is what hiring managers report: 55 on average (Presentum, 16 of them, 243 portfolio applications), under 50 a decision (Vasilev), one to two minutes (UXfolio).</p>`;
+  return `<p><b>Skim score ${pct(s.score)}</b>, from ${pct(s.low)} for a slow scroller to ${pct(s.high)} for a fast one. Of seven things a visitor should get from a home page, how many are on screen within ${s.seconds} seconds. On screen is not read, and a thing that needs a click to find counts as missed.</p>
+    <table class="reach"><caption>When each thing comes into view (the median scroller)</caption><thead><tr><th>Thing</th><th>Where on the page</th><th>In view after</th></tr></thead><tbody>${things}</tbody></table>
+    <table class="reach"><caption>How far down the median scroller gets, on the page shown (${px(h)} tall)</caption><thead><tr><th>Time</th><th>Seen down to</th><th>Projects above that</th></tr></thead><tbody>${depth}</tbody></table>
+    <p class="quiet">How fast people scroll comes from one study: 47 people shopping on Google results pages, their scrolling logged (AdSERP). Of the viewers still looking at 30 seconds, the median had scrolled 1,100 px, the slowest tenth 300 and the fastest tenth 1,800. That is not a hiring manager reading a portfolio, so a real reader may scroll faster or slower than these. The picture averages over the five speeds. Against the study's own gaze, depth by depth, the model is off by 1 to 5 points at 5 to 30 seconds; past 30 seconds it extends the last rate. The ${s.seconds} seconds is what hiring managers report: 55 on average (Presentum, 16 of them, 243 portfolio applications), under 50 a decision (Vasilev), one to two minutes (UXfolio).</p>`;
 }
 /** One row per page read, with a button to put its picture and heat on the desk, and what it shows in its own first seconds. */
 function pagesHTML(a) {
@@ -270,7 +273,7 @@ function siteResults() {
     <h2 class="what">${esc(site.pages[0].page.title || new URL(site.pages[0].page.url).hostname)}</h2>
     ${hero(o, "Overall for this portfolio")}
     <div class="nums${a.role ? " five" : " four"}">${cell("First seconds", a.parts.first, `how well your name, your work and a way to reach you are placed on the home page for the first ${secs(scored())}, as a share of the best spot for things their size, give or take ${points(a.margin)}`)}${cell("Projects", a.parts.projects, "of what reviewers look for in the work: three projects, code, a live demo, tools named, a result, what you did")}${cell("Reach", a.parts.reach, "of what tells them what you do and lets them reach you: headline, email, resume, profiles, a live site")}${cell("Reliability", a.parts.reliability, "of the checks that it works pass: links, text without scripts, phones, page standards. It only holds the score back")}${a.role ? roleCell({ role: a.role, parts: a.parts }) : ""}</div>
-    <div class="quality"><b>${pct(sk.score)}</b><div><h3>Skim score</h3><span>of the seven things a visitor should get from your home page (name, a way to reach you, resume, code or live link, three projects), the share on screen within ${sk.seconds} seconds of scrolling at a slow pace</span><p class="qrange">Up to ${pct(sk.upTo)} at a fast pace. Separate from the overall score: it asks how much a hurried reader gets to, not how good the work is.</p></div></div>
+    <div class="quality"><b>${pct(sk.score)}</b><div><h3>Skim score</h3><span>of the seven things a visitor should get from your home page (name, a way to reach you, resume, code or live link, three projects), the share on screen within ${sk.seconds} seconds for a scroller at the median pace</span><p class="qrange">Between ${pct(sk.low)} (a slow scroller) and ${pct(sk.high)} (a fast one). Separate from the overall score: it asks how much a hurried reader gets to, not how good the work is.</p></div></div>
     <p class="quiet sub">${photoNote ? `${esc(photoNote)} ` : ""}${site.pages.length > 1 ? `${site.pages.length} pages read.` : "One page read."} ${real ? "The colours are drawn on a photograph of the page taken by a real browser, and its contrast and edges feed the model." : siteFeatures && seconds > 1 ? "The colours also read your screenshot's contrast and edges." : `Without a photograph the first seconds are estimated from where things sit, so a page that does not fill the screen is under-estimated. <label class="link">Add a screenshot<input class="sr" type="file" accept="image/*" data-for="site"></label> of the top of this page for the page's contrast and edges.`}${site.reading ? ` <b>${esc(site.reading)}</b>` : ""}</p>
     ${a.nojs ? `<p class="quiet sub">This page has almost no text until its scripts run. A browser read it after they ran, but link previews and crawlers will not.</p>` : ""}
     <section class="fixfirst"><h2>${fixes.length ? "Fix these first" : "Nothing urgent"}<span>${fixes.length}</span></h2>${fixes.length ? `<ol>${fixes.map((x) => `<li><b>${esc(x.label)}</b><p>${esc(x.fix)}</p></li>`).join("")}</ol>` : `<p class="quiet">Every check that counts passes and the home page puts your name, work and contact where viewers look. Read the categories for the detail.</p>`}</section>
@@ -556,11 +559,15 @@ $("#p-form").addEventListener("submit", (e) => {
   return t.kind === "github" ? runGithub(t.user) : runSite(t.url);
 });
 root.addEventListener("change", (e) => { const input = e.target; if (input.matches("input[type=file]")) { (input.dataset.for === "site" ? addSiteShot : runShot)(input.files[0]); input.value = ""; } });
-$("#p-times").addEventListener("click", (e) => {
-  const b = e.target.closest("button"); if (!b || (!site && !picture)) return;
-  stopScan();
-  if (b.dataset.s === "visit") view = "visit"; else { view = "glance"; seconds = +b.dataset.s; if (site) siteResults(); }   // the review changes only across the 7 s line, but its text names the time
-  draw();
+// Ticks the same distance apart; the last is the whole visit (a task, scrolling: Nielsen Norman Group), the rest are looks of that many seconds. Up to 7 s is eye tracking (UEyes), after that a scroll model.
+const timer = timeSlider($("#p-times"), [1, 3, 7, 15, 30, 60, 120, "visit"].map((s) => ({ value: s, label: s === "visit" ? "Whole" : s >= 60 ? `${s / 60}m` : `${s}s`, title: s === "visit" ? "The whole visit" : s >= 60 ? `${s / 60} ${s === 60 ? "minute" : "minutes"}` : `${s} seconds` })), {
+  value: seconds, label: "How long the viewer looks, for the picture",
+  onChange: (s) => {
+    if (!site && !picture) { timer.set(view === "visit" ? "visit" : seconds); return; }
+    stopScan();
+    if (s === "visit") view = "visit"; else { view = "glance"; seconds = s; if (site) siteResults(); }   // the review changes only across the 7 s line, but its text names the time
+    draw();
+  },
 });
 const allCats = () => [...$("#p-results").querySelectorAll("details.cat")];
 const syncToggle = () => { const t = $("#cats-toggle"); if (t) t.textContent = allCats().every((d) => d.open) ? "Collapse all" : "Expand all"; };
