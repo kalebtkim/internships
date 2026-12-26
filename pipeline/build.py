@@ -42,6 +42,9 @@ FAST = re.compile(r"software|\bswe\b|\bsde\b|full[- ]?stack|front[- ]?end|back[-
 FAST_FIELDS = {"Software", "Hardware & electrical", "Robotics & automation", "Aerospace & defense"}
 # The platforms the Cloudflare watcher has a reader for (READERS in worker.js)
 WATCHABLE = ("greenhouse", "ashby", "workday", "lever", "lever-eu", "smartrecruiters", "bamboohr")
+# Workday answers most of what the runner asks it through the relay with a refusal (one run read 39 of 1,136 boards), and the Cloudflare watcher asks it from the same
+# addresses. So the refresh job asks at most this many Workday boards a run, those that hold postings first; the watcher still reads all of them for new finds.
+WORKDAY_PER_RUN = 150
 # What the Worker asks, best first. On the paid plan the 100 hottest come round every 10 s and the rest in turn, a few minutes for the whole list (Workday, which refuses fast
 # askers, is slower); on the free plan the same list takes about 15 minutes. The /status page shows how long a round really takes.
 MAX_WATCH = 4500   # the paid plan reads about 15 boards a second, so the whole list comes round every few minutes (the free plan's 50 requests a round could not)
@@ -256,6 +259,9 @@ def refresh(records, minutes):
     rejected = {k: t for k, t in (json.loads(REJECTED.read_text()) if REJECTED.exists() else {}).items() if NOW - t < REJECT_FOR}
     worth = lambda b: hot[b] * 3 + count[b]
     queue = sorted(every + rest, key=lambda b: -(NOW - polled.get(b, NOW - 86400)) * (1 + min(worth(b), 9)))
+    workday_first = sorted((b for b in queue if b.startswith("workday:")), key=lambda b: not count[b])    # stable: the longest-waiting come first within each group
+    allowed = set(workday_first[:WORKDAY_PER_RUN])
+    queue = [b for b in queue if not b.startswith("workday:") or b in allowed]
     every.sort(key=lambda b: -worth(b))
     print(f"polling {len(every)} hot + {len(rest)} of {len(count)} boards")
     boards_by, queued_by = (collections.Counter(b.split(":")[0] for b in group) for group in (count, queue))

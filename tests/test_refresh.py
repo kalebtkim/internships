@@ -302,6 +302,17 @@ build.refresh({discovered["k"]: discovered}, 1)
 build.NOW = real_now
 assert asked[-1] == ["greenhouse:newco"], asked[-1]
 
+# Workday is asked about at most WORKDAY_PER_RUN boards a run, the ones that hold postings first; other platforms are not held back
+many = {f"workday:w{i}.wd1.myworkdayjobs.com/s": 1 for i in range(build.WORKDAY_PER_RUN + 60)}
+with_posts = list(many)[-5:]                                                          # the last five in list order, which would otherwise be last in the queue
+fresh.boards_from_lists = lambda lists=None: (collections.Counter(), {}) if lists else (collections.Counter({**many, "greenhouse:gh1": 1}), {})
+recs_wd = {f"p{i}": row(f"p{i}", b) for i, b in enumerate(with_posts)}
+build.refresh(recs_wd, 1)
+ask = asked[-1]
+assert sum(b.startswith("workday:") for b in ask) == build.WORKDAY_PER_RUN and "greenhouse:gh1" in ask, (len(ask),)
+assert all(b in ask for b in with_posts), "boards holding postings are asked first"
+fresh.boards_from_lists = lambda lists=None: (collections.Counter(), {})
+
 # validated seed boards: a quant board (weight 3) is asked every run; a plain one waits its turn in the rotation but is still watched live
 import hashlib
 QUANT, PLAIN = "greenhouse:qshop", "greenhouse:plain"
