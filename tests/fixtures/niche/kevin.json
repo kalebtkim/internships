@@ -1,0 +1,118 @@
+{
+ "listings": [
+  {
+   "id": "163c18af-3d6a-42c4-ab26-f53e75178f5e",
+   "company": "Zions Bancorporation",
+   "title": "Intern- Software Engineer",
+   "locations": [
+    "UT - Zions Tech Center, Midvale, Utah",
+    "Midvale, UT"
+   ],
+   "cities": [],
+   "countries": [
+    "United States"
+   ],
+   "remote": "onsite",
+   "family": "Software",
+   "category": "Software",
+   "role": "Software Engineer",
+   "seniority": "intern",
+   "level": "newgrad",
+   "kind": "intern",
+   "eligibility": [
+    "no_sponsorship"
+   ],
+   "minYears": null,
+   "education": null,
+   "pay": null,
+   "applyUrl": "https://zionsbancorp.taleo.net/careersection/joinexternal/jobdetail.ftl?job=071693",
+   "url": "https://trueinterview.io/jobs/zions-bancorporation-intern-software-engineer-163c18af3d6a",
+   "postedAt": "2026-12-23T21:27:01.000Z",
+   "updatedAt": "2026-12-24T20:00:00.000Z"
+  },
+  {
+   "id": "4bff1989-c58c-4588-8a66-690b45740562",
+   "company": "Summit Credit Union",
+   "title": "Summer 2027 - Data Analyst Internship",
+   "locations": [
+    "Cottage Grove, WI",
+    "Cottage Grove, WI, 53527"
+   ],
+   "cities": [],
+   "countries": [
+    "United States"
+   ],
+   "remote": "onsite",
+   "family": "Data & AI",
+   "category": "Data & AI",
+   "role": "Data Analyst",
+   "seniority": "intern",
+   "level": "newgrad",
+   "kind": "intern",
+   "eligibility": [],
+   "minYears": null,
+   "education": null,
+   "pay": null,
+   "applyUrl": "https://recruiting.ultipro.com/SUM1007SUMCU/JobBoard/e30746ba-96e7-4dbb-8472-b4993f78eb75/OpportunityDetail?opportunityId=5be5edf2-807b-4b50-94ea-b60118282351",
+   "url": "https://trueinterview.io/jobs/summit-credit-union-summer-2027-data-analyst-internship-4bff1989c58c",
+   "postedAt": "2026-12-24T16:34:00.000Z",
+   "updatedAt": "2026-12-24T16:34:00.000Z"
+  },
+  {
+   "id": "86b31728-5c84-4246-a072-2d0aa8a5ebdf",
+   "company": "RoboNexis",
+   "title": "Firmware and Software Test Intern",
+   "locations": [
+    "Mequon, WI"
+   ],
+   "cities": [],
+   "countries": [
+    "United States"
+   ],
+   "remote": "onsite",
+   "family": "Software",
+   "category": "Software",
+   "role": "QA Engineer",
+   "seniority": "intern",
+   "level": "newgrad",
+   "kind": "intern",
+   "eligibility": [
+    "no_sponsorship"
+   ],
+   "minYears": null,
+   "education": null,
+   "pay": null,
+   "applyUrl": null,
+   "url": "https://trueinterview.io/jobs/robonexis-firmware-and-software-test-intern-86b317285c84",
+   "postedAt": "2026-12-25T20:16:00.000Z",
+   "updatedAt": "2026-12-25T20:16:00.000Z"
+  },
+  {
+   "id": "878e80e7-87bd-4eb3-93c7-e9067b6e5e50",
+   "company": "Apple",
+   "title": "Software Engineer Intern - Core OS",
+   "locations": [
+    "Shanghai, 200335, China"
+   ],
+   "cities": [],
+   "countries": [
+    "Other"
+   ],
+   "remote": "onsite",
+   "family": "Software",
+   "category": "Software",
+   "role": "Software Engineer",
+   "seniority": "intern",
+   "level": "newgrad",
+   "kind": "intern",
+   "eligibility": [],
+   "minYears": null,
+   "education": null,
+   "pay": null,
+   "applyUrl": "https://jobs.apple.com/en-us/details/200702434/software-engineer-intern-core-os",
+   "url": "https://trueinterview.io/jobs/apple-software-engineer-intern-core-os-878e80e787bd",
+   "postedAt": "2026-12-24T03:58:51.000Z",
+   "updatedAt": "2026-12-24T03:58:51.000Z"
+  }
+ ]
+}

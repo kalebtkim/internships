@@ -15,7 +15,7 @@ const num = (n) => n.toLocaleString("en-US");
 
 // ---------------------------------------------------------------- state
 
-const FRESH = { q: "", posted: 0, role: [], lv: [], lvOnly: false, cat: [], pay: 0, paid: false, dl: "", term: [], st: [], wp: [], sk: [], mj: [], el: [], gpa: 0, ty: [], co: [], sort: "new" };
+const FRESH = { q: "", posted: 0, role: [], lv: [], lvOnly: false, cat: [], ind: [], pay: 0, paid: false, dl: "", term: [], st: [], wp: [], sk: [], mj: [], el: [], gpa: 0, ty: [], co: [], sort: "new" };
 let f = structuredClone(FRESH);
 let meta, rows = [], all = [], shown = 0, openId = null;
 const loaded = new Set();
@@ -57,7 +57,7 @@ function finish(r) {
   r.role = rolesOf(r.t);
   r.heads = heads(r.co);
   const places = r.st.map((i) => `${meta.stateCodes[i]} ${meta.states[meta.stateCodes[i]]}`).join(" ");
-  r.hay = [` ${r.t} `, ` ${r.co} `, ` ${r.loc} ${places} ${["", "on-site onsite", "hybrid", "remote"][r.wp]} `, ` ${meta.cats[r.cat]} ${r.sk.map((i) => meta.skills[i]).join(" ")} ${r.mj.map((i) => meta.majors[i]).join(" ")} ${r.term.join(" ")} `]
+  r.hay = [` ${r.t} `, ` ${r.co} `, ` ${r.loc} ${places} ${["", "on-site onsite", "hybrid", "remote"][r.wp]} `, ` ${meta.cats[r.cat]} ${meta.industries?.[r.ind] || ""} ${r.sk.map((i) => meta.skills[i]).join(" ")} ${r.mj.map((i) => meta.majors[i]).join(" ")} ${r.term.join(" ")} `]
     .map((s) => s.toLowerCase().replace(/[^\p{L}\p{N}+#.]+/gu, " "));
   return r;
 }
@@ -72,7 +72,7 @@ async function loadSet(part) {
   for (let i = 0; i < c.id.length; i++) {
     out.push(finish({
       id: c.id[i], t: c.t[i], co: v.co[c.co[i]], site: meta.sites?.[c.co[i]] || "", loc: c.loc[i], st: c.st[i], wp: c.wp[i], hr: c.hr[i], post: c.post[i], seen: c.seen[i], ok: c.ok[i], dl: c.dl[i],
-      lv: c.lv[i], ug: c.ug[i], cat: c.cat[i], term: c.term[i].map((x) => v.term[x]), wk: c.wk[i], gpa: c.gpa[i], fl: c.fl[i], sk: c.sk[i], mj: c.mj[i], src: v.src[c.src[i]], url: c.url[i], n: c.n[i],
+      lv: c.lv[i], ug: c.ug[i], cat: c.cat[i], ind: c.ind ? c.ind[i] : -1, term: c.term[i].map((x) => v.term[x]), wk: c.wk[i], gpa: c.gpa[i], fl: c.fl[i], sk: c.sk[i], mj: c.mj[i], src: v.src[c.src[i]], url: c.url[i], n: c.n[i],
       file: details, from, to: from + c.len[i] - 1,
     }));
     from += c.len[i];
@@ -183,6 +183,7 @@ function tests() {
     posted: (r) => !f.posted || !!r.post && t - r.at <= f.posted,
     lv: (r) => !mask || !!(r.lv & mask) || (!f.lvOnly && ((wantsUg && r.ug) || (!r.lv && !r.ug))),
     cat: (r) => any(f.cat, (c) => r.cat === c),
+    ind: (r) => any(f.ind, (c) => r.ind === c),
     role: (r) => any(f.role, (x) => r.role.includes(x)),
     pay: (r) => (!f.pay || (r.hr && r.hr[1] >= f.pay)) && (!f.paid || !!r.hr),
     dl: (r) => !f.dl || (f.dl === "has" ? !!r.dl : f.dl === "rolling" ? !!has(r, "rolling") : r.dl && dayMs(r.dl) >= t && dayMs(r.dl) - t < DL[f.dl][1] * DAY),
@@ -197,7 +198,7 @@ function tests() {
   };
 }
 
-const FACETS = { role: (r) => r.role, cat: (r) => [r.cat], lv: (r) => meta.levels.map((_, i) => i).filter((i) => r.lv >> i & 1), term: (r) => r.term, st: (r) => r.st, wp: (r) => [r.wp], sk: (r) => r.sk, mj: (r) => r.mj, ty: (r) => Object.keys(TYPES).filter((k) => TYPES[k][1](r)), co: (r) => [r.co] };
+const FACETS = { role: (r) => r.role, cat: (r) => [r.cat], ind: (r) => [r.ind], lv: (r) => meta.levels.map((_, i) => i).filter((i) => r.lv >> i & 1), term: (r) => r.term, st: (r) => r.st, wp: (r) => [r.wp], sk: (r) => r.sk, mj: (r) => r.mj, ty: (r) => Object.keys(TYPES).filter((k) => TYPES[k][1](r)), co: (r) => [r.co] };
 let counts = {};
 
 function run() {
@@ -230,7 +231,7 @@ const LV_COLOR = ["mid", "good", "sec", "low", "algo", "pink", "bad", "hw", "pla
 const COLOR = {
   posted: () => C.bad, role: (k) => C[ROLES[k][2]], lv: (i) => C[LV_COLOR[i]], cat: (i) => C[CAT_COLOR.find(([, re]) => re.test(meta.cats[i]))?.[0] || "none"], pay: () => C.good, dl: () => C.mid,
   term: (t) => ({ Summer: C.mid, Fall: C.hw, Winter: C.low, Spring: C.good })[t.split(" ")[0]] || C.none, wp: (v) => ({ 3: C.sec, 2: C.algo, 1: C.none })[v], st: () => C.plain,
-  sk: () => C.low, mj: () => C.algo, el: () => C.bad, ty: (v) => v === "unpaid" ? C.bad : C.pink, co: () => C.plain, sort: () => C.plain,
+  sk: () => C.low, mj: () => C.algo, el: () => C.bad, ty: (v) => v === "unpaid" ? C.bad : C.pink, co: () => C.plain, sort: () => C.plain, ind: () => C.plain,
 };
 const color = (k, v) => COLOR[k](v);
 
@@ -257,6 +258,7 @@ const MENUS = [
   ["role", "Role", "Role", ["role"], () => options("role", Object.entries(ROLES).map(([k, [n]]) => [k, n]), { limit: 11, find: "Find a role" })],
   ["lv", "Year", "Your year right now", ["lv", "lvOnly"], () => options("lv", meta.levels.map((n, i) => [i, n]).slice(1, 5), { limit: 20 }) + flip("lvOnly", "Hide jobs that don't name a year")],
   ["cat", "Field", "Field", ["cat"], () => options("cat", sorted("cat", meta.cats), { limit: 10, find: "Find a field" })],
+  ["ind", "Industry", "Employer's industry (approximate)", ["ind"], () => options("ind", sorted("ind", meta.industries), { limit: 10, find: "Find an industry" })],
   ["pay", "Pay", "Pay", ["pay", "paid"], () => `<div class="field"><label for="pay">At least $</label><input id="pay" type="number" min="0" max="200" step="1" inputmode="numeric" data-num="pay" value="${f.pay || ""}" placeholder="0"><span>an hour</span></div>` + flip("paid", "Only jobs that state their pay")],
   ["dl", "Deadline", "Application deadline", ["dl"], () => options("dl", [["", "Any"], ...Object.entries(DL).map(([v, [n]]) => [v, n])], { limit: 20, one: true })],
   ["term", "Season", "Season", ["term"], () => options("term", termList(), { limit: 8 })],
@@ -273,8 +275,10 @@ const termKey = (t) => { const [s, y] = t.split(" "); return +y * 4 + SEASONS.in
 const termList = () => [...new Set([...counts.term.keys(), ...f.term])].sort((a, b) => termKey(a) - termKey(b)).map((t) => [t, t]);
 const changedPart = (p) => JSON.stringify(f[p]) !== JSON.stringify(FRESH[p]);
 
+// The Industry menu needs the build that carries employers' industries; until then (a deploy can come first) it is left out.
+const menus = () => MENUS.filter(([k]) => k !== "ind" || meta.industries);
 function makeMenus() {
-  for (const [k, label, title] of MENUS) {
+  for (const [k, label, title] of menus()) {
     $("#filters").insertAdjacentHTML("beforeend", `<button type="button" class="pick" id="b-${k}" popovertarget="m-${k}"><span>${label}</span><span class="pick-marks"></span></button><div class="menu" id="m-${k}" popover role="group" aria-label="${title}"></div>`);
     const b = $(`#b-${k}`), m = $(`#m-${k}`);
     const place = () => { const r = b.getBoundingClientRect(); m.style.setProperty("--x", `${Math.max(12, Math.min(r.left, document.documentElement.clientWidth - 312))}px`); m.style.setProperty("--y", `${r.bottom + 6}px`); m.style.setProperty("--h", `${innerHeight - r.bottom - 18}px`); };
@@ -302,7 +306,7 @@ function drawMenu(k) {
   if (back) { const el = $(back, m); el?.focus({ preventScroll: true }); if (at !== null) el?.setSelectionRange(at, at); }
 }
 function drawFilters() {
-  for (const [k, label, title, parts] of MENUS) {
+  for (const [k, label, title, parts] of menus()) {
     const b = $(`#b-${k}`), used = parts.filter(changedPart);
     if (k === "sort") b.firstChild.textContent = `Sort: ${SORTS.find((x) => x[0] === f.sort)[1]}`;
     b.classList.toggle("on", used.length > 0);
@@ -322,6 +326,7 @@ function chipList() {
   f.lv.forEach((i) => c.push([meta.levels[i], drop("lv", i)]));
   if (f.lvOnly) c.push(["Names a year", drop("lvOnly")]);
   f.cat.forEach((i) => c.push([meta.cats[i], drop("cat", i)]));
+  f.ind.forEach((i) => c.push([meta.industries[i], drop("ind", i)]));
   if (f.pay) c.push([`$${f.pay}/hr or more`, drop("pay")]);
   if (f.paid) c.push(["States pay", drop("paid")]);
   if (f.dl) c.push([`Deadline: ${DL[f.dl][0].toLowerCase()}`, drop("dl")]);
@@ -338,7 +343,7 @@ function chipList() {
 }
 
 // Names, not positions, go in the address, so a saved link survives a change to the lists.
-const NAMES = { lv: () => meta.levels, cat: () => meta.cats, st: () => meta.stateCodes, sk: () => meta.skills, mj: () => meta.majors };
+const NAMES = { lv: () => meta.levels, cat: () => meta.cats, ind: () => meta.industries, st: () => meta.stateCodes, sk: () => meta.skills, mj: () => meta.majors };
 function toHash() {
   const p = new URLSearchParams();
   for (const k in FRESH) {
@@ -473,7 +478,7 @@ ${spec("Deadline", r.dl ? dateText(dayMs(r.dl), { weekday: "short", month: "shor
 ${spec("Posted", r.post ? (r.post % DAY ? new Date(r.post * 1000).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : dateText(r.post + DAY / 2)) : `The employer gives no date<span class="quote">It was already open ${dateText(r.seen)} and may be older</span>`)}
 ${spec("Last confirmed open", r.ok ? ago(r.ok) : "")}
 ${spec("Season", esc(r.term.join(", ")))}
-${spec("Field", esc(meta.cats[r.cat]))}
+${spec("Field", esc(meta.cats[r.cat]))}${meta.industries && r.ind >= 0 ? spec("Industry", esc(meta.industries[r.ind])) : ""}
 ${spec("Minimum GPA", r.gpa ? r.gpa.toFixed(1) : "")}
 ${spec("Work authorization", visa)}
 ${spec("Hours and extras", extras)}

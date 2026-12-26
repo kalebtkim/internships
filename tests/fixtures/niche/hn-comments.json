@@ -1,0 +1,33 @@
+{
+ "nbPages": 1,
+ "hits": [
+  {
+   "objectID": "50736914",
+   "parent_id": 50716606,
+   "story_id": 50716606,
+   "comment_text": "<i>Stellar Science</i> | Hybrid (USA) Albuquerque NM, Washington DC (Tysons VA), Dayton OH | Full time, interns&#x2F;co-ops | U.S. citizenship required | <a href=\"https:&#x2F;&#x2F;www.stellarscience.com\" rel=\"nofollow\">https:&#x2F;&#x2F;www.stellarscience.com</a><p><i>Company</i>: We&#x27;re a small scientific software development company that develops custom scientific and engineering analysis applications in domains including: space situational awareness (monitoring the locations, health and status of on-orbit satellites), image simulation, high power microwave systems, modeling and simulation, laser systems modeling, AI&#x2F;ML including physics-informed neural networks (PINN), human body thermoregulation, computer vision and image processing, high performance computing (HPC), computer aided design (CAD), and more. All exciting applications and no CRUD. We emphasize high quality code and lightweight processes that free software engineers to be productive.<p><i>Experience</i>: Except for interns, we currently require a Bachelors degree in physics, engineering, math, computer science, or a related field. Masters or PhD is a plus. (Roughly 25% of our staff have PhDs.)<p><i>Technologies</i>: Lots of C++23, Qt 6.9, CMake, git, OpenGL, CUDA, Boost, Jenkins. Windows and Linux, msvc&#x2F;gcc&#x2F;clang&#x2F;clangcl. AI&#x2F;ML and analysis projects use Python and C++. Web projects use Java and TypeScript&#x2F;React. We have several AI-focused projects, but we&#x27;re a bit behind the curve on developer AI adoption, and we&#x27;re okay with that.<p><i>Apply online</i>: at <a href=\"https:&#x2F;&#x2F;www.stellarscience.com&#x2F;careers&#x2F;\" rel=\"nofollow\">https:&#x2F;&#x2F;www.stellarscience.com&#x2F;careers&#x2F;</a>.",
+   "created_at": "2026-12-02T21:56:24Z"
+  },
+  {
+   "objectID": "50725947",
+   "parent_id": 50716606,
+   "story_id": 50716606,
+   "comment_text": "Seeing Systems | Software Engineering Intern (OCaml) | London, UK | ONSITE | \u00a32,500-\u00a33,000&#x2F;month<p>We build autonomous drones and the software that flies them in swarms.<p>Most of our code is OCaml, our CTO is ex-Jane Street. We also write Python for perception and TypeScript for UIs.<p>OCaml experience is a plus, as is functional programming in any language (Haskell, F#, Scala). We are hiring people based in the UK.<p>Apply: <a href=\"https:&#x2F;&#x2F;www.ycombinator.com&#x2F;companies&#x2F;seeing-systems&#x2F;jobs&#x2F;pBZFivv-software-engineering-intern\">https:&#x2F;&#x2F;www.ycombinator.com&#x2F;companies&#x2F;seeing-systems&#x2F;jobs&#x2F;pB...</a>",
+   "created_at": "2026-12-02T06:44:35Z"
+  },
+  {
+   "objectID": "50723980",
+   "parent_id": 50716606,
+   "story_id": 50716606,
+   "comment_text": "Robo OI | Bioengineering Research Intern, Content Creator Intern | San Francisco, CA | ONSITE | INTERNS (paid, Winter 2026 to 2027) | <a href=\"https:&#x2F;&#x2F;robooi.bio&#x2F;careers\" rel=\"nofollow\">https:&#x2F;&#x2F;robooi.bio&#x2F;careers</a><p>Robo OI is an early-stage research startup exploring the intersection of biological intelligence, artificial intelligence and robotics. We use living human neurons (organoid intelligence) as a training instrument for robots. Our aim is to teach robots to adapt with fewer real-world trials, and to deliver what is learned as ordinary software that the robot runs on its own hardware.<p>We are hiring two paid interns in San Francisco, starting mid-December 2026, for about 7 weeks:<p>- Bioengineering Research Intern: neuronal cell culture, optogenetics, electrophysiology, microelectrode arrays and neural data analysis (Python, MATLAB or R). <a href=\"https:&#x2F;&#x2F;robooi.bio&#x2F;careers&#x2F;1\" rel=\"nofollow\">https:&#x2F;&#x2F;robooi.bio&#x2F;careers&#x2F;1</a><p>- Content Creator Intern: record the team&#x27;s work and turn it into videos, graphics and posts across our channels. <a href=\"https:&#x2F;&#x2F;robooi.bio&#x2F;careers&#x2F;2\" rel=\"nofollow\">https:&#x2F;&#x2F;robooi.bio&#x2F;careers&#x2F;2</a><p>For selected interns we cover round-trip flights to and from San Francisco, accommodation and meals, plus hourly pay. Candidates on CPT and OPT are supported.<p>Apply through the form on each role&#x27;s page.",
+   "created_at": "2026-12-02T01:51:23Z"
+  },
+  {
+   "objectID": "50719162",
+   "parent_id": 50716855,
+   "story_id": 50716606,
+   "comment_text": "Hi! regarding the Winter Jan-March 2027 interns, can I do a remote internship here from India? (UTC + 05:30)",
+   "created_at": "2026-12-01T18:44:21Z"
+  }
+ ]
+}

@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0e0e11">
+<meta name="robots" content="noindex">
+<title>Status - Internships - Kaleb Kim</title>
+<link rel="icon" href="img/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="img/favicon-32.png" sizes="32x32">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="status.css">
+</head>
+<body>
+<a class="skip" href="#overview">Skip to the numbers</a>
+
+<header class="bar">
+  <a class="home" href="/" aria-label="Internships"><img class="cube" src="img/mark-light.svg" alt="" width="24" height="24"></a>
+  <nav class="nav" aria-label="Pages">
+    <a href="/">Internships</a>
+    <a href="/reviewer/">Reviewer</a>
+    <a href="/status" aria-current="true">Status</a>
+    <a href="/#alerts">Alerts</a>
+  </nav>
+</header>
+
+<main class="wrap st">
+  <div class="sec-h">
+    <h1>Status</h1>
+    <span class="sec-n" id="sub">Loading</span>
+    <span class="pulse" id="pulse" role="status" aria-live="off"></span>
+  </div>
+
+  <nav class="jump" aria-label="Sections">
+    <a href="#overview">Overview</a><a href="#workers">Workers</a><a href="#platforms">Platforms</a><a href="#freshness">Freshness</a><a href="#coverage">Coverage</a><a href="#activity">Activity</a><a href="#index">Index</a><a href="#pipeline">Pipeline</a><a href="#cost">Cost</a><a href="#incidents">Incidents</a>
+  </nav>
+
+  <div id="banner" class="banner" hidden></div>
+  <section id="overview" aria-label="Overview"></section>
+  <section id="workers" aria-labelledby="h-workers"></section>
+  <section id="platforms" aria-labelledby="h-platforms"></section>
+  <section id="freshness" aria-labelledby="h-freshness"></section>
+  <section id="coverage" aria-labelledby="h-coverage"></section>
+  <section id="activity" aria-labelledby="h-activity"></section>
+  <section id="index" aria-labelledby="h-index"></section>
+  <section id="pipeline" aria-labelledby="h-pipeline"></section>
+  <section id="cost" aria-labelledby="h-cost"></section>
+  <section id="incidents" aria-labelledby="h-incidents"></section>
+
+  <footer class="foot">
+    <p>Numbers come from the watcher on Cloudflare (live, every few seconds), the refresh job on GitHub (every 7 minutes) and a daily comparison with SimplifyJobs' list. Measured values and estimates are labelled; an estimate says what it assumes.</p>
+  </footer>
+</main>
+
+<noscript><p class="wrap">This page needs JavaScript.</p></noscript>
+<script src="status.js" type="module"></script>
+</body>
+</html>

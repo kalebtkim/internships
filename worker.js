@@ -7,6 +7,7 @@
 //   /logo/*      company logos, by web address
 //   /api/relay   Workday requests for the refresh job, made from here because Workday turns GitHub's runners away (relay.js); not behind the password, but only GitHub's token for this repository opens it
 //   /api/live    postings found since the listings were last built
+//   /api/status  what the watcher has been doing, for /status (counters in status.js)
 //   /api/check   is this one posting still open?
 //   /api/page    one web page's HTML, for the portfolio reviewer (pagefetch.js)
 //   /api/snapshot, /api/screenshot  a real browser opens one page and photographs all of it (screenshot.js), only if the BROWSER binding is there
@@ -25,6 +26,8 @@ import { readPosting } from "./posting.js";
 import { countryOf } from "./site/places.js";
 import { fetchVitals } from "./vitals.js";
 import { relay } from "./relay.js";
+import { FROM } from "./accounts.js";
+import { Stats, outcome, ALERT_GAP } from "./status.js";
 export { Accounts } from "./accounts.js";
 
 const DATA = "https://github.com/kalebtkim/internships/releases/download/data/";
@@ -127,6 +130,11 @@ export default {
     if (url.pathname.startsWith("/data/")) return data(url.pathname.slice(6), request, env, ctx);
     if (url.pathname.startsWith("/logo/")) return logo(url.pathname.slice(6), ctx);
     if (url.pathname === "/api/live") return env.WATCHER.getByName("main").fetch("https://watcher/live");
+    if (url.pathname === "/api/status") {
+      const [watcher, mail] = await Promise.all([env.WATCHER.getByName("main").fetch("https://watcher/status").then((r) => r.json()), env.ACCOUNTS.getByName("main").status().catch(() => null)]);
+      const to = env.ALERT_EMAIL || "";
+      return json({ ...watcher, mail, alerting: { enabled: !!(env.RESEND_KEY && to), to: to.replace(/^(.).*(@.*)$/, "$1***$2") } });
+    }
     if (url.pathname === "/api/page") {
       const { success } = await env.CHECK_LIMIT.limit({ key: `page ${request.headers.get("CF-Connecting-IP") || "unknown"}` });
       return success ? json(await fetchPage(url.searchParams.get("u") || "")) : json({ error: "That is too many in a minute. Wait a bit." }, 429);
@@ -179,11 +187,12 @@ export default {
   },
 };
 
-// Every file but meta.json has the build's stamp in its name, so it never changes and can be kept.
-// meta.json is asked for afresh, with the last good copy as the fallback while a new one is being swapped in.
+// Every file but these has the build's stamp in its name, so it never changes and can be kept.
+// These are asked for afresh, with the last good copy as the fallback while a new one is being swapped in.
+const MUTABLE = new Set(["meta.json", "stats.json", "coverage.json"]);
 async function data(path, request, env, ctx) {
   if (!/^[\w.-]+\.jsonl?$/.test(path)) return json({ error: "not found" }, 404);
-  const fixed = path !== "meta.json", source = (env.DATA_URL || DATA) + path;
+  const fixed = !MUTABLE.has(path), source = (env.DATA_URL || DATA) + path;
   const key = new Request(`https://cache.internal/${path}`), range = request.headers.get("Range");
   const send = (r, status = r.status) => new Response(r.body, { status, headers: { "Content-Type": "application/json", "Cache-Control": fixed ? "private, max-age=86400, immutable" : "no-store", ...(r.headers.get("Content-Range") && { "Content-Range": r.headers.get("Content-Range") }) } });
   const keep = (r, seconds) => caches.default.put(key, new Response(r.body, { headers: { "Content-Type": "application/json", "Cache-Control": `public, max-age=${seconds}`, ...(r.headers.get("Content-Length") && { "Content-Length": r.headers.get("Content-Length") }) } }));
@@ -220,7 +229,9 @@ async function logo(host, ctx) {
 
 const GONE = /(?:job|position|posting|opening|requisition|vacancy|role)\b[^.<]{0,40}(?:no longer (?:available|accepting|active|open)|been (?:filled|closed|removed)|expired)|no longer accepting applications/i;
 
+let SUBS = 0;   // requests this Worker has made to other hosts, read by the watcher to count a round's
 async function ask(url, init = {}) {
+  SUBS++;
   return fetch(url, { redirect: "manual", signal: AbortSignal.timeout(9000), ...init, headers: { ...AGENT, ...init.headers } });
 }
 
@@ -387,10 +398,96 @@ export class Watcher extends DurableObject {
     this.asked = 0;
     this.failed = new Map();  // board -> do not ask again before
     this.news = [];           // found this round, for the email alerts
+    this.stats = new Stats(); // counters for /status and the alert emails (status.js)
+    this.loaded = false;      // the counters saved before the last restart have been read back
+    this.savedAt = 0;
+    this.dataUpdated = 0;     // when the build last published, from stats.json
+    this.run = null;          // the build's own numbers (stats.json)
+    this.coverage = null;     // coverage.json: how much of an independent list is found
+    this.assigned = null;     // what each group of lanes was given this round
+  }
+
+  // Every statement that touches the database goes through here so the page can show rows read and written against the plan's allowance.
+  q(text, ...values) {
+    const c = this.sql.exec(text, ...values);
+    this.stats.rows(c?.rowsRead || 0, c?.rowsWritten || 0);
+    return c;
+  }
+
+  async load() {
+    if (this.loaded) return;
+    this.loaded = true;
+    this.stats.restore(await this.ctx.storage.get?.("stats"));
+  }
+
+  liveView() {
+    if (!this.live) {
+      const rows = (text) => this.q(text).toArray();
+      this.live = {
+        jobs: rows("SELECT k, at, row FROM found ORDER BY at DESC LIMIT 300").map((r) => ({ k: r.k, at: r.at, ...JSON.parse(r.row) })),
+        closed: rows("SELECT k FROM closed ORDER BY at DESC LIMIT 2000").map((r) => r.k),
+      };
+    }
+    return this.live;
+  }
+
+  // Everything the /status page draws that comes from here
+  status() {
+    const now = Date.now(), boards = this.boards || [], byKind = {}, names = new Map();
+    for (const b of boards) { byKind[b[0]] = (byKind[b[0]] || 0) + 1; names.set(`${b[0]}:${b[1]}`, b[2]); }
+    const size = now < this.cappedUntil ? FREE : PAID;
+    const snap = this.stats.snapshot(now, {
+      kinds: Object.keys(byKind),
+      watch: { total: boards.length, byKind, listedAt: this.listed, builtAt: this.builtAt },
+      plan: { paid: this.paid, capped: now < this.cappedUntil, cappedUntil: this.cappedUntil, perTick: size.perTick, hot: size.hot, every: EVERY, lanes: { workday: WORKDAY_LANES, lever: 1, fast: 3 } },
+      assigned: this.assigned,
+      freshness: this.stats.freshness(now, boards.map((b) => [`${b[0]}:${b[1]}`, b[0]])),
+      failing: [...this.failed].filter(([, until]) => until > now).sort((a, b) => b[1] - a[1]).slice(0, 25).map(([id, until]) => ({ id, co: names.get(id) || "", until })),
+      failingCount: [...this.failed.values()].filter((until) => until > now).length,
+      recent: this.liveView().jobs.slice(0, 20),
+      relay: { today: this.relayCount, day: this.relayDay, free: RELAY_FREE_DAILY },
+      cost: this.stats.cost(now),
+      run: this.run, coverage: this.coverage, dataUpdated: this.dataUpdated,
+    });
+    // Employer names for the boards the page mentions by id
+    const labels = {};
+    for (const id of [...snap.lanes.flatMap((l) => [l.board, ...l.ring.map((t) => t.b)]), ...snap.freshness.oldest.map((o) => o.id)]) if (id && names.has(id)) labels[id] = names.get(id);
+    return { ...snap, labels };
+  }
+
+  async save() {
+    this.savedAt = Date.now();
+    await this.ctx.storage.put("stats", this.stats.save());
+  }
+
+  async alerts() {
+    const now = Date.now();
+    const due = this.stats.check(now, { lastRoundAt: this.stats.life.lastRound, dataUpdated: this.dataUpdated, coverage: this.coverage, cost: this.stats.cost(now) });
+    for (const a of due) this.stats.sentMail(a, now, await this.mail(a));
+    if (due.length) await this.save();
+  }
+
+  // A problem the owner has to know about. Needs RESEND_KEY and ALERT_EMAIL; without them it is only listed on the page.
+  async mail(a) {
+    if (!this.env.RESEND_KEY || !this.env.ALERT_EMAIL) return false;
+    try {
+      const r = await fetch("https://api.resend.com/emails", {
+        method: "POST", signal: AbortSignal.timeout(10_000),
+        headers: { Authorization: `Bearer ${this.env.RESEND_KEY}`, "Content-Type": "application/json", "Idempotency-Key": `${a.key}-${Math.floor(Date.now() / ALERT_GAP)}` },
+        body: JSON.stringify({ from: this.env.MAIL_FROM || FROM, to: [this.env.ALERT_EMAIL], subject: `[intern] ${a.subject}`, text: `${a.text}\n\nhttps://intern.kalebkim.dev/status\n` }),
+      });
+      if (!r.ok) console.error("alert mail", r.status, await r.text());
+      return r.ok;
+    } catch (e) { console.error("alert mail", e); return false; }
   }
 
   async fetch(request) {
+    await this.load();
+    this.stats.request();
     if (!this.armed && (await this.ctx.storage.getAlarm()) === null) { await this.ctx.storage.setAlarm(Date.now() + 1000); this.armed = true; }
+    if (request.url.endsWith("/status")) return json(this.status());
+    // The cron trigger: if the alarm chain had died, this is what restarts it, and the owner hears of it
+    if (request.url.endsWith("/wake")) await this.alerts();
     if (request.url.endsWith("/relay")) {
       // The relay's budget. A Workers Free account may serve 100,000 requests a day in all, and the refresh job makes a few hundred per run, so on the free plan it gets
       // RELAY_FREE_DAILY and then is turned away (the job asks Workday directly, as before). Once a full paid-size round has run, there is no limit.
@@ -399,20 +496,16 @@ export class Watcher extends DurableObject {
       return json({ ok: this.paid || ++this.relayCount <= RELAY_FREE_DAILY, paid: this.paid });
     }
     if (!request.url.endsWith("/live")) return new Response("ok");
-    if (!this.live) {
-      const rows = (q) => this.sql.exec(q).toArray();
-      this.live = {
-        jobs: rows("SELECT k, at, row FROM found ORDER BY at DESC LIMIT 300").map((r) => ({ k: r.k, at: r.at, ...JSON.parse(r.row) })),
-        closed: rows("SELECT k FROM closed ORDER BY at DESC LIMIT 2000").map((r) => r.k),
-      };
-    }
-    return json({ now: Date.now(), every: EVERY, asked: this.asked, boards: this.boards?.length || 0, ...this.live });
+    return json({ now: Date.now(), every: EVERY, asked: this.asked, boards: this.boards?.length || 0, ...this.liveView() });
   }
 
   async alarm() {
     // Booked first: whatever happens below, the next round is on.
     await this.ctx.storage.setAlarm(Date.now() + EVERY);
     this.armed = true;
+    await this.load();
+    this.stats.request();
+    const began = Date.now(), subs0 = SUBS;
     // One of these a round, to stay inside the free plan's limit
     if (Date.now() - this.listed > 15 * 60_000) await this.readBoards();
     else if (Date.now() - this.builtAt > 10 * 60_000) await this.readBuilt();
@@ -430,33 +523,48 @@ export class Watcher extends DurableObject {
     // Lever asks for a second between requests and Workday turns away anyone who asks fast, so each has lanes of its own and cannot hold up the rest.
     const slow = queue.filter((b) => b[0].startsWith("lever")), wd = queue.filter(isWorkday), fast = queue.filter((b) => !b[0].startsWith("lever") && !isWorkday(b));
     let refused = false;   // the platform said "Too many subrequests": stop this round and use the free sizes for an hour
-    const lane = async (list, pause = 0) => {
+    const tally = { ok: 0, nm: 0, err: 0 };
+    const mix = (list) => ({ n: list.length, kinds: list.reduce((m, b) => ((m[b[0]] = (m[b[0]] || 0) + 1), m), {}), next: list.slice(0, 6).map((b) => b[2]) });
+    this.assigned = { at: now, fast: mix(fast), lever: mix(slow), workday: mix(wd), hot: Math.min(hot.length, size.hot), rest: rest.length, workdayBoards: workday.length };
+    // `name` is what the /status page calls this worker, `group` which kind of work it does
+    const lane = async (name, group, list, pause = 0) => {
       while (list.length && !refused) {
-        const board = list.shift();
-        try { await this.look(board); this.failed.delete(`${board[0]}:${board[1]}`); }
+        const board = list.shift(), id = `${board[0]}:${board[1]}`, t0 = Date.now();
+        this.stats.start(name, group, id, t0);
+        let result = "ok", text = "";
+        try { result = (await this.look(board)) || "ok"; this.failed.delete(id); }
         catch (e) {
+          text = String(e?.message);
           // Not the board's fault, so it is not put off
-          if (/subrequest/i.test(String(e?.message))) { if (size === PAID) { refused = true; this.paid = false; this.cappedUntil = Date.now() + CAP_RETRY; } }
-          // Asked too fast: again in a minute, not in a quarter of an hour
-          else this.failed.set(`${board[0]}:${board[1]}`, now + (String(e?.message) === "429" ? 60_000 : 15 * 60_000));
+          if (/subrequest/i.test(text)) { result = null; if (size === PAID) { refused = true; this.paid = false; this.cappedUntil = Date.now() + CAP_RETRY; } }
+          else {
+            result = outcome(e);
+            // Asked too fast: again in a minute, not in a quarter of an hour
+            this.failed.set(id, now + (text === "429" ? 60_000 : 15 * 60_000));
+          }
         }
+        if (result) { this.stats.ask(board[0], board[1], name, Date.now() - t0, result, text); tally[result === "ok" ? "ok" : result === "nm" ? "nm" : "err"]++; }
+        else this.stats.start(name, group, null);
         if (pause && list.length) await new Promise((done) => setTimeout(done, pause));
       }
+      this.stats.start(name, group, null);
     };
     const total = queue.length;
-    await Promise.all([lane(slow), ...Array.from({ length: WORKDAY_LANES }, () => lane(wd, WORKDAY_PAUSE)), ...Array.from({ length: 3 }, () => lane(fast))]);
+    await Promise.all([lane("lever", "lever", slow), ...Array.from({ length: WORKDAY_LANES }, (_, i) => lane(`workday-${i + 1}`, "workday", wd, WORKDAY_PAUSE)), ...Array.from({ length: 3 }, (_, i) => lane(`fast-${i + 1}`, "fast", fast))]);
     if (size === PAID && !refused && total > 60) this.paid = true;   // more than the free plan's 50 requests went through
     this.asked = Date.now();
+    this.stats.round({ ms: this.asked - began, q: total, ...tally, size: size === PAID ? "paid" : "free", refused, subs: SUBS - subs0 });
     if (this.news.length) {
       try { await this.env.ACCOUNTS.getByName("main").found(this.news); this.news = []; }
       catch (e) { console.error("alerts", e); }  // kept, and handed over next round
     }
     if (now - this.purgedAt > PURGE) {
       this.purgedAt = now;
-      this.sql.exec("DELETE FROM found WHERE at < ?", now - KEEP);
-      this.sql.exec("DELETE FROM closed WHERE at < ?", now - KEEP);
+      this.q("DELETE FROM found WHERE at < ?", now - KEEP);
+      this.q("DELETE FROM closed WHERE at < ?", now - KEEP);
       this.live = null;
     }
+    if (Date.now() - this.savedAt > 60_000) { await this.save(); await this.alerts(); }
   }
 
   async readBoards() {
@@ -477,14 +585,23 @@ export class Watcher extends DurableObject {
       if (last) this.news.push(...jobs.filter((j) => j.seen > last));
       await this.ctx.storage.put("built", Math.max(last || Math.floor(Date.now() / 1000), ...jobs.map((j) => j.seen)));
     } catch { /* asked again in ten minutes */ }
+    // The build's own numbers and the coverage check, for the /status page and the alerts. Both are small, and neither is there until the pipeline publishes it.
+    const small = async (name) => { const r = await fetch((this.env.DATA_URL || DATA) + name, { headers: AGENT, signal: AbortSignal.timeout(9000) }).catch(() => null); return r?.ok ? r.json().catch(() => null) : null; };
+    const run = await small("stats.json");
+    if (run) { this.run = run; this.dataUpdated = (run.at || 0) * 1000; }
+    const cov = await small("coverage.json");
+    if (cov?.overall) {
+      const h = cov.history || [];
+      this.coverage = { now: cov.overall.pct, was: h.length > 1 ? h[h.length - 2][1] : null, date: cov.date, detail: cov };
+    }
   }
 
   async look(board) {
     const id = `${board[0]}:${board[1]}`;
-    if (!this.seen) this.seen = new Map(this.sql.exec("SELECT id, etag, keys FROM boards").toArray().map((r) => [r.id, r]));
+    if (!this.seen) this.seen = new Map(this.q("SELECT id, etag, keys FROM boards").toArray().map((r) => [r.id, r]));
     const was = this.seen.get(id);
     const got = await READERS[board[0]](board, was?.etag);
-    if (!got) return;
+    if (!got) return "nm";     // not changed since the last ask
     const now = Date.now(), keys = got.jobs.map((j) => j.k);
     const before = was ? JSON.parse(was.keys) : null, known = new Set(before);
     if (before) {
@@ -494,22 +611,24 @@ export class Watcher extends DurableObject {
         const row = { t: j.t, co: board[2], loc: j.loc || "", url: j.url, post: Math.floor((j.post || now) / 1000) };
         // An old posting that comes back is not news
         if (j.post ? now - j.post < 3 * 86400_000 : j.today) {
-          this.sql.exec("INSERT OR IGNORE INTO found VALUES (?, ?, ?)", j.k, now, JSON.stringify(row));
+          this.q("INSERT OR IGNORE INTO found VALUES (?, ?, ?)", j.k, now, JSON.stringify(row));
+          this.stats.find();
           this.news.push({ k: j.k, ...row });
         }
-        this.sql.exec("DELETE FROM closed WHERE k = ?", j.k);
+        this.q("DELETE FROM closed WHERE k = ?", j.k);
         this.live = null;
       }
       if (got.whole) {
         const live = new Set(keys);
-        for (const k of before) if (!live.has(k)) { this.sql.exec("DELETE FROM found WHERE k = ?", k); this.sql.exec("INSERT OR REPLACE INTO closed VALUES (?, ?)", k, now); this.live = null; }
+        for (const k of before) if (!live.has(k)) { this.q("DELETE FROM found WHERE k = ?", k); this.q("INSERT OR REPLACE INTO closed VALUES (?, ?)", k, now); this.stats.closed(); this.live = null; }
       }
     }
     const next = got.whole ? keys : [...new Set([...keys, ...(before || [])])].slice(0, 400);
     const text = JSON.stringify(next);
     if (!was || was.keys !== text || (got.etag || null) !== was.etag) {
-      this.sql.exec("INSERT OR REPLACE INTO boards VALUES (?, ?, ?)", id, got.etag || null, text);
+      this.q("INSERT OR REPLACE INTO boards VALUES (?, ?, ?)", id, got.etag || null, text);
       this.seen.set(id, { id, etag: got.etag || null, keys: text });
     }
+    return "ok";
   }
 }

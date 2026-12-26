@@ -449,6 +449,9 @@ class Cooling:
             time.sleep(min(left, 5))
 
 
+LAST_POLL = {}   # what the last poll() saw, per platform; build.py publishes it in stats.json
+
+
 def poll(boards, known, deadline):
     """boards: iterable of 'reader:id'. Yields (board, live keys or None, new raw jobs)."""
     ok = bad = gone = 0
@@ -474,9 +477,12 @@ def poll(boards, known, deadline):
             return b, f"{type(e).__name__}: {str(e)[:80]}", None
 
     results, errors = [], collections.Counter()
+    per = collections.defaultdict(collections.Counter)   # platform -> how its boards ended, for the /status page
     pools = {kind: cf.ThreadPoolExecutor(n) for kind, n in WORKERS.items()}
     for done in cf.as_completed([pools[b.split(":")[0]].submit(one, b) for b in boards]):
         b, status, r = done.result()
+        per[b.split(":")[0]]["polled"] += 1
+        per[b.split(":")[0]]["ok" if status == "ok" else "gone" if status == "gone" else "late" if status in ("late", "left alone") else "failed"] += 1
         if status == "ok":
             ok += 1
             results.append((b, *r))
@@ -488,6 +494,7 @@ def poll(boards, known, deadline):
     for pool in pools.values():
         pool.shutdown()
     print(f"boards ok={ok} gone={gone} failed={bad}", dict(errors.most_common(8)))
+    LAST_POLL.update(kinds={k: dict(v) for k, v in per.items()}, errors=dict(errors.most_common(12)))
     return results
 
 

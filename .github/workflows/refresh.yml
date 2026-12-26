@@ -65,6 +65,13 @@ jobs:
           key: records-${{ github.run_id }}
       - name: Publish
         run: bash pipeline/publish.sh
+      # Once a day, after the full rebuild: how much of SimplifyJobs' list is in what was just published. The /status page and the alert emails read it.
+      - name: Compare with SimplifyJobs' list
+        if: env.MODE == 'full'
+        continue-on-error: true
+        run: |
+          python research/coverage/simplify_coverage.py --json out/coverage.json
+          gh release upload data -R "$GITHUB_REPOSITORY" --clobber out/coverage.json
       - name: Start the next run
         if: ${{ !cancelled() }}
         run: |

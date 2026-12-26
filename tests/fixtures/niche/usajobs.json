@@ -1,0 +1,15 @@
+{"LanguageCode": "EN", "SearchParameters": {}, "SearchResult": {"SearchResultCount": 2, "SearchResultCountAll": 2, "SearchResultItems": [
+ {"MatchedObjectId": "800000001", "MatchedObjectDescriptor": {"PositionID": "NASA-26-0001", "PositionTitle": "Student Trainee (Computer Engineering)",
+  "PositionURI": "https://www.usajobs.gov/job/800000001", "ApplyURI": ["https://www.usajobs.gov/job/800000001?PostingChannelID=RESTAPI"],
+  "PositionLocationDisplay": "Huntsville, Alabama", "PositionLocation": [{"LocationName": "Huntsville, Alabama", "CountryCode": "United States", "CountrySubDivisionCode": "Alabama", "CityName": "Huntsville, Alabama"}],
+  "OrganizationName": "National Aeronautics and Space Administration", "DepartmentName": "National Aeronautics and Space Administration",
+  "JobCategory": [{"Name": "Engineering and Architecture", "Code": "0800"}], "PositionSchedule": [{"Name": "Intermittent", "Code": "4"}],
+  "QualificationSummary": "You must be enrolled at least half-time in an accredited undergraduate program.",
+  "PositionRemuneration": [{"MinimumRange": "36000", "MaximumRange": "48000", "RateIntervalCode": "PA", "Description": "Per Year"}],
+  "PublicationStartDate": "2026-12-10T00:00:00.0000", "ApplicationCloseDate": "2027-01-31T23:59:59.9970",
+  "UserArea": {"Details": {"JobSummary": "Pathways internship in avionics software.", "MajorDuties": ["Assists with flight software tests."], "Education": "Junior or senior standing."}}}},
+ {"MatchedObjectId": "800000002", "MatchedObjectDescriptor": {"PositionTitle": "Student Trainee (Biology)", "PositionURI": "https://www.usajobs.gov/job/800000002", "ApplyURI": [],
+  "PositionLocationDisplay": "Berlin, Germany", "PositionLocation": [{"LocationName": "Berlin, Germany", "CountryCode": "Germany"}], "OrganizationName": "Department of State",
+  "JobCategory": [{"Name": "Biological Sciences", "Code": "0400"}], "PositionRemuneration": [], "PublicationStartDate": "2026-12-11T00:00:00.0000", "ApplicationCloseDate": "2027-02-01T23:59:59.9970",
+  "UserArea": {"Details": {"JobSummary": "Pathways internship abroad."}}}}],
+ "UserArea": {"NumberOfPages": "1"}}}

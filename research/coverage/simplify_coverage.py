@@ -21,7 +21,13 @@ def fetch(url):
 meta = fetch(DATA + "meta.json")
 us = fetch(DATA + f"us-{meta['stamp']}.json")
 watch = fetch(DATA + "watch.json")
-simplify = json.load(open(sys.argv[1])) if len(sys.argv) > 1 else fetch(SIMPLIFY)
+argv = sys.argv[1:]
+out_path = None
+if "--json" in argv:      # python3 simplify_coverage.py --json out/coverage.json: also write the result, with the last 90 days, for the /status page
+    i = argv.index("--json")
+    out_path = argv[i + 1]
+    del argv[i:i + 2]
+simplify = json.load(open(argv[0])) if argv else fetch(SIMPLIFY)
 companies = meta["vocab"]["co"]
 
 nrm = lambda s: re.sub(r"[^a-z0-9]", "", s.lower())
@@ -102,3 +108,18 @@ for ok, x in rows:
 print("not watched live, by platform (listings, found):")
 for k, (a, b) in sorted(by.items(), key=lambda kv: -kv[1][0])[:14]:
     print(f"  {k:14}{a:5}  {100 * b / a:3.0f}%")
+
+if out_path:
+    import datetime
+    share = lambda part: {"n": len(part), "found": sum(r[0] for r in part), "pct": round(100 * sum(r[0] for r in part) / max(1, len(part)), 1)}
+    today = datetime.date.today().isoformat()
+    try:
+        history = [h for h in fetch(DATA + "coverage.json").get("history", []) if h[0] != today]
+    except Exception:
+        history = []       # the first run, or the release is unreachable
+    history = (history + [[today, share(rows)["pct"]]])[-90:]
+    result = {"date": today, "overall": share(rows), "watched": share([r for r in rows if watched(r[1])]), "elsewhere": share([r for r in rows if not watched(r[1])]),
+              "platforms": sorted(({"platform": k, "n": a, "found": b, "pct": round(100 * b / a, 1)} for k, (a, b) in by.items() if a >= 5), key=lambda p: p["found"] - p["n"]),
+              "history": history}
+    with open(out_path, "w") as f:
+        json.dump(result, f, separators=(",", ":"))

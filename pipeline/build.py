@@ -25,6 +25,9 @@ import time
 import check
 import extract
 import fresh
+import industry
+import niche
+import seeds
 import sites
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -39,13 +42,17 @@ FAST = re.compile(r"software|\bswe\b|\bsde\b|full[- ]?stack|front[- ]?end|back[-
 FAST_FIELDS = {"Software", "Hardware & electrical", "Robotics & automation", "Aerospace & defense"}
 # The platforms the Cloudflare watcher has a reader for (READERS in worker.js)
 WATCHABLE = ("greenhouse", "ashby", "workday", "lever", "lever-eu", "smartrecruiters", "bamboohr")
-# The 100 hottest come round every 40 s and the rest share 19 turns every 10 s, so a list of this size is read through in about 15 minutes
-MAX_WATCH = 1800
+# What the Worker asks, best first. On the paid plan the 100 hottest come round every 10 s and the rest in turn, a few minutes for the whole list (Workday, which refuses fast
+# askers, is slower); on the free plan the same list takes about 15 minutes. The /status page shows how long a round really takes.
+MAX_WATCH = 4500   # the paid plan reads about 15 boards a second, so the whole list comes round every few minutes (the free plan's 50 requests a round could not)
 POLLED = ROOT / "work" / "polled.json"   # board -> when it last answered
 REJECTED = ROOT / "work" / "rejected.json"   # posting -> when its page was read and it did not qualify (abroad, graduate-only, ...)
 REJECT_FOR = 14 * 86400                      # asked about again after this long, in case the posting was rewritten
 NOW = int(time.time())
+START = time.time()
 MAX_AGE = 365 * 86400
+RUNS = ROOT / "work" / "runs.json"   # the last runs' summaries, for the /status page
+RUNSTAT = {"kinds": {}, "errors": {}, "verify": {}}   # filled in by refresh() and verify(), published by emit()
 VERSION = hashlib.md5((ROOT / "pipeline" / "extract.py").read_bytes()).hexdigest()[:8]
 
 
@@ -147,6 +154,44 @@ def from_bulk(path, old):
     return out
 
 
+def board_from_any_url(url):
+    """The pollable board an address from any list points at, or ''. Used to find employers a community list knows and this index does not yet."""
+    for source in ("greenhouse", "ashby", "lever", "workday", "smartrecruiters", "bamboohr"):
+        if b := fresh.board_of(source, url):
+            return b
+    for hook in fresh.BOARD_FROM_URL:
+        if b := hook(url):
+            return b
+    return ""
+
+
+def read_niche(records, rejected):
+    """Rows from the public community lists and niche boards in pipeline/niche.py, at most once an hour (they change a few times a day, and the first read of one source is about 200 requests).
+    Returns (added, closed). A list row keeps its own source, so only that list closes it: a native board poll would see its key as missing and drop it."""
+    stamp = ROOT / "work" / "niche_at.txt"
+    if stamp.exists() and NOW - float(stamp.read_text() or 0) < 55 * 60:
+        return 0, 0
+    added = closed = 0
+    for raw in niche.read(set(records) | set(rejected)):
+        r = extract.extract(raw)
+        if r:
+            r["seen"], r["live"] = NOW, NOW
+            records[r["k"]] = r
+            added += 1
+        else:
+            rejected[raw["key"]] = NOW
+    for source, listed in niche.LIVE.items():
+        for k in [k for k, r in records.items() if r["src"] == source]:
+            if k in listed:
+                records[k]["live"] = NOW
+            else:
+                del records[k]
+                closed += 1
+    stamp.write_text(str(NOW))
+    print(f"niche lists: +{added} new, -{closed} closed", {s: v.get("rows", 0) for s, v in niche.STATS.items()}, {s: v["error"] for s, v in niche.STATS.items() if v.get("error")} or "")
+    return added, closed
+
+
 def one_spelling(boards):
     """Workday and Ashby ignore case in a board's name, so links spell the same one in several ways. Board -> the spelling to use."""
     spelled = collections.defaultdict(set)
@@ -162,7 +207,8 @@ def refresh(records, minutes):
             fresh.FACETS.update(json.loads(known.read_text()))
     listed, listed_names = fresh.boards_from_lists()
     wider, wider_names = fresh.boards_from_lists(fresh.WIDER)
-    same = one_spelling(set(listed) | set(wider) | {r["board"] for r in records.values()})
+    seeded, seeded_names = seeds.boards_from_seeds()
+    same = one_spelling(set(listed) | set(wider) | set(seeded) | {r["board"] for r in records.values()})
     hot, names = collections.Counter(), {same.get(b, b): n for b, n in listed_names.items()}
     for b, n in listed.items():
         hot[same.get(b, b)] += n
@@ -183,6 +229,24 @@ def refresh(records, minutes):
         if not hot[b]:
             count[b] += 0      # known to the rotation, with no postings of its own yet
             names.setdefault(b, wider_names[raw])
+    # Validated employer boards (pipeline/seeds.json). A quant board, or a hardware one with an intern title open, is asked every run like the community lists' boards;
+    # the rest are watched live by the Cloudflare watcher and read here in turn, so they cannot crowd out the boards that matter most.
+    seed_boards = set()
+    for raw, n in seeded.items():
+        b = same.get(raw, raw)
+        seed_boards.add(b)
+        names.setdefault(b, seeded_names[raw])
+        if n >= 3:
+            hot[b] += n
+        elif b not in count:
+            count[b] += 0
+    # Employers the community lists link to and no list of boards names yet join the rotation too
+    for r in records.values():
+        if r["src"] in niche.SOURCES and (b := board_from_any_url(r["url"])):
+            b = same.get(b, b)
+            if b not in count:
+                count[b] += 0
+                names.setdefault(b, r["co"])
     # Boards the lists point at, or with several internships, every run. The rest take turns.
     every = [b for b in set(hot) | set(count) if hot[b] or count[b] >= 4]
     turn = int(NOW // 3600) % 6
@@ -194,6 +258,8 @@ def refresh(records, minutes):
     queue = sorted(every + rest, key=lambda b: -(NOW - polled.get(b, NOW - 86400)) * (1 + min(worth(b), 9)))
     every.sort(key=lambda b: -worth(b))
     print(f"polling {len(every)} hot + {len(rest)} of {len(count)} boards")
+    boards_by, queued_by = (collections.Counter(b.split(":")[0] for b in group) for group in (count, queue))
+    new_by, closed_by = collections.Counter(), collections.Counter()
     by_board = collections.defaultdict(set)
     for k, r in records.items():
         by_board[r["board"]].add(k)
@@ -210,6 +276,7 @@ def refresh(records, minutes):
                 r["seen"], r["live"] = NOW, NOW
                 records[r["k"]] = r
                 added += 1
+                new_by[board.split(":")[0]] += 1
             else:
                 rejected[j["key"]] = NOW
         if live is None:
@@ -221,6 +288,7 @@ def refresh(records, minutes):
             if not board.startswith("workday:"):
                 del records[k]
                 closed += 1
+                closed_by[board.split(":")[0]] += 1
             elif records[k].pop("live", None):
                 # It was tagged as an internship and now is not: verify() asks its own page
                 records[k]["doubt"] = 1
@@ -235,14 +303,20 @@ def refresh(records, minutes):
                 r["post"] = day
             else:
                 r["seen"] = min(r["seen"], day)    # "30+ days ago": no date, but it was open by then
+    niche_added, niche_closed = read_niche(records, rejected)
+    added, closed = added + niche_added, closed + niche_closed
     FACETS.write_text(json.dumps(fresh.FACETS))
     POLLED.write_text(json.dumps(polled))
     REJECTED.write_text(json.dumps(rejected))
     print(f"live boards: +{added} new, -{closed} closed, {doubted} in doubt")
+    for kind in set(boards_by) | set(queued_by):
+        seen = fresh.LAST_POLL.get("kinds", {}).get(kind, {})
+        RUNSTAT["kinds"][kind] = {"boards": boards_by[kind], "polled": seen.get("polled", queued_by[kind]), "ok": seen.get("ok", 0), "failed": seen.get("failed", 0) + seen.get("gone", 0), "late": seen.get("late", 0), "new": new_by[kind], "closed": closed_by[kind]}
+    RUNSTAT["errors"] = fresh.LAST_POLL.get("errors", {})
     # What the watcher on Cloudflare should ask, best first. Very large boards stay with this job.
     # Every board that has a qualifying posting is a candidate, not only the busy ones: the watcher's turn is the only thing that makes a quiet board's new posting show in seconds.
     watch = []
-    for b in sorted(set(every) | {b for b in count if count[b]}, key=lambda b: (-wished[b], -worth(b))):
+    for b in sorted(set(every) | {b for b in count if count[b]} | seed_boards, key=lambda b: (-wished[b], -worth(b))):
         kind, ident = b.split(":", 1)
         if fresh.SIZE.get(b, 0) > 2_500_000 or kind == "workday" and not fresh.FACETS.get(b) or kind not in WATCHABLE:
             continue
@@ -297,6 +371,7 @@ def verify(records, limit, minutes):
             elif answer is False:
                 del records[k]
     print(f"checked {len(picked)} of {len(due)} due: {dict(tally)}")
+    RUNSTAT["verify"] = {"asked": len(picked), "due": len(due), "closed": tally["False"]}
 
 
 _SUFFIX = re.compile(r"[,.]?\s+(?:inc|llc|l\.l\.c|ltd|limited|corp|corporation|co|company|plc|gmbh|ag|sa|s\.a|lp|llp|pllc|group|holdings?|technologies|technology|us|usa)\.?$", re.I)
@@ -317,6 +392,8 @@ def norm_title(t):
 
 # Aggregators and front ends repeat what an ATS already says
 RANK = collections.defaultdict(lambda: 1, {"builtin": 5, "eures": 5, "bundesagentur": 4, "wellfound": 4, "phenom": 2, "talentbrew": 2, "eightfold": 2, "workable_marketplace": 3})
+# A community list repeats what an employer's own board says, so where both have the posting the employer's copy is the one shown
+RANK.update({name: 4 for name in niche.SOURCES})
 
 
 def group(records):
@@ -419,7 +496,54 @@ def write_json(path, obj):
     path.write_text(json.dumps(obj, ensure_ascii=False, separators=(",", ":")), encoding="utf8")
 
 
-def emit(records, learn=False):
+def publish_stats(rows, mode):
+    """stats.json: what the index holds and what this run did, for the /status page. The Worker reads its `at` to know the build is alive."""
+    share = lambda f: round(sum(map(bool, map(f, rows))) / max(1, len(rows)), 4)
+    top = lambda c, n=40: dict(c.most_common(n))
+    age_h = collections.defaultdict(list)
+    for r in rows:
+        if r.get("ok"):
+            age_h[r["src"]].append((NOW - r["ok"]) / 3600)
+
+    def at(xs, p):
+        xs = sorted(xs)
+        return xs[min(len(xs) - 1, int(len(xs) * p))]
+
+    watch = json.loads((ROOT / "work" / "watch.json").read_text(encoding="utf8")) if (ROOT / "work" / "watch.json").exists() else []
+    kinds = RUNSTAT["kinds"]
+    index = {
+        "postings": len(STATS_RECORDS), "rows": len(rows), "merged": len(STATS_RECORDS) - len(rows),
+        "new_24h": sum(1 for r in rows if NOW - r["seen"] < 86400),
+        "by_cat": top(collections.Counter(r["cat"] for r in rows)),
+        "by_state": top(collections.Counter(s for r in rows for s in r["st"]), 60),
+        "by_src": top(collections.Counter(r["src"] for r in rows)),
+        "by_wp": top(collections.Counter(r["wp"] or "unstated" for r in rows)),
+        "stated": {"pay": share(lambda r: r.get("hr")), "deadline": share(lambda r: r["dl"]), "posted": share(lambda r: r["post"]), "term": share(lambda r: r["term"]),
+                   "visa": share(lambda r: {"visa_no", "visa_yes"} & set(r["fl"])), "gpa": share(lambda r: r["gpa"])},
+        "top_companies": collections.Counter(r["co"] for r in rows).most_common(25),
+        "confirmed": {s: {"median_h": round(at(h, 0.5), 2), "p90_h": round(at(h, 0.9), 2), "n": len(h)} for s, h in age_h.items() if len(h) >= 20},
+    }
+    if INDUSTRY:
+        index["by_industry"] = top(collections.Counter(INDUSTRY(r["co"]) for r in rows), 40)
+    summary = {"at": NOW, "mode": mode, "seconds": round(time.time() - START),
+               "new": sum(k["new"] for k in kinds.values()), "closed": sum(k["closed"] for k in kinds.values()),
+               "ok": sum(k["ok"] for k in kinds.values()), "failed": sum(k["failed"] for k in kinds.values())}
+    history = ((json.loads(RUNS.read_text()) if RUNS.exists() else []) + [summary])[-48:]
+    RUNS.parent.mkdir(exist_ok=True)
+    RUNS.write_text(json.dumps(history))
+    write_json(DATA / "stats.json", {
+        "at": NOW, "mode": mode, "seconds": summary["seconds"], "index": index,
+        "poll": {"minutes": float(os.environ.get("POLL_MINUTES", "6")), "kinds": kinds, "errors": RUNSTAT["errors"]},
+        "verify": RUNSTAT["verify"], "watch": {"total": len(watch), "by_kind": dict(collections.Counter(w[0] for w in watch))},
+        "history": history,
+    })
+
+
+STATS_RECORDS = {}   # every record, before rows are merged: emit() sets it for publish_stats
+INDUSTRY = industry.label
+
+
+def emit(records, learn=False, mode=""):
     rows = group(records)
     watch = ROOT / "work" / "watch.json"
     watched = [b[2] for b in json.loads(watch.read_text(encoding="utf8"))] if watch.exists() else []
@@ -438,7 +562,7 @@ def emit(records, learn=False):
     vocab = {n: {} for n in ("co", "src", "term")}
     # When the records were last refreshed, which is not when these files are merely written again
     meta = {"updated": int(STATE.stat().st_mtime), "stamp": stamp, "levels": extract.LEVELS, "cats": extract.CATEGORY_NAMES, "skills": [n for n, _ in extract.SKILLS], "majors": [n for n, _ in extract.MAJORS],
-            "flags": extract.FLAGS, "states": extract.STATES, "stateCodes": list(extract.STATES), "sets": {}}
+            "flags": extract.FLAGS, "states": extract.STATES, "stateCodes": list(extract.STATES), "sets": {}, "industries": industry.LABELS}
     sk_ix, mj_ix, fl_ix = ({n: i for i, n in enumerate(meta[x])} for x in ("skills", "majors", "flags"))
     st_ix, cat_ix = ({n: i for i, n in enumerate(meta[x])} for x in ("stateCodes", "cats"))
 
@@ -446,7 +570,8 @@ def emit(records, learn=False):
         return vocab[name].setdefault(value, len(vocab[name]))
 
     for part, chosen in (("us", rows),):
-        cols = {c: [] for c in "id co t loc st wp hr post seen ok dl lv ug cat term wk gpa fl sk mj src url n len".split()}
+        cols = {c: [] for c in "id co t loc st wp hr post seen ok dl lv ug cat ind term wk gpa fl sk mj src url n len".split()}
+        ind_of = {}   # company -> its industry's place in meta["industries"], worked out once per company
         # One line of details per posting. The page asks for a single line by its byte range.
         with open(DATA / f"{part}-details-{stamp}.jsonl", "wb") as lines:
             for r in chosen:
@@ -465,6 +590,9 @@ def emit(records, learn=False):
                 cols["lv"].append(r["lv"])
                 cols["ug"].append(r["ug"])
                 cols["cat"].append(cat_ix[r["cat"]])
+                if r["co"] not in ind_of:
+                    ind_of[r["co"]] = industry.LABELS.index(industry.label(r["co"]))
+                cols["ind"].append(ind_of[r["co"]])
                 cols["term"].append([ix("term", t) for t in r["term"]])
                 cols["wk"].append(r["wk"] or 0)
                 cols["gpa"].append(r["gpa"] or 0)
@@ -491,6 +619,8 @@ def emit(records, learn=False):
         shutil.copy(watch, DATA / "watch.json")
     write_json(DATA / "new.json", news(rows, watched))
     write_json(DATA / "meta.json", meta)
+    STATS_RECORDS.update(records)
+    publish_stats(rows, mode)
     pct = lambda f: f"{sum(map(bool, map(f, rows))) / max(1, len(rows)):.0%}"
     print(f"rows {len(rows)} | stated: level {pct(lambda r: r['lv'])} level-or-undergrad {pct(lambda r: r['lv'] or r['ug'])} pay {pct(lambda r: r.get('hr'))} "
           f"deadline {pct(lambda r: r['dl'])} posted {pct(lambda r: r['post'])} term {pct(lambda r: r['term'])} visa {pct(lambda r: {'visa_no', 'visa_yes'} & set(r['fl']))} gpa {pct(lambda r: r['gpa'])}")
@@ -508,4 +638,4 @@ if __name__ == "__main__":
         refresh(records, float(os.environ.get("POLL_MINUTES", "6")))
         verify(records, int(os.environ.get("VERIFY", "1500")), float(os.environ.get("VERIFY_MINUTES", "2.5")))
         save(records)
-    emit(records, learn=mode == "full")
+    emit(records, learn=mode == "full", mode=mode)

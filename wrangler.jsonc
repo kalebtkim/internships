@@ -33,6 +33,9 @@
   ],
   "triggers": { "crons": ["*/10 * * * *"] },
 
+  // Where the /status page's alert emails go (needs the RESEND_KEY secret). Not a secret, so it lives here.
+  "vars": { "ALERT_EMAIL": "kalebk100729@gmail.com" },
+
   // Reads job postings the reviewer is given (posting.js). The posting's text goes to Workers AI and is not stored.
   "ai": { "binding": "AI" },
 

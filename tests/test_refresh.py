@@ -17,6 +17,9 @@ tmp = pathlib.Path(tempfile.mkdtemp())
 build.ROOT, build.FACETS, build.POLLED, build.REJECTED = tmp, tmp / "work" / "facets.json", tmp / "work" / "polled.json", tmp / "work" / "rejected.json"
 build.FACETS_SEED = tmp / "seed.json"
 
+real_read_niche, build.read_niche = build.read_niche, lambda records, rejected: (0, 0)   # the community lists are read over the network: tested below with a stand-in
+real_seeds = build.seeds.boards_from_seeds
+build.seeds.boards_from_seeds = lambda path=None: (collections.Counter(), {})            # the real seed list is large: tested below with a small one
 WD, GH = "workday:acme.wd1.myworkdayjobs.com/jobs", "greenhouse:acme"
 SEEDED = "workday:seeded.wd1.myworkdayjobs.com/jobs"
 build.FACETS_SEED.write_text(json.dumps({SEEDED: ["workerSubType", "x", 1]}))
@@ -258,4 +261,58 @@ fresh.poll = reject_poll
 build.refresh({}, 1)
 build.refresh({}, 1)
 assert "greenhouse:9" not in seen_known[0] and "greenhouse:9" in seen_known[1], seen_known
+
+# community lists: their rows are added and closed by their own list only, they rank below the employer's own board, and they point at boards we did not know
+build.read_niche = real_read_niche
+(tmp / "work" / "niche_at.txt").unlink(missing_ok=True)
+
+
+def listed(key, board_url, title="Software Intern"):
+    return {"key": key, "source": "coawp", "title": title, "company": "Acme", "location": "Austin, TX", "description": "x", "url": board_url}
+
+
+stored = {}
+ROWS = [listed("niche-coawp:1", "https://boards.greenhouse.io/newco/jobs/5"), listed("niche-coawp:2", "https://example.com/careers/2"), listed("niche-coawp:3", "https://example.com/careers/3", "Plumber")]
+# like the real reader: only what the list still has, and only keys not already stored
+build.niche.read = lambda known: [j for j in ROWS if j["key"] in build.niche.LIVE.get("coawp", ()) and j["key"] not in known]
+build.niche.LIVE.clear(); build.niche.LIVE["coawp"] = {"niche-coawp:1", "niche-coawp:2", "niche-coawp:3"}
+build.niche.STATS.clear()
+rejected = {}
+assert build.read_niche(stored, rejected) == (2, 0) and set(stored) == {"niche-coawp:1", "niche-coawp:2"} and "niche-coawp:3" in rejected, (stored, rejected)
+assert stored["niche-coawp:1"]["src"] == "coawp" and stored["niche-coawp:1"]["live"] == build.NOW and not stored["niche-coawp:1"]["board"]
+assert build.RANK["coawp"] > build.RANK["greenhouse"]
+assert build.read_niche(stored, rejected) == (0, 0)          # read again within the hour: nothing is asked
+(tmp / "work" / "niche_at.txt").unlink()
+build.niche.LIVE["coawp"] = {"niche-coawp:2"}                  # the list dropped posting 1, so only its own source closes it
+stored["greenhouse:other"] = row("greenhouse:other", GH)
+assert build.read_niche(stored, rejected) == (0, 1) and set(stored) == {"niche-coawp:2", "greenhouse:other"}, set(stored)
+(tmp / "work" / "niche_at.txt").unlink()
+build.niche.LIVE.clear()                                        # a source that failed this time has no list: nothing is closed
+assert build.read_niche(stored, rejected)[1] == 0 and "niche-coawp:2" in stored
+# an address in a list names a board the index may not know yet
+assert build.board_from_any_url("https://boards.greenhouse.io/newco/jobs/5") == "greenhouse:newco" and build.board_from_any_url("https://example.com/careers/2") == ""
+fresh.boards_from_lists = lambda lists=None: (collections.Counter(), {}) if lists else (collections.Counter(), {})
+fresh.poll = lambda boards, known, deadline: asked.append(list(boards)) or []
+build.read_niche = lambda records, rejected: (0, 0)
+# a board with no postings of its own takes its turn in one hour of six, so the clock is set to that hour
+import hashlib
+real_now, build.NOW = build.NOW, 3600 * (int(hashlib.md5(b"greenhouse:newco").hexdigest(), 16) % 6)
+discovered = build.extract.extract(listed("niche-coawp:9", "https://boards.greenhouse.io/newco/jobs/5"))
+build.refresh({discovered["k"]: discovered}, 1)
+build.NOW = real_now
+assert asked[-1] == ["greenhouse:newco"], asked[-1]
+
+# validated seed boards: a quant board (weight 3) is asked every run; a plain one waits its turn in the rotation but is still watched live
+import hashlib
+QUANT, PLAIN = "greenhouse:qshop", "greenhouse:plain"
+build.seeds.boards_from_seeds = lambda path=None: (collections.Counter({QUANT: 3, PLAIN: 1}), {QUANT: "Q Shop", PLAIN: "Plain Co"})
+off_turn = (int(hashlib.md5(PLAIN.encode()).hexdigest(), 16) % 6 + 1) % 6          # an hour in which PLAIN's turn does not come
+build.NOW = 3600 * off_turn
+build.refresh({}, 1)
+build.NOW = real_now
+assert asked[-1] == [QUANT], asked[-1]
+watch_list = {w[0] + ":" + w[1]: w[2] for w in json.loads((tmp / "work" / "watch.json").read_text())}
+assert watch_list[QUANT] == "Q Shop" and watch_list[PLAIN] == "Plain Co", watch_list
+assert watch_list and list(watch_list)[0] == QUANT                                    # the heavier board is read first
+build.seeds.boards_from_seeds = real_seeds
 print("all pass")

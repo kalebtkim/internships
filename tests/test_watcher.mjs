@@ -70,6 +70,6 @@ assert.equal(bamboo[0].url, "https://acme.bamboohr.com/careers/2");
 
 // an unchanged board answers 304 and costs nothing to read
 const before = db.prepare("SELECT COUNT(*) n FROM found").get().n;
-assert.equal(await watcher.look(BH), undefined);
+assert.equal(await watcher.look(BH), "nm");
 assert.equal(db.prepare("SELECT COUNT(*) n FROM found").get().n, before);
 console.log("all pass");

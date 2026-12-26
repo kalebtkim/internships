@@ -1,13 +1,16 @@
-"""The Oracle, Workable, Paylocity and iCIMS readers, against captured answers. python3 tests/test_more.py"""
+"""The Oracle, Workable, Paylocity, iCIMS, Eightfold, ADP, JazzHR, Amazon, SuccessFactors and Jobvite readers, against captured answers. python3 tests/test_more.py"""
+import collections
 import json
 import pathlib
 import re
 import sys
+import threading
 import types
 import urllib.error
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "pipeline"))
 import more
+import more2
 from extract import IS_INTERN, NOT_INTERN, in_us
 
 
@@ -34,9 +37,18 @@ def wanted(title, *labels):
     return not NOT_INTERN.search(title or "") and bool(IS_INTERN.search(title or "") or any(re.search(r"\bintern", x or "", re.I) for x in labels))
 
 
-fresh = types.SimpleNamespace(get=get, getj=lambda url, data=None, **kw: json.loads(get(url, data, **kw)), wanted=wanted, Gone=Gone, in_us=in_us, NOT_INTERN=NOT_INTERN,
+fresh = types.SimpleNamespace(get=get, getj=lambda url, data=None, **kw: json.loads(get(url, data, **kw)), wanted=wanted, Gone=Gone, in_us=in_us, NOT_INTERN=NOT_INTERN, UA="test", _slots=collections.defaultdict(threading.Semaphore),
                               READ={}, WORKERS={}, HOST_LIMIT={}, PAUSE={}, BOARD_OF=[], BOARD_FROM_URL=[])
 more.install(fresh)
+headers_seen = []
+
+
+def _http(url, headers):          # more2's requests that need headers of their own, answered like get()
+    headers_seen.append(headers)
+    return get(url)
+
+
+more2._http = _http
 
 
 def reset(**new):
@@ -50,7 +62,7 @@ def asked(part):
 
 
 # ---------------------------------------------------------------- install
-assert set(fresh.READ) == {"oracle", "workable", "paylocity", "icims"} and fresh.READ["oracle"] is not more.oracle, "the search-based readers are wrapped"
+assert set(fresh.READ) == {"oracle", "workable", "paylocity", "icims", "eightfold", "adp", "applytojob", "amazon", "successfactors", "jobvite"} and fresh.READ["oracle"] is not more.oracle, "the search-based readers are wrapped"
 assert set(fresh.WORKERS) == set(fresh.READ) and all(n == 2 for n in fresh.WORKERS.values())
 assert fresh.BOARD_OF == [more.board_of] and fresh.BOARD_FROM_URL == [more.board_from_url]
 
@@ -189,13 +201,13 @@ assert live == {f"paylocity:{GUID}:4648125"} and not out                        
 reset(**{f"jobs/All/{GUID}": pl_board([PL_JOBS[0]]), "Jobs/Details/": b"<html>JobNotFound</html>"})
 assert more.paylocity(GUID, set())[1] == []
 
-# ---------------------------------------------------------------- iCIMS (hand-made pages: tenants did not resolve from the build machine)
+# ---------------------------------------------------------------- iCIMS reader logic (pages in the real layout, made by hand: paging, empty and odd answers)
 IH = "careers-gdms.icims.com"
 
 
 def icims_page(rows, of=None, extra=""):
-    body = "".join(f'<div class="row"><div class="col-xs-12 title"><a href="https://{IH}/jobs/{i}/{slug}/job?in_iframe=1" class="iCIMS_Anchor" title="{i} - {t}"><h3>{t}</h3></a></div>'
-                   f'<div class="header left"><span>Job Locations</span></div><div class="header right"><span>{loc}</span></div></div>' for i, slug, t, loc in rows)
+    body = "".join(f'<div class="row"><div class="col-xs-6 header left"><span class="sr-only field-label">Job Locations</span>\n<span >\n{loc}</span></div>'
+                   f'<div class="col-xs-12 title"><a href="https://{IH}/jobs/{i}/{slug}/job?in_iframe=1" class="iCIMS_Anchor" title="{i} - {t}"><span class="sr-only field-label">Title</span><h3 >{t}</h3></a></div></div>' for i, slug, t, loc in rows)
     return f"<html><body><h2>Search Results</h2>{'Page 1 of ' + str(of) if of else ''}{body}{extra}</body></html>".encode()
 
 
@@ -233,6 +245,116 @@ assert more.icims(IH, set()) == (set(), [])
 reset(**{f"{IH}/jobs/search": icims_page(P2), "jobs/72390/job": b"<html>no data</html>"})
 assert more.icims(IH, set()) == ({f"icims:{IH}:72390"}, [])                                       # no JSON-LD: still listed, retried next time
 
+# ---------------------------------------------------------------- iCIMS, against real pages (archive.org snapshots of live tenants: the tenants themselves are offline since 17 Dec 2026)
+D = pathlib.Path(__file__).resolve().parent / "fixtures" / "more"
+
+
+def fx(name):
+    return (D / name).read_bytes()
+
+
+rows = more._icims_rows(fx("icims_search_gdms.html").decode())                                      # the place among the facts below the title
+assert rows[0] == ("75495", "Manufacturing/Production Operator", "US-MA-Taunton") and [r[0] for r in rows] == ["75495", "75481", "75471", "75480"], rows
+rows = more._icims_rows(fx("icims_search_berkley.html").decode())                                   # a long description between the title and the facts; "Location Name" is not the place
+assert rows == [("8388", "Underwriting Intern", "US-AZ-Scottsdale"), ("8387", "Summer Intern - Claims", "US-VA-Glen Allen"), ("8380", "Summer Intern - Operations", "US-VA-Glen Allen")], rows
+two = b'<div class="row"><div class="col-xs-6 header left"><span class="sr-only field-label">Job Locations</span>\n<span >\nIN-KA-Bangalore</span></div>' \
+      b'<div class="title"><a href="https://t.icims.com/jobs/1/a-intern/job"><h3>A Intern</h3></a></div></div>' \
+      b'<div class="row"><div class="col-xs-6 header left"><span class="sr-only field-label">Job Locations</span>\n<span >\nUS-CA-San Jose</span></div>' \
+      b'<div class="title"><a href="https://t.icims.com/jobs/2/b-intern/job"><h3>B Intern</h3></a></div></div>'
+assert more._icims_rows(two.decode()) == [("1", "A Intern", "IN-KA-Bangalore"), ("2", "B Intern", "US-CA-San Jose")]      # the place in the header above the title belongs to its own card
+BH = "careers-berkley.icims.com"
+one = fx("icims_search_berkley.html").replace(b"Page 1 of 2", b"Page 1 of 1")
+reset(**{f"{BH}/jobs/search": one, "jobs/8388/job": fx("icims_detail_berkley.html"), "jobs/8380/job": fx("icims_detail_berkley.html")})
+live, out = more.icims(BH, {f"icims:{BH}:8387"})
+assert live == {f"icims:{BH}:{i}" for i in (8388, 8387, 8380)} and [j["key"] for j in out] == [f"icims:{BH}:8388", f"icims:{BH}:8380"] and len(asked("/job?")) == 2, (live, calls)
+assert out[0]["title"] == "Underwriting Intern" and out[0]["company"] and out[0]["country_iso"] == "US" and "Nautilus" in out[0]["description"], out[0]
+
+# ---------------------------------------------------------------- Eightfold
+EH = "lockheedmartin.eightfold.ai"
+search = json.loads(fx("eightfold_search.json"))
+search["data"]["count"] = 3
+reset(**{"eightfold.ai/careers$": fx("eightfold_careers.html"), "pcsx/search": search, "position_details": fx("eightfold_detail.json")})
+live, out = more2.eightfold(EH, {f"eightfold:{EH}:996477727966", f"eightfold:{EH}:996478265895"})
+assert live == {f"eightfold:{EH}:{i}" for i in (996476828877, 996477727966, 996478265895)} and len(asked("pcsx/search")) == 1, (live, calls)
+assert asked("pcsx/search")[0].endswith("domain=lockheedmartin.com&query=intern&start=0&num=10&sort_by=relevance")
+j = out[0]
+assert [x["key"] for x in out] == [f"eightfold:{EH}:996476828877"] and j["title"] == "Aviation Management Intern" and j["location"] == "Lexington, KY" and j["country_iso"] == "US"
+assert j["url"] == f"https://{EH}/careers/job/996476828877" and j["posted_at"] == "2026-12-08" and j["salary_summary"] == "$22.15 - $25.59" and j["workplace_type"] == "onsite" and j["description"].startswith("<div>")
+abroad = json.loads(fx("eightfold_search.json"))
+abroad["data"]["count"] = 1
+abroad["data"]["positions"] = [{**abroad["data"]["positions"][0], "standardizedLocations": ["Walldorf, Baden-Wurttemberg, DE"], "locations": ["Walldorf,Germany"]}]
+reset(**{"eightfold.ai/careers$": fx("eightfold_careers.html"), "pcsx/search": abroad})
+assert more2.eightfold(EH, set())[1] == [] and not asked("position_details")                         # "DE" is also Delaware: the country at the end of the place decides, and it costs no detail request
+reset(**{"eightfold.ai/careers$": b"<html>nothing</html>"})
+assert more2.eightfold(EH, set()) == (None, [])                                                         # no domain named: not a careers page
+
+
+# ---------------------------------------------------------------- ADP (myjobs.adp.com)
+site = fx("adp_site.json")
+reset(**{"career-site/bessemer": site, "job-requisitions\\?": fx("adp_list.json"), "job-requisitions/5001244571500": fx("adp_detail.json")})
+headers_seen.clear()
+live, out = more2.adp("bessemer", set())
+assert live == {"adp:bessemer:5001244571500"}, live                                                     # the other two postings are not internships
+assert all(h.get("orgoid") == "G3JJT59H93RFFQEQ" for h in headers_seen[1:]) and len(headers_seen) == 3 and "$top=100&$skip=0" in asked("job-requisitions?")[0]
+j = out[0]
+assert j["url"] == "https://myjobs.adp.com/bessemer/cx/job-details?reqId=5001244571500" and j["company"] == "Bessemer Trust" and j["location"] == "Woodbridge, NJ" and j["country_iso"] == "US"
+assert j["employment_type"] == "INTERN" and j["posted_at"] == "2026-12-21T19:40:02Z" and "Software Engineering Intern" in j["description"], j
+assert more2.adp("bessemer", {"adp:bessemer:5001244571500"})[1] == []
+reset(**{"career-site/nope": json.dumps({"id": "x"}).encode()})
+assert more2.adp("nope", set()) == (None, [])                                                           # no organisation named: not a career site
+
+# ---------------------------------------------------------------- JazzHR (applytojob.com)
+reset(**{"neboagency.applytojob.com/apply$": fx("jazz_list.html"), "apply/VhgOaS6Nx3/": fx("jazz_detail.html")})
+live, out = more2.applytojob("neboagency", set())
+assert live == {"applytojob:neboagency:VhgOaS6Nx3"} and len(calls) == 2, (live, calls)
+j = out[0]
+assert j["title"] == "Back-End Engineering Intern" and j["company"] == "Nebo" and j["location"] == "Atlanta, GA" and j["department"] == "Engineering" and j["employment_type"] == "INTERN"
+assert j["url"] == "https://neboagency.applytojob.com/apply/VhgOaS6Nx3/BackEnd-Engineering-Intern" and "Looking for a back-end internship" in j["description"] and "<form" not in j["description"] and "City" not in j["description"], j
+assert more2.applytojob("neboagency", {"applytojob:neboagency:VhgOaS6Nx3"})[1] == []
+reset(**{"neboagency.applytojob.com/apply$": b"<html>Oops</html>"})
+assert more2.applytojob("neboagency", set()) == (None, [])                                                    # not a board page
+
+reset(**{"taec.applytojob.com/apply$": fx("jazz_old_list.html"), "apply/urKqOo5Wno/": fx("jazz_old_detail.html")})        # the older board template: a table, and a page with its facts in labelled spans
+live, out = more2.applytojob("taec", set())
+assert live == {"applytojob:taec:urKqOo5Wno"} and len(calls) == 2, (live, calls)
+j = out[0]
+assert j["title"] == "5052 Servo Engineer Intern" and j["company"] == "Toshiba America Electronic Components, Inc" and j["location"] == "San Jose, CA" and j["department"] == "HDD R&D" and j["employment_type"] == "INTERN"
+assert j["description"].startswith("<span") and "San Jose Storage Design Center" in j["description"], j
+
+# ---------------------------------------------------------------- Amazon
+reset(**{"amazon.jobs/en/search.json": fx("amazon_search.json")})
+live, out = more2.amazon("us", {"amazon:10628252"})
+assert live is None and [j["key"] for j in out] == ["amazon:10630537"] and len(calls) == 1 and "normalized_country_code%5B%5D=USA" in calls[0], (out, calls)
+j = out[0]
+assert j["posted_at"] == "2026-12-16" and j["company"] == "Amazon" and j["location"] == "Seattle, Washington, USA" and j["country_iso"] == "US" and j["url"].startswith("https://www.amazon.jobs/en/jobs/10630537/")
+assert "Basic qualifications" in j["description"], j
+
+# ---------------------------------------------------------------- SuccessFactors career sites
+SH = "jobs.l3harris.com"
+reset(**{f"{SH}/sitemap.xml": fx("sf_sitemap.xml"), "1428467400/": fx("sf_posting.html"), "1428479700/": b"<html>Job not found</html>"})
+live, out = more2.successfactors(SH, set())
+assert live == {f"successfactors:{SH}:1428467400", f"successfactors:{SH}:1428479700"}, live          # "Internal Audit" is not an internship; the Adelaide row is not one either
+assert len(asked("1428479700")) == 1 and len(calls) == 3                                               # the second posting's page is asked, but answers nothing usable
+j = out[0]
+assert j["key"] == f"successfactors:{SH}:1428467400" and j["title"] == "Software Engineering Intern (Melbourne, FL)" and j["location"] == "Melbourne, FL, US, 32901" and j["country_iso"] == "US" and j["posted_at"] == "2026-12-06"
+assert j["url"] == f"https://{SH}/job/Melbourne-Software-Engineering-Intern-%28Melbourne%2C-FL%29-FL-32901/1428467400/" and "Software Engineering" in j["description"], j
+reset(**{"careers.skyworksinc.com/sitemap.xml": fx("sf_feed.xml")})
+live, out = more2.successfactors("careers.skyworksinc.com", set())
+assert len(live) == 2 and [j["title"] for j in out] == ["Validation Automation Intern"] and out[0]["location"] == "Hillsboro, OR, US, 97006" and out[0]["company"] == "Skyworks" and len(calls) == 1, (live, out)
+assert out[0]["description"].startswith("<p>") and out[0]["application_deadline"] == "2027-01-25"       # the feed carries the whole posting, so nothing more is asked
+reset(**{f"{SH}/sitemap.xml": b"<html>Maintenance</html>"})
+assert more2.successfactors(SH, set()) == (None, [])
+
+# ---------------------------------------------------------------- Jobvite
+reset(**{"tylertech/jobs$": fx("jobvite_list.html"), "tylertech/job/o8tWAfwR": fx("jobvite_detail.html")})
+live, out = more2.jobvite("tylertech", set())
+assert live == {"jobvite:tylertech:o8tWAfwR"} and len(calls) == 2, (live, calls)
+j = out[0]
+assert j["title"] == "Content Development Intern, Summer 2027" and j["company"] == "Tyler Technologies" and j["location"] == "Plano, Texas" and j["department"] == "Software Engineering", j
+assert j["url"] == "https://jobs.jobvite.com/tylertech/job/o8tWAfwR" and "Content Development Interns" in j["description"] and "Salary" not in j["location"]
+reset(**{"tylertech/jobs$": b"<html>Oops</html>"})
+assert more2.jobvite("tylertech", set()) == (None, [])
+
 # ---------------------------------------------------------------- addresses
 B = more.board_of
 assert B("oracle", "https://ebwg.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/19943") == "oracle:ebwg.fa.us2.oraclecloud.com/CX_1"
@@ -245,12 +367,25 @@ assert B("paylocity", "https://recruiting.paylocity.com/Recruiting/Jobs/Apply/46
 assert B("paylocity", f"https://recruiting.paylocity.com/recruiting/jobs/All/{GUID.upper()}/Air-Squared") == f"paylocity:{GUID}"
 assert B("icims", "https://careers-gdms.icims.com/jobs/72386/job?mobile=true&needsRedirect=false") == "icims:careers-gdms.icims.com"
 assert B("greenhouse", "https://boards.greenhouse.io/acme/jobs/1") == ""
+assert B("eightfold", "https://lockheedmartin.eightfold.ai/careers/job/996476828877") == "eightfold:lockheedmartin.eightfold.ai"
+assert B("adp", "https://myjobs.adp.com/Bessemer/cx/job-details?reqId=5001244571500") == "adp:bessemer" and B("adp", "https://myjobs.adp.com/public/staffing/v1/career-site/x") == ""
+assert B("applytojob", "https://Nebo.applytojob.com/apply/VhgOaS6Nx3/Intern") == "applytojob:nebo" and B("applytojob", "https://app.applytojob.com/x") == ""
+assert B("amazon", "https://www.amazon.jobs/en/jobs/10630537/intern") == "amazon:us" and B("amazon", "https://www.amazon.jobs/en/search") == ""
+assert B("successfactors", "https://jobs.l3harris.com/job/San-Diego-Software-Engineering-Intern-CA-92123/1428452400/?ats=successfactors") == "successfactors:jobs.l3harris.com"
+assert B("successfactors", "https://netjets.jobs.hr.cloud.sap/us/job/Columbus-Software-Engineering-Intern-%28NJUS%29-OH-43219/1426878200/") == "successfactors:netjets.jobs.hr.cloud.sap"
+assert B("successfactors", "https://jobs.l3harris.com/job/Melbourne-Software-Engineering-Intern-FL-32901/1428467400/") == "successfactors:jobs.l3harris.com"      # a posting of ours: no ats tag in its address
+assert B("successfactors", "https://jobs.intuit.com/job/mountain-view/software-engineering-intern/27595/68357") == ""
+assert B("jobvite", "https://jobs.jobvite.com/tylertech/job/o8tWAfwR?nl=1") == "jobvite:tylertech" and B("jobvite", "https://jobs.jobvite.com/api/x") == ""
 FU = more.board_from_url
 assert FU("https://ebwg.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX/job/19943") == "oracle:ebwg.fa.us2.oraclecloud.com/CX"
 assert FU("https://apply.workable.com/acme-inc/") == "" and FU("https://apply.workable.com/acme-inc/j/ABC123/") == "workable:acme-inc"
 assert FU(f"https://recruiting.paylocity.com/recruiting/jobs/All/{GUID}/Air-Squared-Manufacturing-Inc") == f"paylocity:{GUID}"
 assert FU("https://recruiting.paylocity.com/Recruiting/Jobs/Details/4648125") == ""
 assert FU("https://careers-gdms.icims.com/jobs/search?ss=1") == "icims:careers-gdms.icims.com"
+assert FU("https://myjobs.adp.com/ruan/cx/job-details?reqId=5001217853306") == "adp:ruan" and FU("https://neboagency.applytojob.com/apply/x/y") == "applytojob:neboagency"
+assert FU("https://johndeere.eightfold.ai/careers/job/137481458189") == "eightfold:johndeere.eightfold.ai" and FU("https://amazon.jobs/en/jobs/1/x") == "amazon:us"
+assert FU("https://jobs.l3harris.com/job/San-Diego-Software-Engineering-Intern-CA-92123/1428452400/?ats=successfactors") == "successfactors:jobs.l3harris.com"
+assert FU("https://example.com/job/x-intern/1234567/") == "" and FU("https://jobs.intuit.com/job/mountain-view/software-engineering-intern/27595/68357") == ""       # another platform's address shape
 assert FU("https://boards.greenhouse.io/acme/jobs/1") == "" and FU("") == "" and FU(None) == ""
 # a search-based reader never reports what is live (it cannot tell a closed posting from one its search did not return); an empty list closes nothing
 assert more._search_only(lambda i, k: ({"a", "b"}, [{"key": "c"}]))("x", set()) == (None, [{"key": "c"}])

@@ -2,7 +2,7 @@
 
 An internship search engine, served at `intern.kalebkim.dev` behind a password.
 
-It watches about 1,400 employers' own job boards around the clock, merges that with a daily read of the open [Stapply job dataset](https://github.com/kalil0321/ats-scrapers) (112 sources), and turns every posting into searchable facts: field, class year or degree, pay, deadline, season, state, remote, skills, major, visa and clearance rules, GPA, hours and extras. Duplicate postings are merged, and each one is checked against its source so closed jobs fall out.
+It watches thousands of employers' own job boards around the clock (the list is built from community lists, from `pipeline/seeds.json`, a validated set of quant, hardware and software employers across industries, and from the boards behind every posting it has seen), merges that with a daily read of the open [Stapply job dataset](https://github.com/kalil0321/ats-scrapers) (112 sources) and with public community lists of student internships (`pipeline/niche.py`, vetted in `research/sources/NICHE.md`), and turns every posting into searchable facts: field, class year or degree, pay, deadline, season, state, remote, skills, major, visa and clearance rules, GPA, hours and extras. Duplicate postings are merged, and each one is checked against its source so closed jobs fall out.
 
 ## Scope
 
@@ -19,6 +19,20 @@ Only internships (and co-ops) in the United States that a college undergraduate 
 - **Once a day** (around 15:40 UTC) the full open dataset is read again and the whole index is rebuilt.
 - Nothing needs to be left on at home: the refresher is GitHub Actions, the watcher is Cloudflare.
 - **Requests are spent only on what can qualify.** The board lists of Greenhouse, Ashby and Lever already say where a posting is, so one abroad costs no request for its page (`extract.in_us`). SmartRecruiters is asked for `country=us`, which for a large employer is a dozen times fewer postings and lets a board be read whole, so closed ones fall out. A posting whose page was read and did not qualify (abroad, graduate-only) is remembered in `work/rejected.json` and not read again for two weeks; before, it was read again every run and, on boards that read only a few new postings at a time, held up the real new ones. The watcher stores and mails only finds whose title and place fit a US undergraduate (`fits` in `worker.js`). A board whose postings all fell out of scope leaves the rotation by itself, so the boards that remain come round sooner.
+
+## Status page
+
+`/status` (behind the same password) shows what the scraper is doing, refreshed every few seconds:
+
+- **Workers**: each lane of the watcher on Cloudflare (fast pool, Lever, Workday), the board it is asking now, its last dozen answers and how many boards it was given this round; the refresh job and the Workday relay beside them.
+- **Platforms**: per job-board platform over the last 10 minutes, how many asks were answered, unchanged, refused or failed, the latency, and a last-hour chart.
+- **Freshness and coverage**: how long since each watched board answered, and how much of SimplifyJobs' active list the index contains, by platform (`research/coverage/simplify_coverage.py --json`, run daily by the workflow and published as `coverage.json`).
+- **Activity, index and refresh job**: new finds and closings per hour, the round time, and what the index holds by field, employer industry, state and platform (`stats.json`, written by `pipeline/build.py` on every run).
+- **Cost**: the Durable Object's use against what Workers Standard includes, projected to a month. CPU time cannot be measured inside a Worker, so it is not shown; the Cloudflare dashboard has it.
+
+The counters live in `status.js` and are kept by the `Watcher`; `/api/status` serves a snapshot. Alerts go to `ALERT_EMAIL` (`wrangler.jsonc`) through Resend when a platform fails 80% of its asks for 30 minutes, the watcher stops for 3 minutes, the listings have not been rebuilt for 2 hours, coverage falls by 5 points or the projected bill passes $6; the same problem is mailed at most once every 6 hours and at most 5 a day.
+
+`node tests/status_preview.mjs` runs the real watcher against a simulated network and serves the page at `http://localhost:8932/status`, for working on the page; its traffic is invented.
 
 ## Posting dates
 
@@ -138,6 +152,11 @@ pipeline/check.py       is this posting still open, and when was it posted? (wor
 pipeline/sites.py       which website, and so which logo, belongs to which company
 pipeline/sites.json     what it has found; an empty value shows a letter instead
 pipeline/publish.sh     put out/ on the "data" release
+pipeline/more.py        Oracle, Workable, Paylocity and iCIMS readers; pipeline/more2.py: Eightfold, ADP, JazzHR, Amazon, SuccessFactors and Jobvite
+pipeline/niche.py       public community lists and niche boards, with robots.txt and terms checks (research/sources/NICHE.md); rows are ranked below an employer's own board
+pipeline/seeds.py       validated employer boards (pipeline/seeds.json) and `--check` to re-ask them; research/seeds/REPORT.md
+pipeline/industry.py    employer industry labels (pipeline/industries.json); `--rebuild` regenerates it
+status.js               the counters behind /status and the alert rules; site/status.html, status.js and status.css draw the page
 tests/                  extractor tests and a local preview server
 ```
 
@@ -147,6 +166,12 @@ tests/                  extractor tests and a local preview server
 python3 -m py_compile pipeline/*.py
 python3 tests/test_extract.py
 python3 tests/test_refresh.py
+python3 tests/test_more.py
+python3 tests/test_niche.py
+python3 tests/test_industry.py
+python3 tests/test_stats.py
+node tests/test_status.mjs
+node tests/test_watcher.mjs
 node tests/test_accounts.mjs
 node tests/test_resume.mjs
 node tests/test_reviewer.mjs

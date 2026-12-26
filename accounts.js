@@ -10,7 +10,7 @@ import { countryOf } from "./site/places.js";
 import { ROLES } from "./site/roles.js";
 
 const SITE = "https://intern.kalebkim.dev";
-const FROM = "Internships <alerts@kalebkim.dev>";
+export const FROM = "Internships <alerts@kalebkim.dev>";
 const AGENT = { "User-Agent": "internship-index/1.0 (+https://github.com/kalebtkim/internships)" };
 const DAY = 86400_000;
 const SESSION = 90 * DAY;
@@ -212,6 +212,12 @@ export class Accounts extends DurableObject {
     if (!u) return;
     this.sql.exec("UPDATE people SET live = 0 WHERE sub = ?", u.sub);
     this.sql.exec("DELETE FROM queue WHERE sub = ? AND sent = 0", u.sub);
+  }
+
+  // For the /status page: how many people have alerts on and how many finds are waiting to be mailed.
+  status() {
+    const n = (q) => this.rows(q)[0].n;
+    return { people: n("SELECT COUNT(*) n FROM people WHERE live = 1"), queued: n("SELECT COUNT(*) n FROM queue WHERE sent = 0"), mail: !!this.env.RESEND_KEY };
   }
 
   // Called by the watcher with postings it has just seen for the first time.

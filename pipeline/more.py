@@ -1,4 +1,4 @@
-"""Live readers for four more job platforms: Oracle HCM Candidate Experience, Workable, Paylocity and iCIMS.
+"""Live readers for more job platforms: Oracle HCM Candidate Experience, Workable, Paylocity and iCIMS here; Eightfold, ADP, JazzHR, Amazon, SuccessFactors and Jobvite in more2.py.
 
 fresh.py imports this at its bottom and calls install(fresh), so nothing here imports fresh. Readers follow fresh's contract:
 (live keys or None, raw jobs for keys not in `known`). A board's silence closes postings, so `live` is None whenever a listing is partial or odd.
@@ -7,8 +7,11 @@ fresh.py imports this at its bottom and calls install(fresh), so nothing here im
 import html
 import json
 import re
+import sys
 import urllib.error
 import urllib.parse
+
+import more2  # noqa: E402  fresh puts pipeline/ on the path
 
 F = None  # the fresh module, set by install()
 
@@ -199,20 +202,27 @@ def paylocity(guid, known, max_new=MAX_NEW):
 ICIMS_JOB = re.compile(r"""href=["'](?:https?://[^"'/]+)?/jobs/(\d+)/([^"'/?#]*)/job[^"']*["'][^>]*>(.*?)</a>""", re.S | re.I)
 
 
+ICIMS_PLACE = (re.compile(r"(?:Job|Primary|Posting)?\s*Locations?\s*</span>\s*</dt>\s*<dd[^>]*>\s*<span[^>]*>\s*([^<]+?)\s*</span>", re.I),    # beside the other facts of the card
+               re.compile(r"field-label[^>]*>\s*(?:Job|Primary|Posting)?\s*Locations?\s*</span>\s*<span[^>]*>\s*([^<]+?)\s*</span>", re.I))      # in the card's header
+
+
 def _icims_rows(page):
-    """(id, title, place) of every posting a search page lists. The title is the link's heading, else the link's own words in its address."""
+    """(id, title, place) of every posting a search page lists. The title is the link's heading, else the link's own words in its address. A card is one `<div class="row">`;
+    a tenant's template puts the place either in the header above the title or among the facts below it."""
     rows = {}
-    for m in ICIMS_JOB.finditer(page):
+    found = list(ICIMS_JOB.finditer(page))
+    card = lambda m: max(page.rfind('<div class="row">', 0, m.start()), 0)
+    for n, m in enumerate(found):
         jid, slug, inner = m[1], urllib.parse.unquote(m[2]), m[3]
         head = re.search(r"<h[1-4][^>]*>(.*?)</h[1-4]>", inner, re.S | re.I)
         title = _text(head[1] if head else inner) or slug.replace("-", " ")
         title = re.sub(r"^(?:Job\s+)?Title\s*", "", title)      # iCIMS prefixes a screen-reader label
         if jid not in rows or len(title) > len(rows[jid][0]):
             rows[jid] = [title, ""]
-        near = page[m.end():m.end() + 1500]
-        loc = re.search(r"Job Locations?\b.*?<span[^>]*>\s*([^<]+?)\s*</span>", near, re.S | re.I)
-        if loc and "<a " not in near[:loc.start()] and not rows[jid][1]:
-            rows[jid][1] = _text(loc[1])
+        if not rows[jid][1]:
+            text = page[card(m):next((card(o) for o in found[n + 1:] if o[1] != jid), len(page))]
+            loc = next((x for rx in ICIMS_PLACE if (x := rx.search(text))), None)
+            rows[jid][1] = _text(loc[1]) if loc else ""
     return [(i, *v) for i, v in rows.items()]
 
 
@@ -263,6 +273,8 @@ def icims(host, known, max_new=MAX_NEW, pages=12):
 def board_of(source, url, key=""):
     """The pollable board a posting belongs to, as 'reader:id', or ''. Needs the address to carry the board's name."""
     u = url or ""
+    if source in more2.SOURCES:
+        return more2.board_of(source, url, key)
     if source == "oracle":
         m = re.search(r"https?://([\w.-]+\.oraclecloud\.com)/hcmUI/CandidateExperience/\w+/sites/([\w-]+)/", u, re.I)
         return f"oracle:{m[1].lower()}/{m[2]}" if m else ""
@@ -284,7 +296,7 @@ def board_from_url(url):
     for source, rx in (("oracle", r"oraclecloud\.com/hcmUI/CandidateExperience/"), ("workable", r"apply\.workable\.com/"), ("paylocity", r"recruiting\.paylocity\.com/"), ("icims", r"\.icims\.com/")):
         if re.search(rx, u, re.I):
             return board_of(source, u)
-    return ""
+    return more2.board_from_url(u)
 
 
 def _search_only(read):
@@ -312,3 +324,4 @@ def install(fresh):
     fresh.PAUSE.update({"apply.workable.com": 0.5, "recruiting.paylocity.com": 0.5})
     fresh.BOARD_OF.append(board_of)
     fresh.BOARD_FROM_URL.append(board_from_url)
+    more2.install(fresh, sys.modules[__name__])

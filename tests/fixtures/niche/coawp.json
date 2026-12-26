@@ -1,0 +1,133 @@
+[
+ {
+  "id": "e2ced722-a1ea-46a7-993c-5e98afe1374e",
+  "company": "Astranis",
+  "company_slug": "astranis",
+  "title": "Avionics, Intern",
+  "type": "internship",
+  "category": "engineering",
+  "field": "engineering",
+  "terms": [
+   "Spring 2027"
+  ],
+  "lengths": [],
+  "locations": [
+   "San Francisco, CA"
+  ],
+  "work_mode": "unknown",
+  "languages": [],
+  "majors": [
+   "electrical_engineering",
+   "computer_engineering"
+  ],
+  "posted": "2026-12-22",
+  "apply_url": "https://job-boards.greenhouse.io/astranis/jobs/4706026006"
+ },
+ {
+  "id": "7f2786f8-8fe0-4c79-8d37-26c87ed92d45",
+  "company": "John Deere",
+  "company_slug": "john-deere",
+  "title": "Manufacturing Engineering, Student",
+  "type": "student_job",
+  "category": "engineering",
+  "field": "engineering",
+  "terms": [],
+  "lengths": [],
+  "locations": [
+   "Davenport, IA"
+  ],
+  "work_mode": "unknown",
+  "languages": [],
+  "majors": [
+   "any"
+  ],
+  "posted": "2026-12-20",
+  "apply_url": "https://jobs.deere.com/eightfold/job/DAVENPORT-Part-Time-Student-Manufacturing-Engineering-Davenport%2C-IA-Iowa-52808-4918/1460456900/"
+ },
+ {
+  "id": "4af9b690-5f61-4741-8f8d-4b5f000b75df",
+  "company": "Cummins",
+  "company_slug": "cummins",
+  "title": "Electronic Systems, Co-op",
+  "type": "co_op",
+  "category": "engineering",
+  "field": "engineering",
+  "terms": [],
+  "lengths": [
+   4,
+   6,
+   12
+  ],
+  "locations": [
+   "Columbus, IN"
+  ],
+  "work_mode": "hybrid",
+  "languages": [],
+  "majors": [
+   "computer_engineering",
+   "electrical_engineering",
+   "mechanical_engineering",
+   "civil_engineering",
+   "other_engineering",
+   "software_engineering"
+  ],
+  "posted": "2026-12-24",
+  "apply_url": "https://fa-espx-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/2444383"
+ },
+ {
+  "id": "540e1525-89fd-4438-b4b9-d440b657dc60",
+  "company": "Cummins",
+  "company_slug": "cummins",
+  "title": "Health, Safety & Environment, Intern",
+  "type": "internship",
+  "category": "engineering",
+  "field": "engineering",
+  "terms": [],
+  "lengths": [
+   4,
+   6,
+   12
+  ],
+  "locations": [
+   "Columbus, IN"
+  ],
+  "work_mode": "hybrid",
+  "languages": [],
+  "majors": [
+   "mechanical_engineering",
+   "civil_engineering",
+   "electrical_engineering",
+   "other_engineering",
+   "economics",
+   "statistics"
+  ],
+  "posted": "2026-12-24",
+  "apply_url": "https://fa-espx-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/2444391"
+ },
+ {
+  "id": "70a2730c-9723-4305-b09f-2d7c39e34899",
+  "company": "Cummins",
+  "company_slug": "cummins",
+  "title": "Electronic Systems, Intern",
+  "type": "internship",
+  "category": "engineering",
+  "field": "engineering",
+  "terms": [],
+  "lengths": [],
+  "locations": [
+   "Columbus, IN"
+  ],
+  "work_mode": "hybrid",
+  "languages": [],
+  "majors": [
+   "electrical_engineering",
+   "mechanical_engineering",
+   "computer_engineering",
+   "civil_engineering",
+   "software_engineering",
+   "other_engineering"
+  ],
+  "posted": "2026-12-24",
+  "apply_url": "https://fa-espx-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/2444384"
+ }
+]
