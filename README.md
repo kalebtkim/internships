@@ -154,6 +154,9 @@ pipeline/sites.json     what it has found; an empty value shows a letter instead
 pipeline/publish.sh     put out/ on the "data" release
 pipeline/more.py        Oracle, Workable, Paylocity and iCIMS readers; pipeline/more2.py: Eightfold, ADP, JazzHR, Amazon, SuccessFactors and Jobvite
 pipeline/niche.py       public community lists and niche boards, with robots.txt and terms checks (research/sources/NICHE.md); rows are ranked below an employer's own board
+pipeline/firms_a.py     quant and trading firms' own careers sites (Wolverine; Citadel/Quantlab etc. recorded as skipped in research/quant/A.md)
+pipeline/firms_b.py     more quant firms' own careers pages (D. E. Shaw, Renaissance, Capula; research/quant/B.md)
+pipeline/walled.py      bot-walled job sites read through the Worker relay (Indeed, Glassdoor, LinkedIn guest, IEEE/ACM/SWE career centres, Citadel, Meta, eFinancialCareers, HiringCafe; research/sources/WALLED.md)
 pipeline/seeds.py       validated employer boards (pipeline/seeds.json) and `--check` to re-ask them; research/seeds/REPORT.md
 pipeline/industry.py    employer industry labels (pipeline/industries.json); `--rebuild` regenerates it
 status.js               the counters behind /status and the alert rules; site/status.html, status.js and status.css draw the page
@@ -168,6 +171,9 @@ python3 tests/test_extract.py
 python3 tests/test_refresh.py
 python3 tests/test_more.py
 python3 tests/test_niche.py
+python3 tests/test_firms_a.py
+python3 tests/test_firms_b.py
+python3 tests/test_walled.py
 python3 tests/test_industry.py
 python3 tests/test_stats.py
 node tests/test_status.mjs

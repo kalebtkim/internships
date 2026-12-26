@@ -1,0 +1,154 @@
+{
+ "data": [
+  {
+   "id": "450735",
+   "benefits": "<div><!--block-->Our flat organizational structure promotes teamwork across the Firm and offers easy access to senior staff. While we work exceptionally well as a team in the office, our bonds are further strengthened through company events, activities and giving back. Volleyball, soccer, hockey, 5K runs, picnic, parties, and trivia nights provide friendly competition and build better relationships. By getting out of our usual environment and doing out-of-the-ordinary things together, we foster creativity and broaden our imaginations to accomplish new challenges.</div><div><!--block-->&nbsp;</div><div><!--block--><strong>Benefits:</strong></div><ul><li><!--block-->Highly competitive salary &amp; bonus opportunity</li><li><!--block-->Generous paid time off and flexible scheduling</li><li><!--block-->100% coverage of medical, dental, vision, life, and disability benefits for single coverage</li><li><!--block-->Generous Paid Parental Leave</li><li><!--block-->Retirement Plans: 401K and Roth 401K</li><li><!--block-->Profit sharing plan</li><li><!--block-->Long- and short-term disability&nbsp;</li></ul><div><!--block--><strong>Additional Perks:</strong></div><ul><li><!--block-->Free breakfast and lunch from our in-house kitchen with rotating menus (including snacks!)</li><li><!--block-->On-site gym with a subsidized membership</li><li><!--block-->Frequent company outings</li><li><!--block-->Opportunity to give back to organizations that help individuals in need in the Chicagoland area</li></ul><div><!--block--><strong>Professional Development:</strong></div><ul><li><!--block-->In-house education team – classes and resources are offered for continuous learning opportunities</li><li><!--block-->Mentorship Program through your first six months of employment</li></ul><div><!--block-->The base compensation range for this role is approximately $150,000 - $200,000 contingent on experience. Wolverine Tradings's total compensation model includes base salary and an annual discretionary bonus.</div>",
+   "benefits_header": "Why Join Us",
+   "compensation": "",
+   "compensation_minimum": null,
+   "compensation_maximum": null,
+   "compensation_currency": null,
+   "compensation_frequency": null,
+   "compensation_visible": true,
+   "deadline_at": null,
+   "description": "<div><!--block-->Wolverine has an opportunity for an experienced quantitative trader/researcher to join a growing options market-making desk within a well-established firm. The ideal candidate has a passion for defining exchange-facing market-making algorithms and/or identifying options pricing volatility signals. You have experience defining research priorities and deriving actionable insights from large datasets within the exchange-listed options space, leveraging your deep knowledge of market microstructure.</div>",
+   "employment_type": "full_time",
+   "employment_type_text": "Full Time",
+   "key_responsibilities": "<ul><li><!--block-->Grow firm profitability by influencing the development of trading algorithms and researching options pricing signals.</li><li><!--block-->Define microstructure research initiatives and shape research infrastructure.</li></ul>",
+   "key_responsibilities_header": "What You’ll Do",
+   "reporting_to": "",
+   "skills_knowledge_expertise": "<ul><li><!--block-->5+ years of experience conducting or guiding research on large sets of exchange market data and/or options pricing datasets.</li><li><!--block-->Proven track record of driving improvements on a systematic market-making desk or semi-systematic volatility trading desk—preferably at a top-tier market-making firm.</li><li><!--block-->Exposure to and a deep understanding of low-latency market-making technology, including how insights gleaned from research projects are integrated into a production trading system.</li><li><!--block-->Deep knowledge of exchange infrastructure and microstructure.</li><li><!--block-->Strong communication skills and experience collaborating with software and hardware engineers to see your research through to production.</li><li><!--block-->Strong background in statistics and/or linear algebra is a plus.</li><li><!--block-->Experience with C++ or a similar programming language is a plus.</li></ul>",
+   "skills_knowledge_expertise_header": "What We’re Looking For",
+   "title": "Systematic Options Trader",
+   "url": "https://careers.wolve.com/en/postings/649d44ec-fd43-42ef-8efb-1826f498cde2",
+   "path": "/en/postings/649d44ec-fd43-42ef-8efb-1826f498cde2",
+   "workplace_type": "onsite",
+   "workplace_type_text": "Onsite",
+   "job": {
+    "id": "458629",
+    "requisition_id": "RID-0039",
+    "department": {
+     "id": "67776",
+     "name": "Trading"
+    },
+    "division": {
+     "id": "11966",
+     "name": "Wolverine Trading"
+    },
+    "structure_custom_group_one": {
+     "id": "10493",
+     "name": "Alternate Strategies",
+     "title": "Sub-Department"
+    }
+   },
+   "location": {
+    "id": "66266",
+    "city": "Chicago",
+    "name": "Chicago, IL",
+    "postal_code": "60604",
+    "province": "Illinois",
+    "street_address": "175 W. Jackson Blvd. Suite 200"
+   }
+  },
+  {
+   "id": "561857",
+   "benefits": "<div><!--block-->Our flat organizational structure promotes teamwork across the Firm and offers easy access to senior staff. While we work exceptionally well as a team in the office, our bonds are further strengthened through company events, activities and giving back. Volleyball, soccer, hockey, 5K runs, picnic, parties, and trivia nights provide friendly competition and build better relationships. By getting out of our usual environment and doing out-of-the-ordinary things together, we foster creativity and broaden our imaginations to accomplish new challenges.</div><div><!--block-->&nbsp;</div><div><!--block--><strong>Benefits:</strong></div><ul><li><!--block-->Highly competitive salary &amp; bonus opportunity</li><li><!--block-->Generous paid time off and flexible scheduling</li><li><!--block-->100% coverage of medical, dental, vision, life, and disability benefits for single coverage</li><li><!--block-->Generous Paid Parental Leave</li><li><!--block-->Retirement Plans: 401K and Roth 401K</li><li><!--block-->Profit sharing plan</li><li><!--block-->Long- and short-term disability&nbsp;</li></ul><div><!--block--><strong>Additional Perks:</strong></div><ul><li><!--block-->Free breakfast and lunch from our in-house kitchen with rotating menus (including snacks!)</li><li><!--block-->On-site gym with a subsidized membership</li><li><!--block-->Frequent company outings</li><li><!--block-->Opportunity to give back to organizations that help individuals in need in the Chicagoland area</li></ul><div><!--block--><strong>Professional Development:</strong></div><ul><li><!--block-->In-house education team – classes and resources are offered for continuous learning opportunities</li><li><!--block-->Mentorship Program through your first six months of employment</li></ul><div><!--block-->The base compensation range for this role is approximately $80,000-$120,000 contingent on experience. Wolverine Trading's total compensation model includes base salary and an annual discretionary bonus.</div>",
+   "benefits_header": "Why Join Us",
+   "compensation": null,
+   "compensation_minimum": null,
+   "compensation_maximum": null,
+   "compensation_currency": null,
+   "compensation_frequency": null,
+   "compensation_visible": false,
+   "deadline_at": null,
+   "description": "<div><!--block-->At Wolverine Trading, we're looking for an Entry Level C++ Software Engineer eager to launch their career in high-performance trading technology. This posting is specifically for candidates graduating in Spring 2027 (April to June), with an anticipated start date in Summer 2027.<br><br></div><div><!--block-->This role is on-site in our Chicago headquarters, where close collaboration with traders and engineers is central to our culture. You'll join a team of experienced engineers, traders, and hardware specialists building cutting-edge systems that power our trading business. This is a unique opportunity to learn at the intersection of software, hardware, and financial markets, while working on applications where speed, efficiency, and reliability make all the difference. From day one, you'll benefit from direct mentorship, clear growth paths, and hands-on exposure to the trading floor, giving you the chance to see your work in action and quickly develop both technical and industry expertise.<br><br></div><div><!--block-->No prior finance or trading experience is required; our in-house education team and mentorship program will teach you the markets side of the business.<br><br><em>Graduating in December 2026 instead? Please apply to our Entry Level C++ Software Engineer (December 2026 Graduates) posting rather than this one. Candidates should apply to only one posting per recruiting cycle.</em></div>",
+   "employment_type": "full_time",
+   "employment_type_text": "Full Time",
+   "key_responsibilities": "<ul><li><!--block-->Contribute to the design, development, and testing of C++ applications that drive our trading platforms.</li><li><!--block-->Collaborate with traders and senior engineers to understand requirements and translate them into efficient technical solutions.</li><li><!--block-->Assist in monitoring, profiling, and troubleshooting applications to improve reliability and stability.</li><li><!--block-->Gain exposure to the full lifecycle of trading system development, from idea to production support.</li></ul>",
+   "key_responsibilities_header": "What You'll Do",
+   "reporting_to": "",
+   "skills_knowledge_expertise": "<ul><li><!--block-->&nbsp;Bachelor's or Master's Degree in Computer Science, Computer Engineering, or a related field, graduating in Spring 2027 (April to June 2027).</li><li><!--block-->&nbsp;Available to begin full-time employment in summer 2027.</li><li><!--block-->&nbsp;Strong knowledge of C++ and object-oriented design; familiarity with modern C++ (C++17 or later) is a plus.</li><li><!--block-->&nbsp;Solid understanding of data structures, algorithms, and problem-solving fundamentals.</li><li><!--block-->&nbsp;Interest in multi-threaded programming, performance tuning, and real-time systems.</li><li><!--block-->&nbsp;Curiosity about financial markets and a desire to learn how technology drives trading.</li><li><!--block-->&nbsp;Strong communication skills and a collaborative mindset.</li><li><!--block-->&nbsp;A passion for tackling complex technical challenges and continuously improving.</li></ul><div><!--block-->You don't need to check every box to be a great fit; if this role excites you, we encourage you to apply.<br><br></div><div><!--block-->We are currently only considering candidates who are presently authorized to work in the US for this position and who do not require visa sponsorship now or in the future.</div>",
+   "skills_knowledge_expertise_header": "What We're Looking For",
+   "title": "Entry Level C++ Software Engineer (Spring 2027 Graduates)",
+   "url": "https://careers.wolve.com/en/postings/e03d9864-a128-40ff-91b5-dfc9fd1b59d6",
+   "path": "/en/postings/e03d9864-a128-40ff-91b5-dfc9fd1b59d6",
+   "workplace_type": "onsite",
+   "workplace_type_text": "Onsite",
+   "job": {
+    "id": "564693",
+    "requisition_id": "RID-0550",
+    "department": {
+     "id": "67772",
+     "name": "Technology"
+    },
+    "division": {
+     "id": "11966",
+     "name": "Wolverine Trading"
+    },
+    "structure_custom_group_one": {
+     "id": "11101",
+     "name": "Engineering",
+     "title": "Sub-Department"
+    }
+   },
+   "location": {
+    "id": "66266",
+    "city": "Chicago",
+    "name": "Chicago, IL",
+    "postal_code": "60604",
+    "province": "Illinois",
+    "street_address": "175 W. Jackson Blvd. Suite 200"
+   }
+  },
+  {
+   "id": "635185",
+   "benefits": "<div><!--block-->Our flat organizational structure promotes teamwork across the Firm and offers easy access to senior staff. While we work exceptionally well as a team in the office, our bonds are further strengthened through company events, activities and giving back. Volleyball, soccer, hockey, 5K runs, picnic, parties, and trivia nights provide friendly competition and build better relationships. By getting out of our usual environment and doing out-of-the-ordinary things together, we foster creativity and broaden our imaginations to accomplish new challenges.</div><div><!--block-->&nbsp;</div><div><!--block--><strong>Benefits:</strong></div><ul><li><!--block-->Highly competitive salary &amp; bonus opportunity</li><li><!--block-->Generous paid time off and flexible scheduling</li><li><!--block-->100% coverage of medical, dental, vision, life, and disability benefits for single coverage</li><li><!--block-->Generous Paid Parental Leave</li><li><!--block-->Retirement Plans: 401K and Roth 401K</li><li><!--block-->Profit sharing plan</li><li><!--block-->Long- and short-term disability&nbsp;</li></ul><div><!--block--><strong>Additional Perks:</strong></div><ul><li><!--block-->Free breakfast and lunch from our in-house kitchen with rotating menus (including snacks!)</li><li><!--block-->On-site gym with a subsidized membership</li><li><!--block-->Frequent company outings</li><li><!--block-->Opportunity to give back to organizations that help individuals in need in the Chicagoland area</li></ul><div><!--block--><strong>Professional Development:</strong></div><ul><li><!--block-->In-house education team – classes and resources are offered for continuous learning opportunities</li><li><!--block-->Mentorship Program through your first six months of employment</li></ul><div><!--block-->The base compensation range for this role is approximately $50,000-$100,000 contingent on experience. Wolverine Trading's total compensation model includes base salary and an annual discretionary bonus.</div>",
+   "benefits_header": "Why Join Us",
+   "compensation": "$50,000 - $100,000 / year",
+   "compensation_minimum": 50000.0,
+   "compensation_maximum": 100000.0,
+   "compensation_currency": "USD",
+   "compensation_frequency": "year",
+   "compensation_visible": true,
+   "deadline_at": null,
+   "description": "<div><!--block-->The ideal candidate for the Entry-Level Floor Trader role will demonstrate aptitude and willingness to develop current skills while learning new ones. Self-motivation and willingness to always be improving is a must. We are looking for a candidate that is confident in their problem-solving and communication skills while working in a competitive and fast-paced environment.</div>",
+   "employment_type": "full_time",
+   "employment_type_text": "Full Time",
+   "key_responsibilities": "<ul><li><!--block-->Compete in a fast-paced market-making environment</li><li><!--block-->Contribute timely feedback and improve market strategy over time</li><li><!--block-->Communicate regularly and problem solve matters as they arise</li><li><!--block-->React calmly and confidently in an electronic trading and open outcry environment while under pressure</li><li><!--block-->Rotate through trading desks and trading strategies rapidly absorbing new concepts, as needed</li><li><!--block-->Maintain integrity at all times abiding by all policies, procedures, and compliance requirements</li></ul><div><!--block--><br></div>",
+   "key_responsibilities_header": "What You’ll Do",
+   "reporting_to": "",
+   "skills_knowledge_expertise": "<ul><li><!--block-->Bachelor's degree in relevant field</li><li><!--block-->Demonstrated interest in trading and financial markets</li><li><!--block-->Excellent math aptitude, analytical and problem-solving skills</li><li><!--block-->Desire to work in a team setting but can still think and work independently</li><li><!--block-->Knowledge of SQL, or willingness to learn quickly</li><li><!--block-->Self-motivated, self-starter, adaptable</li><li><!--block-->Has demonstrated the ability to use good judgment</li><li><!--block-->Capable of maintaining focus with a strong drive for success</li><li><!--block-->Ability to work on a competitive team and adapt to changing situations with ease</li><li><!--block-->No prior industry experience is required but is a plus.</li></ul><div><!--block--><br></div>",
+   "skills_knowledge_expertise_header": "What We’re Looking For",
+   "title": "Entry-Level Floor Trader",
+   "url": "https://careers.wolve.com/en/postings/31a7d5ae-564a-47de-98ee-11858b627e4d",
+   "path": "/en/postings/31a7d5ae-564a-47de-98ee-11858b627e4d",
+   "workplace_type": "onsite",
+   "workplace_type_text": "Onsite",
+   "job": {
+    "id": "632086",
+    "requisition_id": "RID-1033",
+    "department": {
+     "id": "67776",
+     "name": "Trading"
+    },
+    "division": {
+     "id": "11966",
+     "name": "Wolverine Trading"
+    },
+    "structure_custom_group_one": {
+     "id": "10532",
+     "name": "Indexes - SP",
+     "title": "Sub-Department"
+    }
+   },
+   "location": {
+    "id": "66266",
+    "city": "Chicago",
+    "name": "Chicago, IL",
+    "postal_code": "60604",
+    "province": "Illinois",
+    "street_address": "175 W. Jackson Blvd. Suite 200"
+   }
+  }
+ ]
+}

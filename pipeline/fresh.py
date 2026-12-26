@@ -92,6 +92,17 @@ def _relayed(url, data, timeout):
     """(status, reason, headers, body) for a request that is made from Cloudflare, or None when it cannot be (no relay, no token, relay down): then it is asked directly."""
     if not RELAY or "ACTIONS_ID_TOKEN_REQUEST_URL" not in os.environ:
         return None
+    got = relay(url, data, timeout)
+    if got is None:
+        return None
+    status, headers, raw = got
+    return status, "", headers, raw
+
+
+def relay(url, data=None, timeout=40):
+    """(status, headers, body bytes) from the Worker (relay.js), or None when it cannot be used (no relay, no token, refused): the caller then asks directly."""
+    if not RELAY or "ACTIONS_ID_TOKEN_REQUEST_URL" not in os.environ:
+        return None
     try:
         payload = json.dumps({"requests": [{"u": url, **({"body": data} if data is not None else {})}]}).encode()
         status, _, _, raw = _pooled(urlparse(RELAY).netloc, urlparse(RELAY).path, payload, {"User-Agent": UA, "Content-Type": "application/json", "Authorization": "Bearer " + _identity()}, timeout + 20)
@@ -101,7 +112,7 @@ def _relayed(url, data, timeout):
         if not got.get("status"):
             return None
         headers = {"Retry-After": got["retryAfter"]} if got.get("retryAfter") else {}
-        return got["status"], "", headers, (got.get("body") or "").encode()
+        return got["status"], headers, (got.get("body") or "").encode()
     except Exception:
         return None
 

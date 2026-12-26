@@ -31,6 +31,17 @@ for (const u of ["https://acme.wd5.myworkdayjobs.com/wday/cxs/acme/External/jobs
   "https://x.wd503.myworkdaysite.com/wday/cxs/x/Site/jobs"]) assert.ok(allowed(u), u);
 for (const u of ["https://evil.example/wday/cxs/a/b/jobs", "https://acme.wd5.myworkdayjobs.com.evil.example/wday/cxs/a/b/jobs", "http://acme.wd5.myworkdayjobs.com/wday/cxs/a/b/jobs", "https://acme.wd5.myworkdayjobs.com/other", "https://acme.wd5.myworkdayjobs.com/wday/cxs/a/b/admin",
   "https://169.254.169.254/wday/cxs/a/b/jobs", "https://acme.wd5.myworkdayjobs.com/wday/cxs/a/b/jobs?x=1", null, 5]) assert.ok(!allowed(u), String(u));
+// bot-walled job sites (research/sources/WALLED.md): only their list and detail addresses
+for (const u of ["https://www.indeed.com/jobs?q=internship&l=United%20States&page=2", "https://www.indeed.com/viewjob?jk=7818797854be7343",
+  "https://www.glassdoor.com/Job/intern-jobs-SRCH_KO0,6.htm?page=2", "https://www.glassdoor.com/job-listing/idb-invest-business-JV_KO0,66_KE67,72.htm?jl=1010358631660",
+  "https://jobs.ieee.org/jobs/internship/", "https://jobs.ieee.org/jobs/internship/?site%5Fid=23764&max=25&str=26", "https://jobs.acm.org/job/87554833/",
+  "https://careers.swe.org/jobs/?keywords=internship", "https://careers.swe.org/jobs/2/?keywords=internship", "https://careers.swe.org/job/85409128/engineering-internship/",
+  "https://www.citadel.com/careers/open-opportunities/?experience-filter=Internships", "https://www.citadel.com/careers/details/software-engineer-intern-us",
+  "https://www.citadelsecurities.com/careers/open-opportunities/?experience-filter=Internships", "https://www.metacareers.com/jobsearch/sitemap.xml",
+  "https://www.metacareers.com/profile/job_details/971210335715482/", "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=internship&location=United%20States&start=0",
+  "https://job-search-ui.efinancialcareers.com/v1/efc/jobs/search?q=internship&page=1", "https://hiringcafe.com/"]) assert.ok(allowed(u), u);
+for (const u of ["https://www.indeed.com.evil.example/jobs?q=x", "https://evil.example/indeed.com/jobs?q=x", "https://www.glassdoor.com/Job/intern-jobs-SRCH_KO0,6.htm#top",
+  "https://www.indeed.com/jobs?q=x&" + "a".repeat(600), "https://www.indeed.com/viewjob?jk=nothex", "https://hiringcafe.com/job/x", "https://evil.example/jobs.ieee.org/job/1/"]) assert.ok(!allowed(u), u);
 
 // ---- the relay
 const req = (body, auth, method = "POST") => new Request("https://intern.kalebkim.dev/api/relay", { method, headers: { ...(auth && { Authorization: `Bearer ${auth}` }), "Content-Type": "application/json" }, ...(method === "POST" && { body: JSON.stringify(body) }) });

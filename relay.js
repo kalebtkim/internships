@@ -13,10 +13,24 @@ export const REPO = "kalebtkim/internships";
 export const AUDIENCE = "https://intern.kalebkim.dev";
 const JWKS = `${ISSUER}/.well-known/jwks`;
 const TARGET = /^https:\/\/[a-z0-9-]+\.wd\d+\.(?:myworkdayjobs|myworkdaysite)\.com\/wday\/cxs\/[\w.%-]+\/[\w.%-]+\/(?:jobs|job\/[^?#\s]*)$/;
+// The sites that put a bot wall in front of their public listings (research/sources/WALLED.md): they answer a polite request from a GitHub runner with 403 or 429, and a
+// Worker's own request with 200. Only list pages and the detail pages that hold a posting are allowed, so the relay cannot be used to fetch anything else.
+export const TARGETS = [
+  TARGET,
+  /^https:\/\/(?:www\.)?indeed\.com\/(?:jobs\?[^#\s]*|viewjob\?jk=[a-f0-9]+)$/,
+  /^https:\/\/(?:www\.)?glassdoor\.com\/(?:Job\/[^?#\s]+\.htm(?:\?page=\d+)?|job-listing\/[^?#\s]+\.htm(?:\?jl=\d+)?)$/,
+  /^https:\/\/jobs\.(?:ieee|acm)\.org\/(?:jobs\/[^?#\s]+\/?(?:\?[^#\s]*)?|job\/[\w-]+\/?(?:[^?#\s]*\/)?)$/,
+  /^https:\/\/careers\.swe\.org\/(?:jobs\/(?:\d+\/)?(?:\?[^#\s]*)?|job\/\d+\/[^?#\s]+)$/,
+  /^https:\/\/(?:www\.)?citadel(?:securities)?\.com\/careers\/(?:open-opportunities\/?(?:\?[^#\s]*)?|details\/[^?#\s]+)$/,
+  /^https:\/\/(?:www\.)?metacareers\.com\/(?:jobsearch\/sitemap\.xml|profile\/job_details\/\d+\/?|jobs\/?[^#\s]*)$/,
+  /^https:\/\/(?:www\.)?linkedin\.com\/jobs-guest\/jobs\/api\/seeMoreJobPostings\/search\?[^#\s]*$/,
+  /^https:\/\/job-search-ui\.efinancialcareers\.com\/v1\/efc\/jobs\/search\?[^#\s]*$/,
+  /^https:\/\/hiringcafe\.com\/$/,
+];
 const MAX_REQUESTS = 24, MAX_BODY = 1_500_000, PARALLEL = 6;
 const AGENT = { "User-Agent": "internship-index/1.0 (+https://github.com/kalebtkim/internships)" };
 
-export const allowed = (u) => typeof u === "string" && u.length < 600 && TARGET.test(u);
+export const allowed = (u) => typeof u === "string" && u.length < 600 && TARGETS.some((re) => re.test(u));
 
 const b64 = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(s.length / 4) * 4, "=")), (c) => c.charCodeAt(0));
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });

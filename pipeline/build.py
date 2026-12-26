@@ -24,11 +24,14 @@ import time
 
 import check
 import extract
+import firms_a
+import firms_b
 import fresh
 import industry
 import niche
 import seeds
 import sites
+import walled
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DATA = ROOT / "out"
@@ -168,30 +171,45 @@ def board_from_any_url(url):
     return ""
 
 
+MODULES = (("niche", niche), ("firms_a", firms_a), ("firms_b", firms_b), ("walled", walled))
+
+
 def read_niche(records, rejected):
-    """Rows from the public community lists and niche boards in pipeline/niche.py, at most once an hour (they change a few times a day, and the first read of one source is about 200 requests).
-    Returns (added, closed). A list row keeps its own source, so only that list closes it: a native board poll would see its key as missing and drop it."""
+    """Rows from the public community lists and niche boards (pipeline/niche.py), the quant firms' own careers sites (firms_a, firms_b) and the
+    bot-walled job sites (walled.py), at most once an hour. Returns (added, closed). A row keeps its own source, so only that list closes it: a
+    native board poll would see its key as missing and drop it."""
     stamp = ROOT / "work" / "niche_at.txt"
     if stamp.exists() and NOW - float(stamp.read_text() or 0) < 55 * 60:
         return 0, 0
     added = closed = 0
-    for raw in niche.read(set(records) | set(rejected)):
-        r = extract.extract(raw)
-        if r:
-            r["seen"], r["live"] = NOW, NOW
-            records[r["k"]] = r
-            added += 1
-        else:
-            rejected[raw["key"]] = NOW
-    for source, listed in niche.LIVE.items():
-        for k in [k for k, r in records.items() if r["src"] == source]:
-            if k in listed:
-                records[k]["live"] = NOW
+    known = set(records) | set(rejected)
+    for name, mod in MODULES:
+        try:
+            rows = mod.read(known)
+        except Exception as e:       # one module failing costs only its rows
+            print(f"{name} failed: {type(e).__name__}: {e}")
+            continue
+        for raw in rows:
+            known.add(raw["key"])
+            r = extract.extract(raw)
+            if r:
+                r["seen"], r["live"] = NOW, NOW
+                records[r["k"]] = r
+                added += 1
             else:
-                del records[k]
-                closed += 1
+                rejected[raw["key"]] = NOW
+        for source, listed in (getattr(mod, "LIVE", {}) or {}).items():
+            for k in [k for k, r in records.items() if r["src"] == source]:
+                if k in listed:
+                    records[k]["live"] = NOW
+                else:
+                    del records[k]
+                    closed += 1
+        stats = getattr(mod, "STATS", {}) or {}
+        errs = {s: v["error"] for s, v in stats.items() if v.get("error")}
+        print(name, {s: v.get("rows", 0) for s, v in stats.items()}, errs or "")
     stamp.write_text(str(NOW))
-    print(f"niche lists: +{added} new, -{closed} closed", {s: v.get("rows", 0) for s, v in niche.STATS.items()}, {s: v["error"] for s, v in niche.STATS.items() if v.get("error")} or "")
+    print(f"niche lists: +{added} new, -{closed} closed")
     return added, closed
 
 
@@ -245,7 +263,7 @@ def refresh(records, minutes):
             count[b] += 0
     # Employers the community lists link to and no list of boards names yet join the rotation too
     for r in records.values():
-        if r["src"] in niche.SOURCES and (b := board_from_any_url(r["url"])):
+        if r["src"] in SOURCE_KINDS and (b := board_from_any_url(r["url"])):
             b = same.get(b, b)
             if b not in count:
                 count[b] += 0
@@ -400,6 +418,9 @@ def norm_title(t):
 RANK = collections.defaultdict(lambda: 1, {"builtin": 5, "eures": 5, "bundesagentur": 4, "wellfound": 4, "phenom": 2, "talentbrew": 2, "eightfold": 2, "workable_marketplace": 3})
 # A community list repeats what an employer's own board says, so where both have the posting the employer's copy is the one shown
 RANK.update({name: 4 for name in niche.SOURCES})
+# Bot-walled job sites are aggregators too (and a firm's own careers site is rank 1)
+RANK.update({name: 5 for name in walled.SOURCES if name not in ("citadel", "citadelsec", "meta")})
+SOURCE_KINDS = set(niche.SOURCES) | set(firms_a.SOURCES) | set(firms_b.SOURCES) | set(walled.SOURCES)
 
 
 def group(records):

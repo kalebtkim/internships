@@ -275,6 +275,8 @@ stored = {}
 ROWS = [listed("niche-coawp:1", "https://boards.greenhouse.io/newco/jobs/5"), listed("niche-coawp:2", "https://example.com/careers/2"), listed("niche-coawp:3", "https://example.com/careers/3", "Plumber")]
 # like the real reader: only what the list still has, and only keys not already stored
 build.niche.read = lambda known: [j for j in ROWS if j["key"] in build.niche.LIVE.get("coawp", ()) and j["key"] not in known]
+for _mod in (build.firms_a, build.firms_b, build.walled):      # the other source modules: no network in this test
+    _mod.read = lambda known: []
 build.niche.LIVE.clear(); build.niche.LIVE["coawp"] = {"niche-coawp:1", "niche-coawp:2", "niche-coawp:3"}
 build.niche.STATS.clear()
 rejected = {}
