@@ -58,9 +58,11 @@ def through_relay(boards, label):
     status, _, _, raw = fresh._pooled("intern.kalebkim.dev", "/api/relay", json.dumps({"requests": reqs}).encode(), {"User-Agent": UA, "Content-Type": "application/json", "Authorization": "Bearer " + fresh._identity()}, 90)
     if status != 200:
         print(f"{label}: the relay answered {status}: {raw[:200]!r}", flush=True)
-        return
+        return collections.Counter()
     res = json.loads(raw)["results"]
-    print(f"{label}: {len(reqs)} requests in {time.time() - t:.1f}s -> {dict(collections.Counter(r['status'] for r in res))} first errors: {[r.get('error') for r in res if r.get('error')][:2]}", flush=True)
+    if label:
+        print(f"{label}: {len(reqs)} requests in {time.time() - t:.1f}s -> {dict(collections.Counter(r['status'] for r in res))} first errors: {[r.get('error') for r in res if r.get('error')][:2]}", flush=True)
+    return collections.Counter(r["status"] for r in res)
 
 
 def main():
@@ -71,8 +73,16 @@ def main():
     run(wd[1:9], 1, 1.0, "one at a time, 1 s apart")
     run(wd[9:41], 4, 0.0, "four at once, no pause")
     try:
-        through_relay(wd[100:124], "through the Worker's relay, 24 at once")
-        through_relay(wd[200:224], "again, a different 24")
+        # How fast may the Worker ask? Batches of 1, 2 and 4 (the relay asks a batch's requests at the same time), a pause between batches.
+        at = 100
+        for size, pause, rounds in ((1, 1.0, 12), (2, 1.5, 8), (4, 2.0, 6), (6, 0.0, 4)):
+            tally = collections.Counter()
+            t0 = time.time()
+            for _ in range(rounds):
+                tally.update(through_relay(wd[at:at + size], None))
+                at += size
+                time.sleep(pause)
+            print(f"relay, {rounds} batches of {size}, {pause}s apart: {size * rounds} requests in {time.time() - t0:.1f}s -> {dict(tally)}", flush=True)
     except Exception as e:
         print("relay not reachable:", type(e).__name__, str(e)[:160], flush=True)
     for host in ("careers-gdms.icims.com", "careers-lowesfoods.icims.com", "egug.fa.us2.oraclecloud.com"):
