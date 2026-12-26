@@ -15,6 +15,7 @@ import io
 import json
 import os
 import re
+import sys
 import threading
 import time
 import urllib.error
@@ -27,7 +28,8 @@ UA = "internship-index/1.0 (+https://github.com/kalebtkim/internships)"
 HOST_LIMIT = {"boards-api.greenhouse.io": 6, "api.ashbyhq.com": 6, "api.lever.co": 1, "api.eu.lever.co": 1, "api.smartrecruiters.com": 4}
 PAUSE = {"api.lever.co": 1.0, "api.eu.lever.co": 1.0, "api.smartrecruiters.com": 0.25}  # Lever's robots.txt asks for one second
 # Boards asked at once, per platform. Each has its own queue, so a slow one never holds up the rest.
-WORKERS = {"workday": 4, "greenhouse": 6, "ashby": 6, "lever": 1, "lever-eu": 1, "smartrecruiters": 4, "bamboohr": 6}
+# Through the relay Workday refuses more the more is asked at once (83% of requests got through one at a time, 62% two at a time, 33% six at a time), so three workers, and a refused request is asked again.
+WORKERS = {"workday": 3 if os.environ.get("RELAY_URL") else 4, "greenhouse": 6, "ashby": 6, "lever": 1, "lever-eu": 1, "smartrecruiters": 4, "bamboohr": 6}
 REFUSALS = 12  # this many "too many requests" in a row and a platform rests; after COOLINGS rests in one run it is left alone until the next
 COOLINGS = 3
 RELAY = os.environ.get("RELAY_URL", "")   # where Workday's requests are made from (relay.js), since Workday turns the runner away; empty: asked directly
@@ -289,8 +291,10 @@ def workday(board, known, max_new=60):
 
     # Asked once: Workday refuses whoever asks too much, and asking again at once only prolongs that.
     # A refused board is simply due sooner on the next run.
+    again = 2 if RELAY else 1      # asked directly, a second try only prolongs a refusal; through the relay a refusal is chance, and the second try mostly goes through
+
     def listing(query, page=0, limit=20):
-        return getj(f"{base}/jobs", {**query, "limit": limit, "offset": page * 20}, tries=1)
+        return getj(f"{base}/jobs", {**query, "limit": limit, "offset": page * 20}, tries=again)
 
     tagged = lambda f: {"appliedFacets": {f[0]: [f[1]]}, "searchText": ""}
     # The filter that means "intern" hardly ever changes, so it is only looked up again when it finds nothing
@@ -328,7 +332,7 @@ def workday(board, known, max_new=60):
         if key in known or len(out) >= max_new:
             continue
         try:
-            d = getj(base + p["externalPath"], tries=1)
+            d = getj(base + p["externalPath"], tries=again)
         except (urllib.error.URLError, TimeoutError, ConnectionError, Gone):
             continue      # still new next time
         i = d["jobPostingInfo"]
@@ -342,9 +346,16 @@ def workday(board, known, max_new=60):
 READ = {"greenhouse": greenhouse, "ashby": ashby, "lever": lever, "lever-eu": lambda s, k: lever(s, k, "api.eu.lever.co"), "workday": workday, "smartrecruiters": smartrecruiters, "bamboohr": bamboohr}
 
 
+BOARD_OF = []        # more.py adds its own board_of(source, url, key), for the platforms read there
+BOARD_FROM_URL = []  # and board_from_url(url): the board of an address from a community list, whatever the platform
+
+
 def board_of(source, url, key=""):
     """The pollable board a posting belongs to, as 'reader:id', or ''."""
     u = url or ""
+    for other in BOARD_OF:
+        if b := other(source, url, key):
+            return b
     if source == "greenhouse":
         m = re.search(r"greenhouse\.io/(?:embed/job_app\?for=)?([\w-]+)/jobs/", u)
         return f"greenhouse:{m[1].lower()}" if m and m[1] != "embed" else ""
@@ -385,7 +396,7 @@ def boards_from_lists(lists=None):
                     continue
                 u = x["url"]
                 src = "greenhouse" if "greenhouse.io" in u else "ashby" if "ashbyhq" in u else "lever" if "lever.co" in u else "workday" if "myworkdayjobs" in u else ""
-                b = src and board_of(src, u.split("?")[0] + "/")
+                b = (src and board_of(src, u.split("?")[0] + "/")) or next((b for f in BOARD_FROM_URL if (b := f(u))), "")
                 if b:
                     found[b] += 1
                     names[b] = x["company_name"]
@@ -476,3 +487,8 @@ def poll(boards, known, deadline):
         pool.shutdown()
     print(f"boards ok={ok} gone={gone} failed={bad}", dict(errors.most_common(8)))
     return results
+
+
+import more  # noqa: E402  the readers for Oracle, Workable, Paylocity and iCIMS; they use get, getj and the rest above
+
+more.install(sys.modules[__name__])

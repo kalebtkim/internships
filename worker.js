@@ -271,8 +271,11 @@ const EVERY = 10_000;
 // 10,000, so there the limit is how fast the boards answer: 6 connections at a time, about 20 a second. The watcher tries the paid size, and if the platform refuses it
 // ("Too many subrequests") it uses the free one for an hour and tries again, so upgrading the plan needs no change here.
 //   hot: the first boards on the list, asked every (hot / hotTick) rounds; everything else takes turns with what is left.
-const FREE = { perTick: 44, hot: 100, hotTick: 25 };      // hot boards every 40 s, the rest about every 15 minutes
-const PAID = { perTick: 300, hot: 200, hotTick: 100 };    // hot boards every 20 to 40 s, the rest about every 3 minutes
+const FREE = { perTick: 38, hot: 100, hotTick: 25, wdTick: 6 };      // hot boards every 40 s, the rest and Workday about every 15 minutes
+const PAID = { perTick: 270, hot: 100, hotTick: 100, wdTick: 30 };    // hot boards every round, the rest about every 3 minutes, Workday about every 4
+// Workday's bot protection answers 429 to a share of requests that grows with how many are made at once (a probe through this Worker: 83% got through one at a time a
+// second apart, 62% two at a time, 33% six at a time), so its boards go through two lanes of their own, a pause apart, and its boards are counted apart (wdTick).
+const WORKDAY_LANES = 2, WORKDAY_PAUSE = 400;
 const CAP_RETRY = 3600_000;
 const KEEP = 36 * 3600_000;
 const PURGE = 3600_000; // how often postings older than KEEP are dropped
@@ -376,6 +379,7 @@ export class Watcher extends DurableObject {
     this.builtAt = 0;         // when the build's new postings were read
     this.hotAt = 0;
     this.restAt = 0;
+    this.wdAt = 0;
     this.cappedUntil = 0;     // until then the free plan's sizes are used, because the platform refused the paid ones
     this.asked = 0;
     this.failed = new Map();  // board -> do not ask again before
@@ -404,27 +408,32 @@ export class Watcher extends DurableObject {
     else if (Date.now() - this.builtAt > 10 * 60_000) await this.readBuilt();
     if (!this.boards?.length) return;
     const now = Date.now(), size = now < this.cappedUntil ? FREE : PAID;
-    const hot = this.boards.slice(0, size.hot), rest = this.boards.slice(size.hot);
+    const isWorkday = (b) => b[0] === "workday";
+    const others = this.boards.filter((b) => !isWorkday(b)), workday = this.boards.filter(isWorkday);
+    const hot = others.slice(0, size.hot), rest = others.slice(size.hot);
     const turn = [];
     const take = (list, from, n) => { for (let i = 0; i < Math.min(n, list.length); i++) turn.push(list[(from + i) % list.length]); return list.length ? (from + n) % list.length : 0; };
     this.hotAt = take(hot, this.hotAt, size.hotTick);
     this.restAt = take(rest, this.restAt, size.perTick - size.hotTick);
+    this.wdAt = take(workday, this.wdAt, size.wdTick);
     const queue = turn.filter((b) => !(this.failed.get(`${b[0]}:${b[1]}`) > now));
-    // Lever asks for a second between requests, so its boards go through one lane of their own and cannot hold up the other five.
-    const slow = queue.filter((b) => b[0].startsWith("lever")), fast = queue.filter((b) => !b[0].startsWith("lever"));
+    // Lever asks for a second between requests and Workday turns away anyone who asks fast, so each has lanes of its own and cannot hold up the rest.
+    const slow = queue.filter((b) => b[0].startsWith("lever")), wd = queue.filter(isWorkday), fast = queue.filter((b) => !b[0].startsWith("lever") && !isWorkday(b));
     let refused = false;   // the platform said "Too many subrequests": stop this round and use the free sizes for an hour
-    const lane = async (list) => {
+    const lane = async (list, pause = 0) => {
       while (list.length && !refused) {
         const board = list.shift();
         try { await this.look(board); this.failed.delete(`${board[0]}:${board[1]}`); }
         catch (e) {
           // Not the board's fault, so it is not put off
           if (/subrequest/i.test(String(e?.message))) { if (size === PAID) { refused = true; this.cappedUntil = Date.now() + CAP_RETRY; } }
-          else this.failed.set(`${board[0]}:${board[1]}`, now + 15 * 60_000);
+          // Asked too fast: again in a minute, not in a quarter of an hour
+          else this.failed.set(`${board[0]}:${board[1]}`, now + (String(e?.message) === "429" ? 60_000 : 15 * 60_000));
         }
+        if (pause && list.length) await new Promise((done) => setTimeout(done, pause));
       }
     };
-    await Promise.all([lane(slow), ...Array.from({ length: 5 }, () => lane(fast))]);
+    await Promise.all([lane(slow), ...Array.from({ length: WORKDAY_LANES }, () => lane(wd, WORKDAY_PAUSE)), ...Array.from({ length: 3 }, () => lane(fast))]);
     this.asked = Date.now();
     if (this.news.length) {
       try { await this.env.ACCOUNTS.getByName("main").found(this.news); this.news = []; }

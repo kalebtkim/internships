@@ -69,7 +69,7 @@ def _bulk_row(args):
     line, digest = args
     j = json.loads(line)
     j["key"], j["source"] = j["global_id"], j["ats_type"]
-    j["board"] = fresh.board_of(j["source"], j.get("url")) or fresh.board_of(j["source"], j.get("apply_url"))
+    j["board"] = fresh.board_of(j["source"], j.get("url"), j["key"]) or fresh.board_of(j["source"], j.get("apply_url"), j["key"])
     try:
         r = extract.extract(j)
     except Exception as e:
@@ -172,7 +172,7 @@ def refresh(records, minutes):
         if r["src"] == "greenhouse" and not r["board"] and r["co"].lower() in directory:
             r["board"] = "greenhouse:" + directory[r["co"].lower()]
         elif not r["board"]:
-            r["board"] = fresh.board_of(r["src"], r["url"])      # a reader added after the record was made
+            r["board"] = fresh.board_of(r["src"], r["url"], r["k"])      # a reader added after the record was made
         if r["board"]:
             r["board"] = same.get(r["board"], r["board"])
             count[r["board"]] += 1
