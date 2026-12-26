@@ -286,11 +286,19 @@ function collectReport(c) {
   return {
     title: `Resume feedback - ${r.name}`, role: `Resume feedback for ${r.name}`, date: new Date().toLocaleDateString("en-US", { dateStyle: "long" }),
     scores: {
-      fit: { pct: pct(c.whole.score), low: pct(c.whole.low), high: pct(c.whole.high), note: $(".range").textContent },
+      fit: { pct: pct(c.whole.score), low: pct(c.whole.low), high: pct(c.whole.high), note: $("#totals .range").textContent },
       parts: c.cells.map(([k, name, what]) => ({ label: name, pct: c.parts[k] == null ? "–" : pct(c.parts[k]), note: what })),
-      extra: [{ label: "Resume quality", pct: pct(c.strong.score), note: $(".quality:not(.skim) .qrange").textContent }, { label: "Skim score", pct: pct(c.quick), note: $(".skimrange").textContent }],
+      extra: [{ label: "Resume quality", pct: pct(c.strong.score), note: $("#totals .quality:not(.skim) .qrange").textContent }, { label: "Skim score", pct: pct(c.quick), note: $("#totals .skimrange").textContent }],
     },
     findings, heatNote: `Drawn for ${seconds} seconds of looking.`,
+    order: ["Skills", "Your work", "Layout and wording", "Degree"],
+    blurbs: {
+      Skills: "What the postings for this role ask for, and whether each skill is shown in a bullet where a recruiter reads, not only in a list.",
+      "Your work": "How much of each job or project is about this role, judged on its title and its bullets.",
+      "Layout and wording": "How the resume is built: bullets that start with what you did, numbers, tools named, contact, sections, length.",
+      Degree: "Your education against what the postings name.",
+    },
+    tags: Object.fromEntries(Object.entries({ Skills: c.gaps.length, "Your work": c.entries.filter((e) => !aboutRole(e)).length, "Layout and wording": c.merged.length }).filter(([, n]) => n).map(([k, n]) => [k, `${n} to fix`])),
     strengths: c.have.slice(0, 30).map((x) => ({ say: x.say, seen: pct(x.seen), lines: [...new Set(x.parts.flatMap((p) => p.lines))] })),
     hisGaps: c.post && c.his ? c.hisGaps.map((x) => x.say) : [],
   };
@@ -317,21 +325,21 @@ function results() {
   $("#from").innerHTML = (a?.posting ? `From the posting you gave, read by an AI model: ${r.posting.required.length} required and ${r.posting.preferred.length} preferred skills. A required skill counts in full and a preferred one half. Check the list in the Job posting box at the top.` : a ? `${a.pooled ? `Too few ${full ? "full-time" : "internship"} postings of this kind to count on their own, so this is ${sample}, internships and full-time together` : `${level} list from ${sample}`} (the open Stapply job dataset), counted ${builtOn()}. Each share is within about ${margin(a.n)} points.${stale() ? ` <b>These counts are ${stale()} months old and postings change, so treat them as a guide.</b>` : ""}` : "")
     + (r.needs ? `${a ? " " : ""}${full ? "Full-time" : "Internship"} list from <a href="${watch(r.video, r.at)}">Headless Headhunter</a>, who has shown one in ${r.videos} ${r.videos === 1 ? "video, so treat it as a rough guide" : "videos"}${a ? ", counted separately below" : ""}.${full && !a ? " Full-time lists ask for more, so gaps are normal for a student." : ""}` : "");
   // The numbers are built once, so the bars slide between roles.
-  if (!$(".overall")) $("#totals").innerHTML = `<div class="overall"><div><b></b><span></span></div><p class="range"></p></div>
+  if (!$("#totals .overall")) $("#totals").innerHTML = `<div class="overall"><div><b></b><span></span></div><p class="range"></p></div>
     <div class="nums four">${["requirements", "visibility", "relevance", "clarity"].map((k) => `<div><b></b><h3></h3><span></span><i></i></div>`).join("")}</div><p class="quiet sub"></p>
     <div class="quality skim"><b></b><div><h3>Skim score</h3><span>of the skills that count, the share a recruiter notices in a quick 7-second look</span><p class="skimrange"></p></div></div>
     <div class="quality"><b></b><div><h3>Resume quality</h3><span>how well it is built, whatever the job: bullets, tools named, contact and sections, length and layout</span><p class="qrange"></p></div></div>`;
   scores.delete(role);
   const parts = partsOf(role, found), whole = overall(parts, { relevanceGate: parts.relMargin });
   scores.set(role, { parts, ...whole });
-  $(".overall b").textContent = pct(whole.score);
-  $(".overall span").textContent = `Fit for ${r.name}`;
+  $("#totals .overall b").textContent = pct(whole.score);
+  $("#totals .overall span").textContent = `Fit for ${r.name}`;
   // What real resumes score, so the number can be read: the same scoring run on resumes people actually made (research/resumes/calibrate.mjs).
   const field = role === "posting" ? r.posting.group : roleField(r), real = CALIBRATION.fit[field], short = CALIBRATION.onePage?.fit[field];
   const lower = (b) => b[0].toUpperCase() + b.slice(1);
-  $(".range").textContent = `Likely range ${pct(whole.low)} to ${pct(whole.high)}. ${real ? `${lower(beats(real.q, whole.score))} of ${real.resumes} real resumes in this field scored lower. ` : ""}A judgement, not a measurement.`;
+  $("#totals .range").textContent = `Likely range ${pct(whole.low)} to ${pct(whole.high)}. ${real ? `${lower(beats(real.q, whole.score))} of ${real.resumes} real resumes in this field scored lower. ` : ""}A judgement, not a measurement.`;
   const cells = [["requirements", "Requirements", post ? "of what postings ask for is on your resume" : "of his list is on your resume"], ["visibility", "Visibility", `of the skills you show get noticed in ${SCORED} seconds`], ["relevance", "Relevance", parts.relevance == null ? "no jobs or projects found to judge" : "of your work is about this role"], ["clarity", "Clarity", "of the layout and wording checks pass"]];
-  document.querySelectorAll(".nums > div").forEach((el, i) => {
+  document.querySelectorAll("#totals .nums > div").forEach((el, i) => {
     const [k, name, what] = cells[i];
     el.querySelector("b").textContent = parts[k] == null ? "–" : pct(parts[k]); el.querySelector("h3").textContent = name; el.querySelector("span").textContent = what; el.querySelector("i").style.width = parts[k] == null ? "0" : pct(parts[k]);
   });
@@ -339,12 +347,12 @@ function results() {
   // The skim: the same visibility at three fixed times. totals() leaves what each skill's "seen" is on the skills, so the picture's own time is put back last.
   const seenBy = (s) => totals(found, scansAt(s)).visible, quick = seenBy(SKIM), usual = seenBy(SCORED), long = seenBy(LONG);
   totals(found, viewer.scans);
-  $(".skim b").textContent = pct(quick);
-  $(".skimrange").textContent = `In ${SCORED} seconds, the time a typical recruiter spends: ${pct(usual)}. In ${LONG}: ${pct(long)}. Separate from Fit: it asks how much a hurried reader gets, not how good the resume is. A model of recruiters' eyes, fitted to one study of 196 of them; it is not a measurement of yours.`;
-  $(".quality:not(.skim) b").textContent = pct(strong.score);
-  $(".quality:not(.skim) .qrange").textContent = `Likely range ${pct(strong.low)} to ${pct(strong.high)}. ${lower(beats(CALIBRATION.quality.q, strong.score))} of ${CALIBRATION.quality.resumes} real resumes scored lower.`;
+  $("#totals .skim b").textContent = pct(quick);
+  $("#totals .skimrange").textContent = `In ${SCORED} seconds, the time a typical recruiter spends: ${pct(usual)}. In ${LONG}: ${pct(long)}. Separate from Fit: it asks how much a hurried reader gets, not how good the resume is. A model of recruiters' eyes, fitted to one study of 196 of them; it is not a measurement of yours.`;
+  $("#totals .quality:not(.skim) b").textContent = pct(strong.score);
+  $("#totals .quality:not(.skim) .qrange").textContent = `Likely range ${pct(strong.low)} to ${pct(strong.high)}. ${lower(beats(CALIBRATION.quality.q, strong.score))} of ${CALIBRATION.quality.resumes} real resumes scored lower.`;
   const calib = `<p class="quiet">The real resumes are mostly experienced people, not interns.${real && short ? ` Among one-page resumes, ${beats(short.q, whole.score)} of ${short.resumes} in this field scored lower than your fit.` : ""}${CALIBRATION.onePage ? ` ${lower(beats(CALIBRATION.onePage.quality.q, strong.score))} of ${CALIBRATION.onePage.quality.resumes} one-page resumes scored lower than your resume quality.` : ""}</p>`;
-  $(".sub").textContent = post ? `Requirements gives a skill full credit in a bullet under a job about this role, less under a job about something else, and a quarter when it is only in a skills list${a?.posting ? "" : ", weighted by how many postings name it"}. An applicant tracking system looking anywhere on the page would find ${pct(parts.listed)} of the list; ${pct(parts.bullets)} of it is in a bullet at all.` : "";
+  $("#totals .sub").textContent = post ? `Requirements gives a skill full credit in a bullet under a job about this role, less under a job about something else, and a quarter when it is only in a skills list${a?.posting ? "" : ", weighted by how many postings name it"}. An applicant tracking system looking anywhere on the page would find ${pct(parts.listed)} of the list; ${pct(parts.bullets)} of it is in a bullet at all.` : "";
 
   const reads = post && gaps.length ? mostRead(viewer.layout, scansAt(SCORED), 2) : [];
   const fitDegree = a ? degreeFit(viewer.layout, a) : null, entries = parts.rel?.entries ?? [];

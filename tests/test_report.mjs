@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { boxesOf, clusters, locate, quote, reportHTML } from "../site/reviewer/report.js";
+import { boxesOf, clusters, grouped, locate, portfolioHTML, quote, reportHTML } from "../site/reviewer/report.js";
 
 // two Letter pages (612 x 792 points) stacked: page 2 starts at y = 792
 const pages = [{ top: 0, width: 612, height: 792 }, { top: 792, width: 612, height: 792 }];
@@ -74,7 +74,7 @@ const html = reportHTML(data); if (process.env.DUMP) { (await import("node:fs"))
   assert.ok(cover.includes("Do these first") && cover.includes("Start bullets with what you did") && !cover.includes("Add your degree"), "only the first things are on the cover");
   // the cards
   const card = (n) => html.split('<article class="card').slice(1).find((c) => c.includes(`<span class="num">${n}</span>`));
-  assert.ok(card(1).includes("do first") && card(1).includes("Responsible for the website") && card(1).includes('<div class="shot"') && card(1).includes("Source: <a"), "a card quotes the line, shows it close up, and cites the video");
+  assert.ok(card(1).includes("Do first") && card(1).includes("Responsible for the website") && card(1).includes('<div class="shot"') && card(1).includes("Source: <a"), "a card quotes the line, shows it close up, and cites the video");
   assert.ok(card(2).includes("<li>Python <small>62%</small></li>") && card(2).includes("<li>Git</li>") && card(2).includes("Skills: Python, C, Git"));
   assert.ok(card(3).includes("add here") && card(3).includes("where a recruiter reads most closely") && !card(3).includes("Responsible"), "missing skills: a dashed spot, and no quoted lines");
   assert.ok(card(4).includes("part of the resume as a whole") && !card(4).includes('class="shot"'));
@@ -84,6 +84,13 @@ const html = reportHTML(data); if (process.env.DUMP) { (await import("node:fs"))
   assert.ok(html.includes("blob:heat") && html.includes("Where recruiters look") && html.includes("Drawn for 20 seconds."));
   assert.ok(html.includes("<h2>Already working</h2>") && html.includes("Python <small>92%</small>") && html.includes("On his list and not fully shown"));
   assert.ok(html.includes("never uploaded"), "the footer says it stayed on the device");
+  // by category: a table on the cover, then a section for each, its problems in order
+  const table = cover.split('<table class="sum">')[1].split("</table>")[0];
+  assert.ok(table.indexOf("Layout and wording") < table.indexOf("Skills") && table.includes('href="#f2"') && table.includes('href="#f3"'), "the cover lists each category with links to its problems");
+  const sections = html.split('<section class="catsec">').slice(1);
+  assert.deepEqual(sections.map((x) => x.match(/<h2>([^<]+)</)[1]), ["Layout and wording", "Skills", "Degree", "Your work"], "a section for each category that has problems, in the order they come");
+  assert.ok(sections[1].indexOf('id="f2"') < sections[1].indexOf('id="f3"'), "and each section's problems by number");
+  assert.ok(cover.includes('href="#f1"') && html.includes('id="f1"'), "a number on the cover goes to its card");
 }
 {
   // a resume with no problems, no heat picture, no skills groups
@@ -92,5 +99,59 @@ const html = reportHTML(data); if (process.env.DUMP) { (await import("node:fs"))
   // HTML in a resume line is quoted, not run
   const evil = reportHTML({ ...data, layout: { ...layout, lines: lines.map((l, i) => (i === 4 ? { ...l, text: '<img src=x onerror=alert(1)>' } : l)) } });
   assert.ok(evil.includes("&lt;img src=x onerror=alert(1)&gt;") && !evil.includes("<img src=x onerror"));
+}
+
+// ---- categories
+{
+  const f = [{ n: 1, cat: "B", priority: true }, { n: 2, cat: "A", kind: "advice" }, { n: 3, cat: "B" }, { n: 4, cat: "C" }];
+  const g = grouped(f, ["A", "B", "Z"], { B: "about b" }, { C: "7 to fix" });
+  assert.deepEqual(g.map((x) => [x.name, x.items.map((i) => i.n), x.count, x.blurb, x.tag]), [["A", [2], 0, "", undefined], ["B", [1, 3], 2, "about b", undefined], ["Z", [], 0, "", undefined], ["C", [4], 1, "", "7 to fix"]], "ordered as asked, others after, advice is not a thing to fix, and a category with nothing is still there");
+}
+
+// ---- a portfolio
+{
+  const photo = { url: "blob:photo", w: 1920, h: 4000 };
+  const site = {
+    kicker: "Portfolio feedback", title: "Portfolio feedback - <Kaleb>", heading: "Kaleb <Kim>", sub: "https://k.example/", date: "December 26, 2026",
+    scores: { fit: { pct: "79%", label: "Overall", note: "Likely range 59% to 87%." }, parts: [{ label: "First seconds", pct: "54%", note: "placed" }, { label: "Projects", pct: "83%", note: "" }], extra: [{ label: "Skim score", pct: "100%", note: "seven things" }] },
+    order: ["First seconds", "Projects", "Role fit"], blurbs: { "First seconds": "Where eyes land." },
+    findings: [
+      { n: 1, cat: "First seconds", kind: "priority", title: "A way to reach you is not where a viewer looks", found: "2 on the page.", fix: "Put an email link near the top.", base: "Most pages do.", source: [{ name: "NN/g", url: "https://nng.example/" }], boxes: [{ x: 960, y: 3000, w: 400, h: 40 }, { x: 100, y: 120, w: 300, h: 30 }] },
+      { n: 2, cat: "Projects", kind: "other", title: "No project has a live link", fix: "Add one.", where: "on /projects" },
+      { n: 3, cat: "Role fit", kind: "advice", title: "3 of 5 skills are not on your site", fix: "Name them if true.", chips: [{ say: "Rust", note: "required", kind: "miss" }, { say: "C", note: "preferred" }] },
+    ],
+    goods: [{ x: 200, y: 300, w: 500, h: 60 }], working: [{ cat: "Projects", label: "3 projects shown" }], pages: [{ label: "Home", path: "/", note: "Photographed" }],
+    sections: [{ title: "How far a viewer gets", html: "<p>already escaped <b>html</b></p>" }], closing: ["Judged against: Intern, Acme."], note: "A judgement.",
+  };
+  const pictures = { first: { url: "blob:first", w: 1920, h: 1080, note: "first note" }, whole: { url: "blob:whole", w: 1920, h: 4000, note: "whole note" }, photo, scale: 1, aligned: true };
+  const html = portfolioHTML({ ...site, pictures });
+  assert.ok(html.includes("<title>Portfolio feedback - &lt;Kaleb&gt;</title>") && html.includes("Kaleb &lt;Kim&gt;") && !html.includes("<Kim>") && !html.includes("undefined") && !html.includes("[object"), "escaped, nothing leaks");
+  const cover = html.split('<section class="cover">')[1].split("</section>")[0];
+  assert.ok(cover.includes("79%") && cover.includes("Skim score") && cover.includes("By category") && cover.includes("Do these first") && cover.includes("Put an email link near the top.") && !cover.includes("Add one."), "the cover: scores, the categories, and what to do first, with what to do");
+  assert.ok(cover.includes("1 to fix") && cover.includes("All good") === false && cover.includes("Advice only"), "a category with only advice is not 'to fix', and one with problems is");
+  // the first screen: a box at the home page's px, in percent of the picture; one that is below it is not drawn there
+  const first = html.split('<section class="sheet">')[1].split("</section>")[0];
+  assert.ok(first.includes('src="blob:first"') && first.includes('class="box priority"') && first.includes("<b>1</b>") && first.includes('class="box good"'));
+  assert.equal((first.match(/class="box priority"/g) || []).length, 1, "the box at y=3000 is below the first screen");
+  assert.ok(first.includes(`left:${(100 - 14) / 1920 * 100}%;top:${(120 - 8) / 1080 * 100}%`), "in percent of the first screen's px");
+  const whole = html.split('<section class="sheet">')[2].split("</section>")[0];
+  assert.ok(whole.includes("The whole page") && (whole.match(/class="box priority"/g) || []).length === 2, "the whole page has both");
+  assert.ok(html.indexOf("How far a viewer gets") < html.indexOf("The whole page") && html.indexOf("The whole page") < html.indexOf("Each problem, by category"), "first screen, what it shows, the whole page, then the problems");
+  // the cards
+  const card = (n) => html.split('<article class="card').slice(1).find((c) => c.includes(`<span class="num">${n}</span>`));
+  assert.ok(card(1).includes("<dt>What we found</dt><dd>2 on the page.</dd>") && card(1).includes('<dd class="do">Put an email link near the top.</dd>') && card(1).includes("<dt>How common</dt>") && card(1).includes('<a href="https://nng.example/">NN/g</a>'));
+  assert.equal((card(1).match(/class="shot"/g) || []).length, 2, "a close-up for each of its two places, which are far apart");
+  assert.ok(card(2).includes("Fix next · on /projects") && !card(2).includes("What we found") && !card(2).includes('class="shot"'));
+  assert.ok(card(3).includes("Advice") && card(3).includes('<li class="miss">Rust <small>required</small></li>') && card(3).includes("<li class=\"\">C <small>preferred</small></li>"));
+  // boxes only go on a photograph that is the page that was measured
+  const loose = portfolioHTML({ ...site, pictures: { ...pictures, aligned: false } });
+  assert.ok(!loose.includes('class="box') && loose.includes("no boxes are drawn") && !loose.includes('class="shot"'), "no boxes, and it says so");
+  // a scaled photograph: boxes are in page px, the picture in its own
+  const half = portfolioHTML({ ...site, pictures: { ...pictures, photo: { ...photo, w: 960, h: 2000 }, first: { ...pictures.first, w: 960, h: 540 }, whole: { ...pictures.whole, w: 960, h: 2000 }, scale: 0.5 } });
+  assert.ok(half.split('<section class="sheet">')[1].includes(`left:${(50 - 7) / 960 * 100}%;top:${(60 - 4) / 540 * 100}%`), "the box is scaled with the photograph");
+  // no photograph: the findings still stand
+  const none = portfolioHTML({ ...site, pictures: null });
+  assert.ok(none.includes("No photograph of the page was taken") && none.includes("Each problem, by category") && !none.includes('class="box') && none.includes("already escaped <b>html</b>"));
+  assert.ok(html.includes("Already working") && html.includes("3 projects shown") && html.includes("<td>/</td>") && html.includes("Judged against: Intern, Acme."));
 }
 console.log("report ok");

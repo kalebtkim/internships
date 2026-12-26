@@ -21,6 +21,7 @@
   <nav class="nav" aria-label="Pages">
     <a href="/">Internships</a>
     <a href="/reviewer/" aria-current="true">Reviewer</a>
+    <a href="/status">Status</a>
     <a href="/#alerts">Alerts</a>
   </nav>
   <button type="button" class="btn posting-btn" id="posting-btn" popovertarget="posting" aria-haspopup="dialog"><span id="posting-label">Paste a job description</span></button>
@@ -63,7 +64,6 @@
         <div class="timeslider" id="times"></div>
         <button type="button" class="btn" id="play">Watch a scan</button>
         <button type="button" class="btn" id="hide">Hide colors</button>
-        <button type="button" class="btn" id="export" title="A PDF of your resume with every problem boxed and explained">Export feedback</button>
         <label class="btn other">New file<input class="sr" type="file" accept="application/pdf,.pdf"></label>
       </div>
       <div class="posting-strip" data-strip></div>
@@ -72,7 +72,10 @@
     </section>
 
     <section class="score" id="results" aria-label="Score" tabindex="-1">
-      <button type="button" class="role" id="role" popovertarget="roles" aria-label="Change role"><span id="role-name"></span></button>
+      <div class="head">
+        <button type="button" class="role" id="role" popovertarget="roles" aria-label="Change role"><span id="role-name"></span></button>
+        <button type="button" class="btn export" id="export" title="A PDF of your resume with every problem boxed and explained"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M8 2v8m0 0L5 7m3 3 3-3M3 13.5h10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Export feedback</button>
+      </div>
       <div class="menu" id="roles" popover role="group" aria-label="Roles">
         <div class="switch" id="level" role="group" aria-label="Kind of job"><button type="button" data-level="intern">Internship</button><button type="button" data-level="job">Full-time</button></div>
         <div class="combo"><span class="ghost" id="role-ghost" aria-hidden="true"></span><input class="mini" id="find-role" type="text" role="combobox" aria-autocomplete="both" aria-expanded="false" aria-controls="role-list" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Find a role, such as SWE or nurse" aria-label="Find a role"></div>

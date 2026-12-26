@@ -10,6 +10,7 @@ import { pickPages } from "./crawl.js";
 import { SOURCES as SITE_SOURCES, WEIGHTS as SITE_WEIGHTS, assess, overall as siteOverall, review as reviewSite, skim, topFixes } from "./portfolio.js";
 import { LimitError, WEIGHTS as GITHUB_WEIGHTS, load as loadGithub, parseTarget, review as reviewGithub } from "./github.js";
 import { onPosting, posting } from "./posting-panel.js";
+import { exportPortfolio } from "./report.js";
 
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -36,6 +37,8 @@ let site = null, runId = 0, catOpen = new Map();
 // One photographing request every 10.5 s (Cloudflare's free plan allows one in 10). noPhotos: why the rest of this review is read without photographs, or false.
 const turn = pacer(10_500);
 let noPhotos = false;
+// The report the results say (see siteReport), and whether it is being made.
+let report = null, exporting = false;
 
 const say = (text, busy = false) => { const el = $("#p-say"); el.hidden = !text; el.textContent = text; el.classList.toggle("busy", busy); };
 
@@ -91,22 +94,31 @@ function visitGrid(pageHeight) {
 /** True where the desk shows a photograph or screenshot (not the cleaned page), and how much of the top the glance maps cover, in its px. */
 const lookArea = () => { const photo = !!(picture || (real && look === "shot")); return { photo, first: Math.min(height, photo ? width * (SCREEN.height / SCREEN.width) : SCREEN.height) }; };
 
+/**
+ * The grid of looking for a picture at a look (seconds, or the whole visit) and how much of the picture's height it covers. at: the picture { width, height, first (the px
+ * of its top that the glance maps cover), slicer, features }, as the desk has it (deskAt) or as the printed report has it for the home page.
+ */
+function gridOf(at, view, seconds) {
+  if (view === "visit") return { grid: visitGrid(at.height), covered: 1 };
+  if (seconds > 7) {
+    // A longer look: the screen moves down the page at the speed people scrolled, so the colours cover as far as a viewer gets (attention.js pageDensity).
+    const h = (at.height * SCREEN.width) / at.width, px = at.width / SCREEN.width;
+    return { grid: pageDensity(seconds, h, (offset) => density(7, at.slicer ? at.slicer(offset * px) : null)), covered: 1 };
+  }
+  return { grid: density(seconds, seconds > 1 ? at.features : null), covered: at.first / at.height };
+}
+const deskAt = () => ({ width, height, first: lookArea().first, slicer, features: picture ? features : siteFeatures });
+
 function draw() {
   const scale = sheet.clientWidth / width;
-  const { photo, first } = lookArea(), meta = photo ? shotMeta : null;
+  const { photo } = lookArea(), meta = photo ? shotMeta : null;
   const line = $("#p-reach");
   line.hidden = true;
-  if (view === "visit") paint(heat, visitGrid(height), width * scale, height * scale, meta);
-  else if (seconds > 7) {
-    // A longer look: the screen moves down the page at the speed people scrolled, so the colours cover as far as a viewer gets (attention.js pageDensity).
-    const h = (height * SCREEN.width) / width, px = width / SCREEN.width;
-    paint(heat, pageDensity(seconds, h, (offset) => density(7, slicer ? slicer(offset * px) : null)), width * scale, height * scale, meta);
-    heat.style.height = `${height * scale}px`;
-    const depth = reachedDepth(seconds, h);
+  const { grid, covered } = gridOf(deskAt(), view, seconds);
+  paint(heat, grid, width * scale, height * covered * scale, meta, covered);
+  if (view !== "visit" && seconds > 7) {
+    const h = (height * SCREEN.width) / width, px = width / SCREEN.width, depth = reachedDepth(seconds, h);
     if (depth < h - 1) { line.hidden = false; line.style.top = `${depth * px * scale}px`; line.dataset.label = `The median scroller gets about this far in ${seconds >= 60 ? `${seconds / 60} min` : `${seconds} s`}${seconds > 45 ? " (estimate)" : ""}`; }
-  } else {
-    paint(heat, density(seconds, seconds > 1 ? (picture ? features : siteFeatures) : null), width * scale, first * scale, meta, first / height);
-    heat.style.height = `${first * scale}px`;
   }
   root.classList.toggle("visit", view === "visit");
   timer.set(view === "visit" ? "visit" : seconds);
@@ -232,8 +244,8 @@ function firstHTML(a) {
 const secText = (t) => (t == null ? "–" : t < 1 ? "at once" : t >= 60 ? `${(t / 60).toFixed(1)} min` : `${Math.round(t)} s`);
 const px = (d) => `${Math.round(d).toLocaleString("en-US")} px`;
 /** The skim score and how far down a viewer gets, for the home page. Both rest on a model of scrolling from one study: see attention.js. */
-function reachHTML(a) {
-  const s = skim(a), p = site.pages[site.current], h = p.page.height, projects = a.reviews[site.current].facts.projects.items;
+function reachHTML(a, at = site.current, brief = false) {
+  const s = skim(a), p = site.pages[at], h = p.page.height, projects = a.reviews[at].facts.projects.items;
   const when = (i) => (i.typical == null ? "–" : i.slow === i.fast ? secText(i.typical) : `${secText(i.typical)} (${secText(i.fast)} fast, ${secText(i.slow)} slow)`);
   const things = s.items.map((i) => `<tr><th scope="row">${esc(i.label)}</th><td>${i.y == null ? (i.elsewhere ? `not on the home page; on ${esc(i.elsewhere)}, a click away` : "not on the home page") : `${px(i.y)} down`}</td><td>${i.y == null ? "–" : when(i)}</td></tr>`).join("");
   const count = (d) => projects.filter((i) => i.rect[3] <= d).length;
@@ -244,7 +256,7 @@ function reachHTML(a) {
   return `<p><b>Skim score ${pct(s.score)}</b>, from ${pct(s.low)} for a slow scroller to ${pct(s.high)} for a fast one. Of seven things a visitor should get from a home page, how many are on screen within ${s.seconds} seconds. On screen is not read, and a thing that needs a click to find counts as missed.</p>
     <table class="reach"><caption>When each thing comes into view (the median scroller)</caption><thead><tr><th>Thing</th><th>Where on the page</th><th>In view after</th></tr></thead><tbody>${things}</tbody></table>
     <table class="reach"><caption>How far down the median scroller gets, on the page shown (${px(h)} tall)</caption><thead><tr><th>Time</th><th>Seen down to</th><th>Projects above that</th></tr></thead><tbody>${depth}</tbody></table>
-    <p class="quiet">How fast people scroll comes from one study: 47 people shopping on Google results pages, their scrolling logged (AdSERP). Of the viewers still looking at 30 seconds, the median had scrolled 1,100 px, the slowest tenth 300 and the fastest tenth 1,800. That is not a hiring manager reading a portfolio, so a real reader may scroll faster or slower than these. The picture averages over the five speeds. Against the study's own gaze, depth by depth, the picture is off by 1 to 3 points at 5 to 45 seconds. Past 45 seconds it extends the last rate (only 11 viewers were still looking at 60), so 1 and 2 minutes are estimates. The ${s.seconds} seconds is what hiring managers report: 55 on average (Presentum, 16 of them, 243 portfolio applications), under 50 a decision (Vasilev), one to two minutes (UXfolio).</p>`;
+    ${brief ? `<p class="quiet">Scrolling speeds come from one study of 47 people on Google results pages (AdSERP), not of hiring managers, so a real reader may be faster or slower. Past 45 seconds the model extends the last rate, so 1 and 2 minutes are estimates. The ${s.seconds} seconds is what hiring managers report: 55 on average (Presentum, 16 of them).</p>` : `<p class="quiet">How fast people scroll comes from one study: 47 people shopping on Google results pages, their scrolling logged (AdSERP). Of the viewers still looking at 30 seconds, the median had scrolled 1,100 px, the slowest tenth 300 and the fastest tenth 1,800. That is not a hiring manager reading a portfolio, so a real reader may scroll faster or slower than these. The picture averages over the five speeds. Against the study's own gaze, depth by depth, the picture is off by 1 to 3 points at 5 to 45 seconds. Past 45 seconds it extends the last rate (only 11 viewers were still looking at 60), so 1 and 2 minutes are estimates. The ${s.seconds} seconds is what hiring managers report: 55 on average (Presentum, 16 of them, 243 portfolio applications), under 50 a decision (Vasilev), one to two minutes (UXfolio).</p>`}`;
 }
 /** One row per page read, with a button to put its picture and heat on the desk, and what it shows in its own first seconds. */
 function pagesHTML(a) {
@@ -256,10 +268,160 @@ function pagesHTML(a) {
   return `<p class="quiet">The home page is read first, then up to four more pages of the same site: projects, about, contact or resume, writing. Projects, Reach and Reliability are judged over all of them; the first seconds on the home page only.${site.reading ? ` <b>${esc(site.reading)}</b>` : ""}</p><ul class="cardlist">${rows.join("")}${skipped.join("")}</ul>`;
 }
 
+// ---- the printed report (report.js)
+
+const DOWNLOAD = `<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M8 2v8m0 0L5 7m3 3 3-3M3 13.5h10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+/** The button above the results. waiting: the other pages are still being read, and the report should have all of them. */
+const exportButton = (waiting = false) => `<button type="button" class="btn export" id="p-export"${waiting || exporting ? " disabled" : ""} title="${waiting ? "Available once every page has been read" : "A PDF of this review with each problem marked and explained"}">${DOWNLOAD}<span>${exporting ? "Preparing…" : "Export feedback"}</span></button>`;
+
+/** A site is what the results show (and not a GitHub profile read after it, which leaves the site in place). */
+const onSite = () => !github && !!site;
+const RANK = { priority: 0, other: 1, advice: 2 };
+/** Numbers the findings: do first, then fix next, then advice, each in the order given. */
+const numbered = (list) => list.map((f, i) => [f, i]).sort(([x, i], [y, j]) => RANK[x.kind] - RANK[y.kind] || i - j).map(([f], i) => ({ ...f, n: i + 1 }));
+const rectBox = ([x0, y0, x1, y1]) => ({ x: x0, y: y0, w: x1 - x0, h: y1 - y0 });
+const part = (label, v, note) => ({ label, pct: v == null ? "–" : pct(v), note });
+const NOTE = "A judgement, not a measurement: no study has linked these scores to interviews or offers. The colours are a model of where viewers look, fitted to eye tracking of web pages and a study of how people scroll, not a measurement of your visitors. Made at intern.kalebkim.dev/reviewer. A screenshot or address is read once to make this and not stored.";
+
+const SITE_ORDER = ["First seconds", "Projects", "Reach", "Reliability", "Role fit"];
+const SITE_BLURBS = {
+  "First seconds": "Where a viewer's eyes land on your home page: your name, your work and a way to reach you.",
+  Projects: "What the hiring managers and developers asked said they look at in the work itself.",
+  Reach: "Whether a visitor can tell what you do and get to you.",
+  Reliability: "Whether the site works: links, text without scripts, phones, standards. It can only hold the score back.",
+  "Role fit": "How much of what the job posting asks for your pages show.",
+};
+const SITE_NAMES = { first: "First seconds", projects: "Projects", reach: "Reach", reliability: "Reliability" };
+
+/** The findings about a posting's skills and the field it names, for a site or a profile. */
+function roleFindings(fit, p, whose) {
+  const shown = fit.found.filter((s) => s.hit), missed = fit.found.filter((s) => !s.hit), out = [];
+  if (missed.length) out.push({ cat: "Role fit", kind: "other", title: `${missed.length} of the ${fit.found.length} skills in the posting are not on ${whose}`, found: `${whose[0].toUpperCase()}${whose.slice(1)} shows ${shown.length} of the ${fit.found.length} skills it lists${p?.title ? ` (${p.title}${p.company ? `, ${p.company}` : ""})` : ""}.`, fix: "For the ones you have really used, name them in a project's description along with what you built. Add only what is true.", chips: fit.found.map((s) => ({ say: s.name, note: s.label, kind: s.hit ? "" : "miss" })) });
+  if (fit.field === false) out.push({ cat: "Role fit", kind: "other", title: "It does not say what field you work in", found: `The headline, description and top headings never use the posting's words for its field${p?.field ? ` (${p.field})` : ""}.`, fix: "Say it near the top." });
+  return out;
+}
+const roleWorking = (fit) => (fit ? [fit.found.some((s) => s.hit) && { cat: "Role fit", label: `${fit.found.filter((s) => s.hit).length} of ${fit.found.length} skills in the posting are shown` }, fit.field && { cat: "Role fit", label: "It says what field you work in" }].filter(Boolean) : []);
+
+/** What the printed report says about a site, from what siteResults worked out. */
+function siteReport(a, o, sk) {
+  const s = scored(), err = reachError(s, true), c = a.categories, home = site.pages[0], posted = posting();
+  const ranked = topFixes(a, 99), top = new Set(ranked.slice(0, 4).map((x) => x.id));
+  const list = ranked.map((x) => {
+    const f = { cat: SITE_NAMES[x.cat], kind: top.has(x.id) ? "priority" : "other", title: x.label, fix: x.fix, base: x.base, where: x.where, source: [x.source, x.also] };
+    if (x.cat === "first") {
+      const g = a.home.groups[x.id.slice(6)];
+      Object.assign(f, { found: g.found ? `${g.found} on the page. About ${pct(Math.max(0, g.reach - err))} to ${pct(Math.min(1, g.reach + err))} of viewers look at one of them in the first ${secs(s)}.` : "It is not on the home page.", boxes: g.elements.map(rectBox), source: [x.source, SITE_SOURCES.ueyes] });
+    }
+    return { ...f, source: f.source.filter(Boolean) };
+  });
+  for (const x of c.advice.filter((x) => !x.ok)) list.push({ cat: "Reach", kind: "advice", title: x.label, fix: x.fix, base: x.base, source: [x.source].filter(Boolean) });
+  if (a.role) list.push(...roleFindings(a.role, posted, "your site"));
+  const groups = Object.values(a.home.groups);
+  const host = new URL(home.page.url).hostname, name = home.page.title || host;
+  return {
+    kicker: "Portfolio feedback", title: `Portfolio feedback - ${name}`, heading: name, sub: home.page.url,
+    date: new Date().toLocaleDateString("en-US", { dateStyle: "long" }),
+    scores: {
+      fit: { pct: pct(o.score), label: "Overall", note: `Likely range ${pct(o.low)} to ${pct(o.high)}. How well the site does what a portfolio is for: the first seconds, the projects and being reachable${a.role ? ", and the posting" : ""}, held back when it is unreliable.` },
+      parts: [part("First seconds", a.parts.first, `your name, work and a way to reach you, placed for the first ${secs(s)}`), part("Projects", a.parts.projects, "three projects, code, a live demo, tools, a result, what you did"), part("Reach", a.parts.reach, "headline, email, resume, profiles, a live site"), part("Reliability", a.parts.reliability, "links, text without scripts, phones, standards"), ...(a.role ? [part("Role fit", a.parts.role, "of what the posting asks for")] : [])],
+      extra: [{ label: "Skim score", pct: pct(sk.score), note: `of seven things a visitor should get, on screen within ${sk.seconds} s for a median scroller (${pct(sk.low)} slow, ${pct(sk.high)} fast)` }],
+    },
+    order: a.role ? SITE_ORDER : SITE_ORDER.filter((x) => x !== "Role fit"), blurbs: SITE_BLURBS, findings: numbered(list),
+    goods: groups.filter((g) => g.found && g.placement >= 0.5).flatMap((g) => g.elements.map(rectBox)),
+    working: [
+      ...groups.filter((g) => g.found && g.placement >= 0.5).map((g) => ({ cat: "First seconds", label: `${g.label}: found, and well placed in the first ${secs(s)}` })),
+      ...[["Projects", c.projects], ["Reach", [...c.reach, ...c.advice]], ["Reliability", c.reliability]].flatMap(([cat, cs]) => cs.filter((x) => x.ok).map((x) => ({ cat, label: x.label }))),
+      ...roleWorking(a.role),
+    ],
+    sections: [{ title: "How far a viewer gets", html: reachHTML(a, 0, true) }],
+    pages: [...site.pages.map((p) => ({ label: p.label, path: new URL(p.page.url ?? p.url).pathname, note: p.photo ? "Photographed by a real browser" : "Read as text, without a photograph" })), ...(site.skipped ?? []).map((x) => ({ label: x.label, path: new URL(x.url).pathname, note: `Not read: ${x.error}` }))],
+    closing: [posted ? `Judged against the posting you gave${posted.title ? `: ${posted.title}${posted.company ? `, ${posted.company}` : ""}` : ""}.` : "", photoNote].filter(Boolean),
+    note: NOTE,
+  };
+}
+
+/** The same for a GitHub profile. */
+function githubReport(user, data, r) {
+  const g = r.glance, posted = posting();
+  const list = r.signals.filter((x) => !x.ok).map((x, i) => ({ cat: "Work", kind: i < 3 ? "priority" : "other", title: x.label, fix: x.fix, source: [x.source, x.also].filter(Boolean) }));
+  if (!g.profileReadme) list.push({ cat: "Work", kind: "advice", title: "No profile README", fix: `Make a public repository named ${user} with a README.md in it and GitHub shows it on your profile.`, source: [{ name: "GitHub: profile README", url: "https://docs.github.com/en/account-and-profile/how-tos/profile-customization/managing-your-profile-readme" }] });
+  for (const x of r.repoCards.filter((x) => x.missing.length)) list.push({ cat: "Repositories", kind: "other", title: `${x.name} is missing ${x.missing.join(", ")}`, found: `${x.description || "No description."}${x.readmeWords ? ` README: ${x.readmeWords} words.` : ""}${x.health == null ? "" : ` GitHub health ${x.health}%.`}`, fix: "Add what is missing. Employers read repository descriptions, and ones that said how finished a project was helped.", source: [{ name: "GitHub community profile", url: "https://docs.github.com/en/rest/metrics/community" }, { name: "Marlow & Dabbish 2013", url: "https://www.cs.cmu.edu/~xia/resources/Documents/Marlow-cscw13.pdf" }] });
+  if (r.role) list.push(...roleFindings(r.role, posted, "your profile"));
+  const since = new Date(g.since).getFullYear();
+  return {
+    kicker: "GitHub feedback", title: `GitHub feedback - ${user}`, heading: data.profile.name || user, sub: `github.com/${user}`,
+    date: new Date().toLocaleDateString("en-US", { dateStyle: "long" }),
+    scores: {
+      fit: { pct: pct(r.overall.score), label: "Overall", note: `Likely range ${pct(r.overall.low)} to ${pct(r.overall.high)}. Your own work, recent activity and accepted contributions, held back when the repositories you show lack what GitHub's checklist asks for.` },
+      parts: [part("Work", r.parts.activity, "of the three things employers trusted are there"), part("Repositories", r.parts.repos, "GitHub's own health score, your three latest repositories"), ...(r.role ? [part("Role fit", r.parts.role, "of what the posting asks for")] : [])],
+      extra: [],
+    },
+    order: r.role ? ["Work", "Repositories", "Role fit"] : ["Work", "Repositories"],
+    blurbs: { Work: "The things employers in an interview study said they trusted: your own work, recent commits, contributions other projects accepted.", Repositories: "Whether the repositories you show say what they are and how finished they are.", "Role fit": SITE_BLURBS["Role fit"] },
+    findings: numbered(list), goods: [],
+    working: [...r.signals.filter((x) => x.ok).map((x) => ({ cat: "Work", label: x.label })), ...(g.profileReadme ? [{ cat: "Work", label: "You have a profile README" }] : []), ...r.repoCards.filter((x) => !x.missing.length).map((x) => ({ cat: "Repositories", label: `${x.name} has what GitHub's checklist asks for` })), ...roleWorking(r.role)],
+    sections: [{ title: "At a glance", html: `<p>${g.own} repositories you own, ${g.forks} forks, ${g.stars} stars, ${g.followers} followers, on GitHub since ${since}.${r.languages.length ? ` Languages: ${esc(r.languages.slice(0, 5).map(([l, n]) => `${l} (${n})`).join(", "))}.` : ""}</p><p class="fine">GitHub does not show pinned repositories without signing in, so the three most recently updated repositories you own stand in for them.</p>` }],
+    pages: [],
+    closing: [posted ? `Judged against the posting you gave${posted.title ? `: ${posted.title}${posted.company ? `, ${posted.company}` : ""}` : ""}.` : ""].filter(Boolean),
+    noPicture: "No photograph of your profile was taken, so there is no picture here. The checks were made from GitHub's own data.",
+    note: NOTE,
+  };
+}
+
+/**
+ * The pictures for the report, drawn the way the desk draws them, with the photograph under the colours: the first screen at 7 seconds, and the whole page at the look the visitor
+ * has chosen. Of a site it is the home page, whichever page is on the desk. null where there is no photograph.
+ */
+function reportShots() {
+  const home = onSite() ? site.pages[0] : null, meta = home ? home.photo : shotMeta;
+  if (!meta?.img?.naturalWidth) return null;
+  const img = meta.img, W = img.naturalWidth, H = img.naturalHeight, F = Math.min(H, Math.round(W * (SCREEN.height / SCREEN.width)));
+  const at = { width: W, height: H, first: F, slicer: meta.featuresAt, features: home ? home.features : features };
+  /** The picture's top `rows` px with the colours of `grid` over its top `covered` share, outW px wide. */
+  const compose = (grid, covered, rows, outW) => {
+    const s = outW / W, out = Object.assign(document.createElement("canvas"), { width: outW, height: Math.max(1, Math.round(rows * s)) }), ctx = out.getContext("2d");
+    ctx.drawImage(img, 0, 0, W, rows, 0, 0, out.width, out.height);
+    const layer = document.createElement("canvas");
+    paint(layer, grid, out.width, out.height * covered * (H / rows), meta, covered);
+    ctx.globalCompositeOperation = meta.dark ? "screen" : "source-over";
+    ctx.drawImage(layer, 0, 0, layer.width, layer.height, 0, 0, out.width, Math.round(out.height * covered * (H / rows)));
+    return out;
+  };
+  const glance = gridOf(at, "glance", 7), look = gridOf(at, view, seconds);
+  const sMax = Math.min(1000 / W, 2600 / H), time = view === "visit" ? "a whole visit" : `${secs(seconds)} of looking`;
+  return {
+    first: { canvas: compose(glance.grid, glance.covered, F, Math.min(W, 1500)), w: W, h: F },
+    firstNote: `The first screen as a viewer sees it, for the first ${secs(7)}.`,
+    // The whole page is a picture of its own only where it is more than the first screen, or the look is longer than the first screen shows.
+    whole: H > F * 1.15 || view === "visit" || seconds > 7 ? { canvas: compose(look.grid, look.covered, H, Math.max(1, Math.round(W * sMax))), w: W, h: H } : null,
+    wholeNote: `The whole page, drawn for ${time}.`,
+    photo: { url: meta.url, w: W, h: H }, scale: W / SCREEN.width,
+    // The boxes are measured on the page as a browser laid it out without scripts; they are drawn on the photograph only when it is the same height, within 4%.
+    aligned: !!home && Math.abs(H / (W / SCREEN.width) - home.page.height) <= 0.04 * home.page.height,
+  };
+}
+
+async function exportReport() {
+  if (!report || exporting) return;
+  exporting = true; setExport();
+  let failed = false;
+  try { await exportPortfolio({ report, shots: reportShots() }); }
+  catch (e) { failed = true; console.error(e); }
+  exporting = false; setExport(failed ? "Could not export. Try again" : undefined);
+  if (failed) setTimeout(() => setExport(), 5000);
+}
+/** Puts the button back, or says something else on it for a moment. */
+function setExport(text) {
+  const b = $("#p-export"); if (!b) return;
+  b.disabled = exporting || (onSite() && !!site.reading);
+  b.querySelector("span").textContent = exporting ? "Preparing…" : text ?? "Export feedback";
+}
+
 function siteResults() {
   const pages = site.pages.map((p) => p.page);
   const a = assess(pages, { seconds: scored(), grids: site.pages.map((p) => density(scored(), scored() > 1 ? p.features : null)), posting: posting(), links: site.links }), o = siteOverall(a.parts, { first: a.margin });
   const fixes = topFixes(a, 4), c = a.categories, sk = skim(a);
+  report = siteReport(a, o, sk);
   const tabs = [
     { id: "first", name: "First seconds, and how far a viewer gets", n: Object.values(a.home.groups).filter((g) => g.placement < 0.5).length, html: firstHTML(a) },
     { id: "projects", name: "Projects", n: fails(c.projects), html: `<ul class="cardlist rows">${c.projects.map(row).join("")}</ul>` },
@@ -270,7 +432,7 @@ function siteResults() {
   ];
   const isOpen = (t) => catOpen.get(t.id) ?? t.n > 0;
   $("#p-results").innerHTML = `
-    <h2 class="what">${esc(site.pages[0].page.title || new URL(site.pages[0].page.url).hostname)}</h2>
+    <div class="head"><h2 class="what">${esc(site.pages[0].page.title || new URL(site.pages[0].page.url).hostname)}</h2>${exportButton(!!site.reading)}</div>
     ${hero(o, "Overall for this portfolio")}
     <div class="nums${a.role ? " five" : " four"}">${cell("First seconds", a.parts.first, `how well your name, your work and a way to reach you are placed on the home page for the first ${secs(scored())}, as a share of the best spot for things their size, give or take ${points(a.margin)}`)}${cell("Projects", a.parts.projects, "of what reviewers look for in the work: three projects, code, a live demo, tools named, a result, what you did")}${cell("Reach", a.parts.reach, "of what tells them what you do and lets them reach you: headline, email, resume, profiles, a live site")}${cell("Reliability", a.parts.reliability, "of the checks that it works pass: links, text without scripts, phones, page standards. It only holds the score back")}${a.role ? roleCell({ role: a.role, parts: a.parts }) : ""}</div>
     <div class="quality"><b>${pct(sk.score)}</b><div><h3>Skim score</h3><span>of the seven things a visitor should get from your home page (name, a way to reach you, resume, code or live link, three projects), the share on screen within ${sk.seconds} seconds for a scroller at the median pace</span><p class="qrange">Between ${pct(sk.low)} (a slow scroller) and ${pct(sk.high)} (a fast one). Separate from the overall score: it asks how much a hurried reader gets to, not how good the work is.</p></div></div>
@@ -324,8 +486,9 @@ function howSite() {
 function githubResults(user, data) {
   const r = reviewGithub(data, undefined, posting()), g = r.glance, o = r.overall;
   const since = new Date(g.since).getFullYear();
+  report = githubReport(user, data, r);
   $("#p-results").innerHTML = `
-    <h2 class="what">${esc(data.profile.name || user)} <small>github.com/${esc(user)}</small></h2>
+    <div class="head"><h2 class="what">${esc(data.profile.name || user)} <small>github.com/${esc(user)}</small></h2>${exportButton()}</div>
     ${hero(o, "Overall for this GitHub profile")}
     <div class="nums${r.role ? "" : " two"}">${cell("Work", r.parts.activity, "of the three things employers trusted are there: your own work, recent activity, work other projects accepted")}${cell("Repositories", r.parts.repos, "average of GitHub's own health score for your three most recently updated repositories")}${roleCell(r)}</div>
     ${r.role ? roleHTML(r.role, posting(), "Your profile") : ""}
@@ -582,6 +745,7 @@ $("#p-hide").addEventListener("click", () => { const off = root.classList.toggle
 $("#p-again").addEventListener("click", () => { stopScan(); $("#p-start").hidden = false; $("#p-work").hidden = true; page = null; picture = null; siteFeatures = null; slicer = null; github = null; real = null; look = "page"; site = null; runId++; $("#p-url").focus(); });
 $("#p-look").addEventListener("click", () => setLook(look === "shot" ? "page" : "shot"));
 root.addEventListener("click", (e) => {
+  if (e.target.closest("#p-export")) return exportReport();
   const pg = e.target.closest("[data-page]"); if (pg && site) { showPage(+pg.dataset.page); siteResults(); return; }
   if (e.target.closest("#cats-toggle")) { const on = !allCats().every((d) => d.open); allCats().forEach((d) => { d.open = on; catOpen.set(d.id.slice(4), on); }); syncToggle(); return; }
   const b = e.target.closest("[data-mark]"); if (!b || !page) return;
