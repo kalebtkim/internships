@@ -8,7 +8,7 @@ import { quality, WEIGHTS as QUALITY_WEIGHTS } from "./quality.js";
 import { postingRole, roleField } from "./target.js";
 import { onPosting, posting } from "./posting-panel.js";
 import { CALIBRATION } from "./calibration.js";
-import { distinct, mergeFixes, topActions } from "./advice.js";
+import { distinct, mergeFixes, resumeBrief, topActions } from "./advice.js";
 import { boxesOf, exportPdf } from "./report.js";
 import { subgroup, subgroups } from "./rolegroups.js";
 import { ghost, matches } from "./suggest.js";
@@ -242,10 +242,13 @@ const allCats = () => [...document.querySelectorAll("#found details.cat")];
 const cats = (on) => { allCats().forEach((d) => { d.open = on; catOpen.set(d.id.slice(4), on); }); syncToggle(); };
 const syncToggle = () => { const t = $("#cats-toggle"); if (t) t.textContent = allCats().every((d) => d.open) ? "Collapse all" : "Expand all"; };
 
+/** A few plain sentences about the whole resume, under the scores. */
+const briefHTML = ({ lines }) => `<section class="brief"><h2>In short</h2>${lines.map((t) => `<p>${esc(t)}</p>`).join("")}</section>`;
+
 /** The first few actions, one line each; the reason opens under it, with a way to the same thing in its category. */
-function firstHTML(actions) {
+function firstHTML(actions, projected = null) {
   if (!actions.length) return `<section class="first"><h2>Do these first</h2><p class="fine">Nothing stands out to fix for this role. The categories below have the detail.</p></section>`;
-  return `<section class="first"><h2>Do these first</h2><ol class="todo">${actions.map((x) => `<li><details class="peek"><summary><span>${esc(x.title)}</span>${x.points ? `<small class="pts">+${x.points} points</small>` : ""}</summary><p>${esc(x.why)}</p><div class="bits">${x.lines?.length ? `<button type="button" class="bit listed" data-lines="${x.lines}">Show me where</button>` : ""}<button type="button" class="bit" data-cat="${CATEGORY[x.kind]}">See it below</button></div></details></li>`).join("")}</ol><p class="fine">These come from the categories below, which list everything.</p></section>`;
+  return `<section class="first"><h2>Do these first</h2><ol class="todo">${actions.map((x) => `<li><details class="peek"><summary><span>${esc(x.title)}</span>${x.points ? `<small class="pts">+${x.points} points</small>` : ""}</summary><p>${esc(x.why)}</p><div class="bits">${x.lines?.length ? `<button type="button" class="bit listed" data-lines="${x.lines}">Show me where</button>` : ""}<button type="button" class="bit" data-cat="${CATEGORY[x.kind]}">See it below</button></div></details></li>`).join("")}</ol>${projected ? `<p class="fine projected">${esc(projected.lead || `Doing ${projected.count === 2 ? "both" : `all ${projected.count}`}`)} would take ${projected.what || "Fit"} from ${projected.from} to about ${projected.to}.</p>` : ""}<p class="fine">These come from the categories below, which list everything.</p></section>`;
 }
 
 // ---- the printed report (report.js)
@@ -290,7 +293,7 @@ function collectReport(c) {
       parts: c.cells.map(([k, name, what]) => ({ label: name, pct: c.parts[k] == null ? "–" : pct(c.parts[k]), note: what })),
       extra: [{ label: "Resume quality", pct: pct(c.strong.score), note: $("#totals .quality:not(.skim) .qrange").textContent }, { label: "Skim score", pct: pct(c.quick), note: $("#totals .skimrange").textContent }],
     },
-    findings, heatNote: `Drawn for ${seconds} seconds of looking.`,
+    findings, summary: c.brief.lines, projected: c.brief.projected, heatNote: `Drawn for ${seconds} seconds of looking.`,
     order: ["Skills", "Your work", "Layout and wording", "Degree"],
     blurbs: {
       Skills: "What the postings for this role ask for, and whether each skill is shown in a bullet where a recruiter reads, not only in a list.",
@@ -359,7 +362,8 @@ function results() {
   const qfails = strong.checks.filter((c) => !c.ok), merged = mergeFixes(fixes, qfails);
   const goods = [...good.map((h) => h.good), ...distinct(layout, strong.checks.filter((c) => c.ok)).map((c) => c.good)];
   const actions = topActions({ gaps, points: (x) => worth(found, x), entries, habits: fixes, checks: qfails, degree: fitDegree, text: (ids) => ids.map((i) => viewer.layout.lines[i].text).join(" ") });
-  report = collectReport({ gaps, found, entries, fixes, qfails, merged, fitDegree, actions, whole, parts, strong, cells, have, post, his, hisGaps, quick: seenBy(SKIM) });
+  const brief = resumeBrief({ fit: whole, parts, quick, usual, seconds: { quick: SKIM, usual: SCORED }, gaps: gaps.length, listed: listedOnly, offTopic: entries.filter((e) => !aboutRole(e)).length, entries: entries.length, actions });
+  report = collectReport({ gaps, found, entries, fixes, qfails, merged, fitDegree, actions, whole, parts, strong, cells, have, post, his, hisGaps, quick: seenBy(SKIM), brief });
 
   const how = post ? `<p class="fine">For each one, say what you did with it and what came of it, in a bullet under a job or project. Only add what is true.</p>` : "";
   const warn = listedOnly ? `<p class="warnline">${listedOnly === 1 ? "One skill is" : `${listedOnly} skills are`} only in a skills list, which recruiters skip. Move ${listedOnly === 1 ? "it" : "them"} into a bullet (the yellow chips).</p>` : "";
@@ -372,7 +376,7 @@ function results() {
   const elig = a && (a.citizen >= 15 || a.clearance >= 15)
     ? cards([`<li class="half"><h3>Eligibility they name</h3><p>${[a.citizen >= 15 && `${a.citizen}% mention U.S. citizenship or export control`, a.clearance >= 15 && `${a.clearance}% a security clearance`].filter(Boolean).join(", ")}. A resume cannot change that, but if it applies to you, say so in one line near the top (for example "U.S. citizen").</p></li>`]) : "";
   const degree = (a ? cards([educationHTML(a, fitDegree)].filter(Boolean)) : "") + elig + hisBlock + (asks.length ? `<h3 class="sub-h">Ask yourself</h3>${cards(asks.map((q) => `<li class="ask"><h3>${esc(q.say)}</h3><p>${esc(q.ask)}</p></li>`))}` : "");
-  $("#found").innerHTML = firstHTML(actions) + catsHTML([
+  $("#found").innerHTML = briefHTML(brief) + firstHTML(actions, brief.projected) + catsHTML([
     { id: "skills", title: "Skills", count: gaps.length, html: skills },
     { id: "work", title: "Your work", count: entries.filter((e) => !aboutRole(e)).length, html: relevanceHTML(parts.rel) },
     { id: "layout", title: "Layout and wording", count: merged.length, html: `${rows(merged.map(fixRow))}${goods.length ? `<p class="fine">Good: ${esc(goods.map((g) => g.toLowerCase()).join(", "))}.</p>` : ""}<p class="fine">Layout and wording mostly come from his videos. How well it is built does not depend on the role.</p>` },

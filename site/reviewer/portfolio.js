@@ -87,7 +87,11 @@ function placed(rects, grid, seconds) {
 
 // ---------------------------------------------------------------- what a page says
 
-const PROJECTS_HEADING = /\b(?:projects?|work|selected work|portfolio|case stud(?:y|ies)|things i(?:'ve| have)? (?:built|made)|what i(?:'ve| have)? (?:built|made)|apps?|builds?)\b/i;
+const PROJECTS_HEADING = /\b(?:projects?|work|selected work|portfolio|case stud(?:y|ies)|things i(?:['’]ve| have)? (?:built|made)|what i(?:['’]ve| have)? (?:built|made)|apps?|builds?)\b/i;
+const NOT_PROJECTS = /\b(?:experience|history|employment|education|work with me|working)\b/i;
+const isProjects = (text) => PROJECTS_HEADING.test(text) && !NOT_PROJECTS.test(text) && text.trim().split(/\s+/).length <= 5;
+/** Where deployed things live: a link from a project to one of these opens the project itself (or the store page of the app). */
+const DEPLOYED = /(?:^|\.)(?:herokuapp\.com|netlify\.app|vercel\.app|github\.io|pages\.dev|workers\.dev|fly\.dev|onrender\.com|railway\.app|web\.app|firebaseapp\.com|surge\.sh|streamlit\.app|replit\.app|glitch\.me|itch\.io|apps\.apple\.com|play\.google\.com|chromewebstore\.google\.com|marketplace\.visualstudio\.com|huggingface\.co|codepen\.io)$/i;
 const ROLE_WORDS = /\b(?:developer|engineer|programmer|designer|student|intern|software|firmware|embedded|data (?:scientist|analyst)|analyst|full[- ]?stack|front[- ]?end|back[- ]?end|researcher|maker|computer science|computer engineering|electrical engineering)\b/i;
 const OPEN_TO_WORK = /\b(?:open to|available for|seeking|looking for|actively looking|currently looking)\b[^.]{0,50}\b(?:work|opportunit|roles?|intern|internships?|jobs?|positions?|hire|hiring)\b|\bhire me\b/i;
 const RESUME = /\b(?:r[ée]sum[ée]|cv|curriculum vitae)\b/i;
@@ -104,16 +108,57 @@ let tools = null;
  */
 const toolPatterns = () => (tools ??= Object.values(SKILLS).slice(0, Object.keys(SKILLS).indexOf("CAD")).filter(Boolean));
 
-/** The projects a page lists: the headings under a "Projects" (or "Work") heading, and failing that its distinct repository links. */
+/**
+ * The projects a page lists, as [{ text, rect }] (items) and the repositories it links. Three ways to find them, in this order, the first that finds any:
+ * the headings under a "Projects" (or "Work") heading; the headings in the section the page's own menu calls Projects, which also finds a section whose heading is
+ * hidden; and, for a page that lists its projects as links under the heading, the links in that heading's column down to the next heading of its rank.
+ */
 export function projectsOf(page, links = page.links.map((l) => ({ ...l, kind: kindOf(l.href) }))) {
-  const hs = page.headings ?? [];
-  const items = [];
+  const hs = page.headings ?? [], items = [], seen = new Set();
+  const add = (h) => { const k = `${h.text}@${h.rect[1]}`; if (!seen.has(k)) { seen.add(k); items.push(h); } };
   hs.forEach((h, i) => {
-    if (!PROJECTS_HEADING.test(h.text) || h.text.split(/\s+/).length > 5) return;
-    for (let j = i + 1; j < hs.length && hs[j].level > h.level; j++) items.push(hs[j]);
+    if (!isProjects(h.text)) return;
+    for (let j = i + 1; j < hs.length && hs[j].level > h.level; j++) add(hs[j]);
   });
+  if (!items.length) {
+    const secs = [...(page.sections ?? [])].sort((a, b) => a.rect[1] - b.rect[1]);
+    for (const s of secs) {
+      if (!(isProjects(s.label) || isProjects(s.id.replace(/[-_]+/g, " ")))) continue;
+      const top = s.rect[1], next = secs.find((x) => x.rect[1] > top + 20)?.rect[1];
+      const bottom = s.rect[3] - top >= 200 ? s.rect[3] : (next ?? page.height ?? Infinity);
+      for (const h of hs) if (h.rect[1] >= top - 2 && h.rect[1] < bottom && h.text.trim().toLowerCase() !== s.label.trim().toLowerCase()) add(h);
+    }
+  }
+  if (!items.length) {
+    for (const h of hs) {
+      if (!isProjects(h.text)) continue;
+      const x = (r) => (r[0] + r[2]) / 2, mine = (r) => x(r) >= h.rect[0] - 10 && x(r) <= h.rect[2] + 10;
+      const stop = hs.filter((o) => o.level <= h.level && o.rect[1] > h.rect[3] && mine(o.rect)).map((o) => o.rect[1]);
+      const bottom = Math.min(...stop, h.rect[3] + 1500), urls = new Set();
+      for (const l of links) {
+        const text = l.text.trim();
+        if (l.rect[1] < h.rect[3] || l.rect[1] >= bottom || !mine(l.rect) || text.length < 3 || text.length > 70 || /^(?:all|view|see|more|read|archive|show|article|demo|source|code|github|live|website|site|preview|link|visit|rss|email|sign|subscribe|newsletter|twitter|bluesky|mastodon)\b/i.test(text) || l.rect[1] > (page.height ?? Infinity) * 0.9 || l.kind === "contact" || l.kind === "profile" || SOCIAL.test(safeHost(l.href))) continue;
+        const key = l.href.replace(/#.*/, "");
+        if (urls.has(key)) continue;
+        urls.add(key); add({ level: h.level + 1, text, rect: l.rect });
+      }
+    }
+  }
   const repos = [...new Set(links.filter((l) => l.kind === "repo").map((l) => l.href.replace(/\/+$/, "").toLowerCase()))];
   return { items, count: Math.max(items.length, repos.length), repos };
+}
+
+/** Links from a project to the thing itself: its deployed site, an app store page, or another site of the visitor's own, found in the part of the page under the project's heading. */
+function openLinks(page, links, items) {
+  const own = safeHost(page.url ?? ""), root = (h) => h.split(".").slice(-2).join(".");
+  const sorted = [...items].sort((a, b) => a.rect[1] - b.rect[1]);
+  return links.filter((l) => {
+    if (l.kind !== "other" || SOCIAL.test(safeHost(l.href))) return false;
+    const i = sorted.findLastIndex((h) => h.rect[1] <= l.rect[1]);
+    if (i < 0 || l.rect[1] > (sorted[i + 1]?.rect[1] ?? sorted[i].rect[3] + 700)) return false;
+    const host = safeHost(l.href);
+    return DEPLOYED.test(host) || (own && host !== own && root(host) === root(own));
+  });
 }
 
 /** Facts one page states, from its text, headings and links: what the checks read. now: the date, for whether the page looks abandoned. */
@@ -125,7 +170,7 @@ export function factsOf(page, now = new Date()) {
   const years = [...text.matchAll(YEAR)].map((m) => +m[1]).filter((y) => y <= now.getFullYear() + 1);
   const named = new Set();
   toolPatterns().forEach((re, i) => { if (re.test(text)) named.add(i); });
-  const live = links.filter((l) => l.kind === "other" && LIVE.test(l.text) && !SOCIAL.test(safeHost(l.href)));
+  const worded = links.filter((l) => l.kind === "other" && LIVE.test(l.text) && !SOCIAL.test(safeHost(l.href))), live = [...worded, ...openLinks(page, links, projects.items).filter((l) => !worded.includes(l))];
   return {
     links, projects, live, tools: named,
     says: ROLE_WORDS.test(top), open: OPEN_TO_WORK.test(text), result: RESULT.test(text), mine: FIRST_PERSON.test(text),
@@ -243,20 +288,56 @@ const FIRST_FIX = {
   work: ["Your work is not where a viewer looks in the first seconds", "Put a project, or a link to its code, on the first screen. Only 39% of developer homepages show any project."],
   contact: ["A way to reach you is not where a viewer looks in the first seconds", "Put an email link near the top, in text."],
 };
+/** The overall score (0 to 1) for a set of parts, as the page works it out. */
+const scoreWith = (a, parts) => overall(parts, { first: a.margin }).score;
+/** The parts if one failing check, or one badly placed thing in the first seconds, were put right: it passes, or is placed as well as its size allows. */
+function partsFixed(a, item) {
+  if (item.cat === "first") {
+    const g = a.home.groups[item.id.slice(6)];
+    return { ...a.parts, first: Math.min(1, a.parts.first + (1 - g.placement) / Object.keys(a.home.groups).length) };
+  }
+  return { ...a.parts, [item.cat]: share(a.categories[item.cat].map((c) => (c.id === item.id ? { ...c, ok: true, partial: 1 } : c))) };
+}
+/** How many points of the overall score (0 to 100) putting one thing right would add, with nothing else changed. */
+export const pointsOf = (a, item) => (scoreWith(a, partsFixed(a, item)) - scoreWith(a, a.parts)) * 100;
+/** The overall score (0 to 1) if every thing in `items` were put right at once: not the sum of their points, which would count the same room for improvement twice. */
+export function scoreIfFixed(a, items) {
+  const ids = new Set(items.map((x) => x.id)), parts = { ...a.parts }, groups = Object.keys(a.home.groups);
+  for (const cat of ["projects", "reach", "reliability"]) if (items.some((x) => x.cat === cat)) parts[cat] = share(a.categories[cat].map((c) => (ids.has(c.id) ? { ...c, ok: true, partial: 1 } : c)));
+  parts.first = Math.min(1, a.parts.first + groups.filter((k) => ids.has(`first-${k}`)).reduce((t, k) => t + (1 - a.home.groups[k].placement), 0) / groups.length);
+  return scoreWith(a, parts);
+}
 /**
- * The few things most worth fixing, most valuable first: each failing check weighed by how much of its score it holds (the usual weights, split over the
- * checks of its category) and how far from passing it is, plus the parts of the first seconds that are badly placed. Reliability counts for less because
- * it only holds the score back. Returns [{ id, cat, label, fix, base?, source? }].
+ * The few things most worth fixing, most valuable first, each with the points it would add to the overall score (pointsOf): every failing check, and every part of the
+ * first seconds that is badly placed. Reliability counts for less because it only holds the score back. Returns [{ id, cat, label, fix, points, base?, source? }].
  */
 export function topFixes(a, n = 4) {
-  const w = WEIGHTS["the usual"], weight = { projects: w.fit.projects, reach: w.fit.reach, reliability: w.polish.reliability };
   const items = [];
-  for (const cat of ["projects", "reach", "reliability"]) {
-    const cs = a.categories[cat];
-    for (const c of cs) if (!c.ok && !c.advisory) items.push({ ...c, cat, loss: (weight[cat] / cs.length) * (1 - (c.partial ?? 0)) });
-  }
-  for (const [k, g] of Object.entries(a.home.groups)) if (g.placement < 0.5) items.push({ id: `first-${k}`, cat: "first", label: g.found ? FIRST_FIX[k][0] : `${g.label}: not found on the home page`, fix: FIRST_FIX[k][1], source: SOURCES.nng, loss: (w.fit.first / 3) * (1 - g.placement) });
-  return items.sort((x, y) => y.loss - x.loss).slice(0, n).map(({ loss, ...rest }) => rest);
+  for (const cat of ["projects", "reach", "reliability"]) for (const c of a.categories[cat]) if (!c.ok && !c.advisory) items.push({ ...c, cat });
+  for (const [k, g] of Object.entries(a.home.groups)) if (g.placement < 0.5) items.push({ id: `first-${k}`, cat: "first", label: g.found ? FIRST_FIX[k][0] : `${g.label}: not found on the home page`, fix: FIRST_FIX[k][1], source: SOURCES.nng });
+  for (const x of items) x.points = pointsOf(a, x);
+  return items.sort((x, y) => y.points - x.points).slice(0, n);
+}
+
+const PART_NAME = { first: "First seconds", projects: "Projects", reach: "Reach", reliability: "Reliability", role: "Role fit" };
+/**
+ * A few plain sentences about this site, from its own numbers: how it stands, what it does best and worst, the single most valuable change, and what a viewer gets from
+ * the first screen against what comes later. a: assess(); sk: skim(a); fixes: topFixes(a, n). Returns [string].
+ */
+export function summary(a, sk, fixes = topFixes(a, 4), o = overall(a.parts, { first: a.margin })) {
+  const pct = (v) => `${Math.round(v * 100)}%`, lines = [];
+  const named = Object.entries(a.parts).filter(([, v]) => v != null).map(([k, v]) => ({ name: PART_NAME[k], v })).sort((x, y) => y.v - x.v);
+  const best = named.filter((x) => x.v >= 0.75).slice(0, 2), worst = named.filter((x) => x.v < 0.6).slice(-2).reverse();
+  lines.push(`Overall ${pct(o.score)}, likely between ${pct(o.low)} and ${pct(o.high)}.${best.length ? ` What works: ${best.map((x) => `${x.name.toLowerCase()} (${pct(x.v)})`).join(" and ")}.` : ""}${worst.length ? ` What holds it back: ${worst.map((x) => `${x.name.toLowerCase()} (${pct(x.v)})`).join(" and ")}.` : ""}`);
+  if (fixes[0]) lines.push(`The most valuable change: ${fixes[0].label.charAt(0).toLowerCase()}${fixes[0].label.slice(1)}${fixes[0].points >= 0.5 ? `, worth about ${Math.max(1, Math.round(fixes[0].points))} ${Math.round(fixes[0].points) === 1 ? "point" : "points"}` : ""}.`);
+  const first = sk.items.filter((i) => i.y != null && i.y <= SCREEN.height), later = sk.items.filter((i) => i.y != null && i.y > SCREEN.height), absent = sk.items.filter((i) => i.y == null);
+  const t = (i) => (i.typical < 1 ? "at once" : i.typical >= 60 ? `${(i.typical / 60).toFixed(1)} minutes` : `${Math.round(i.typical)} seconds`);
+  const bits = [];
+  if (first.length) bits.push(`the first screen shows ${first.map((i) => i.label.toLowerCase().replace(/^project (\d).*/, "project $1")).join(", ")}`);
+  if (later.length) bits.push(`${later.slice(0, 3).map((i) => `${i.label.toLowerCase().replace(/^project (\d).*/, "project $1")} (${t(i)} in)`).join(", ")} come later for a median scroller`);
+  if (absent.length) bits.push(`${absent.map((i) => i.label.toLowerCase().replace(/^project (\d).*/, "project $1")).join(", ")} ${absent.length === 1 ? "is" : "are"} not on the home page`);
+  if (bits.length) lines.push(`What a visitor gets from the home page: ${bits.join("; ")}.`);
+  return lines;
 }
 
 // first, projects, reach and the posting say how well it does what a portfolio is for; reliability can only hold that back. How much each counts is a
@@ -306,7 +387,7 @@ export function skim(a, { seconds = SKIM_SECONDS } = {}) {
     { id: "who", label: "Your name", y: top(g.who.elements) },
     { id: "contact", label: "A way to reach you", y: top(g.contact.elements) },
     { id: "resume", label: "A resume link", y: top(f.links.filter((l) => RESUME.test(l.text) || (/\.pdf(?:$|[?#])/i.test(l.href) && RESUME.test(l.href))).map((l) => l.rect)) },
-    { id: "code", label: "A link to code or something live", y: top([...f.links.filter((l) => l.kind === "repo").map((l) => l.rect), ...f.live.map((l) => l.rect)]) },
+    { id: "code", label: "A link to code or something live", y: top([...f.links.filter((l) => l.kind === "repo" || l.kind === "profile").map((l) => l.rect), ...f.live.map((l) => l.rect)]) },
     ...[0, 1, 2].map((i) => ({ id: `project${i + 1}`, label: `Project ${i + 1}${f.projects.items[i] ? `: ${f.projects.items[i].text.slice(0, 40)}` : ""}`, y: f.projects.items[i]?.rect[3] ?? null })),
   ].map((it) => {
     const at = (q) => (it.y == null ? null : secondsToReach(it.y, q));

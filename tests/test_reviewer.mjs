@@ -1,11 +1,11 @@
 // The portfolio and GitHub reviewer: the attention model, the page and profile checks, and the fetcher's limits.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { MASK_FLOOR, COLS, ROWS, bestShare, density, detailMap, maskAlpha, meanLuma, featuresFromPixels, mass, positionDensity, reach, reachError, SPEEDS, pageDensity, reachedDepth, scaleFor, scrolled, secondsToReach, visitShare } from "../site/reviewer/attention.js";
+import { COLS, ROWS, bestShare, density, forReader, meanLuma, presenceGrid, printedIn, strongMap, taskRatio, featuresFromPixels, mass, positionDensity, reach, reachError, SPEEDS, pageDensity, reachedDepth, scaleFor, scrolled, secondsToReach, visitShare } from "../site/reviewer/attention.js";
 import { DATA } from "../site/reviewer/attention-data.js";
 import { scanPath } from "../site/reviewer/scan.js";
 import { blend } from "../site/reviewer/blend.js";
-import { assess, kindOf, onScreen, overall, review, skim, topFixes } from "../site/reviewer/portfolio.js";
+import { assess, kindOf, onScreen, overall, pointsOf, projectsOf, review, scoreIfFixed, skim, summary, topFixes } from "../site/reviewer/portfolio.js";
 import { LimitError, load, parseTarget, review as reviewGithub } from "../site/reviewer/github.js";
 import { allowed, fetchPage } from "../pagefetch.js";
 import { fetchVitals, summarize } from "../vitals.js";
@@ -188,6 +188,24 @@ const full = () => [
     const bare = topFixes(assess([page({ viewport: "", headings: [{ level: 1, text: "Welcome", rect: rect(80, 120, 600, 80) }], links: [], images: [], description: "" })], { now: NOW }), 40).map((x) => x.id);
     assert.ok(bare.includes("viewport") && bare.indexOf("count") < bare.indexOf("viewport"), "projects before a missing viewport tag");
   }
+  // what each fix is worth: points of the overall score, the biggest first, and putting several right adds up to less than their sum
+  {
+    const fixes = topFixes(empty, 40), base = overall(empty.parts, { first: empty.margin }).score;
+    assert.ok(fixes.every((x) => x.points > 0), "every fix adds something");
+    assert.deepEqual(fixes.map((x) => x.points), [...fixes.map((x) => x.points)].sort((a, b) => b - a), "most valuable first");
+    const one = fixes[0], after = scoreIfFixed(empty, [one]);
+    near((after - base) * 100, one.points, 1e-9, "one fix: the same points both ways");
+    const four = fixes.slice(0, 4), both = (scoreIfFixed(empty, four) - base) * 100;
+    assert.ok(both > Math.max(...four.map((x) => x.points)) && both <= four.reduce((t, x) => t + x.points, 0) + 1e-9, "several fixes: more than the best one, no more than the sum");
+    assert.ok(pointsOf(site, { id: "count", cat: "projects" }) === 0, "a check that already passes adds nothing");
+  }
+  // the plain sentences: the score, what the first screen gives, and the one change worth most
+  {
+    const lines = summary(empty, skim(empty), topFixes(empty, 4));
+    assert.ok(lines.length >= 2 && lines.every((t) => typeof t === "string" && t.length > 10));
+    assert.match(lines[0], /^Overall \d+%, likely between \d+% and \d+%/);
+    assert.ok(lines.some((t) => /most valuable change/.test(t)) && lines.some((t) => /home page/.test(t)));
+  }
   const o = overall(site.parts);
   assert.ok(o.low <= o.score && o.score <= o.high && o.high - o.low > 0.005);
   assert.ok(overall({ ...site.parts, reliability: 0 }).score < overall(site.parts).score, "an unreliable site is held back");
@@ -333,12 +351,17 @@ const full = () => [
   assert.ok(meanLuma(px(40, 40, () => [13, 17, 23, 255])) < 0.1, "a dark page");
   assert.ok(meanLuma(px(40, 40, () => [255, 255, 255, 255])) > 0.99, "a white page");
   // text on the right half only: lines every 4 px
-  const w = 64, h = 64, d = detailMap(px(w, h, (x, y) => (x >= 32 && y % 4 < 2 ? [0, 0, 0, 255] : [255, 255, 255, 255])), w, h, 8);
-  assert.equal(d.cw, 8); assert.equal(d.ch, 8);
-  const at = (r, c) => d.data[r * d.cw + c];
-  assert.ok(at(4, 6) > 0.9, "where the text is"); assert.ok(at(4, 1) < 0.05, "the blank margin");
-  assert.equal(detailMap(px(32, 32, () => [255, 255, 255, 255]), 32, 32).data.every((v) => v === 0), true, "a blank picture has no detail, and does not divide by zero");
-  assert.equal(maskAlpha(0), MASK_FLOOR); assert.equal(maskAlpha(1), 1); assert.ok(maskAlpha(0.25) > MASK_FLOOR && maskAlpha(0.25) < 1); assert.equal(maskAlpha(9), 1);
+  const w = 64, h = 64, map = strongMap(px(w, h, (x, y) => (x >= 32 && y % 4 < 2 ? [0, 0, 0, 255] : [255, 255, 255, 255])), w, h);
+  assert.ok(printedIn(map, 0.6, 0.2, 0.9, 0.8) > 0.4, "where the text is"); assert.ok(printedIn(map, 0.05, 0.2, 0.4, 0.8) < 0.05, "the blank margin");
+  const blank = strongMap(px(32, 32, () => [255, 255, 255, 255]), 32, 32);
+  assert.equal(printedIn(blank, 0, 0, 1, 1), 0, "a blank picture has nothing printed, and does not divide by zero");
+  // a reader with a task: a printed cell gains and a blank one loses, nothing is created, and a page with no print is left alone in shape
+  const flat = Array.from({ length: 4 }, () => new Array(4).fill(1 / 16)), half = forReader(flat, map);
+  near(half.flat().reduce((a, v) => a + v, 0), 1, 1e-9, "still sums to one");
+  assert.ok(half[1][3] > flat[1][3] && half[1][0] < flat[1][0], "more where it is printed, less where it is blank");
+  near(forReader(flat, blank).flat()[0], 1 / 16, 1e-9, "no print anywhere: every cell is cut alike, so the shape is as it was");
+  assert.ok(taskRatio(0) < 1 && taskRatio(0.5) > 1 && taskRatio(0.05) <= taskRatio(0.2) && taskRatio(0.02) > taskRatio(0), "the ratio rises with how printed a cell is");
+  assert.equal(presenceGrid(map, 2, 2).length, 2);
 }
 // watching a scan: fixations are drawn from the map, in time, on the part of the page the viewer is on
 {
@@ -382,5 +405,17 @@ const full = () => [
   const away = skim(two), proj = Object.fromEntries(away.items.map((i) => [i.id, i]));
   assert.equal(proj.project1.elsewhere, "/work"); assert.equal(proj.project2.elsewhere, "/work"); assert.equal(proj.project3.elsewhere, null, "only two projects on that page");
   assert.equal(proj.who.elsewhere, null, "a thing on the home page is not elsewhere"); near(away.score, 3 / 7, 1e-12, "a click away does not count");
+}
+// finding the projects: under a Projects heading, in the section the menu calls Projects (heading hidden), or as links under the heading; a curly apostrophe is an apostrophe
+{
+  const h = (text, level, y, x0 = 0, x1 = 1900) => ({ level, text, rect: [x0, y, x1, y + 30] }), l = (text, href, y, x0 = 100) => ({ text, href, rect: [x0, y, x0 + 200, y + 20] });
+  const items = (page) => projectsOf({ links: [], sections: [], headings: [], height: 3000, ...page }).items.map((x) => x.text);
+  assert.deepEqual(items({ headings: [h("Some Things I’ve Built", 2, 100), h("Alpha", 3, 150), h("Beta", 3, 250)] }), ["Alpha", "Beta"], "a curly apostrophe still reads as one");
+  assert.deepEqual(items({ headings: [h("Work Experience", 2, 100), h("Acme", 3, 150)] }), [], "work history is not a list of projects");
+  assert.deepEqual(items({ headings: [h("Alpha", 3, 1000), h("Beta", 3, 1100)], sections: [{ id: "projects", label: "Projects", rect: [0, 900, 1900, 920] }, { id: "contact", label: "Contact", rect: [0, 1500, 1900, 1520] }] }), ["Alpha", "Beta"], "the menu's Projects section, whose own heading is hidden");
+  assert.deepEqual(items({ headings: [h("Alpha", 3, 1700)], sections: [{ id: "projects", label: "Projects", rect: [0, 900, 1900, 920] }, { id: "contact", label: "Contact", rect: [0, 1500, 1900, 1520] }] }), [], "a heading after the next section is not in it");
+  // projects listed as links under the heading, in its column only, without "article", "demo" or the footer
+  const links = [l("Writer", "https://x.dev/writer", 200), l("Themes", "https://x.dev/themes", 240), l("Article", "https://x.dev/a", 260), l("Craft", "https://x.dev/craft", 200, 1000), l("Email signup", "https://x.dev/mail", 2900)];
+  assert.deepEqual(items({ headings: [h("Projects", 2, 150, 0, 600), h("Building", 2, 150, 900, 1500)], links: links.map((x) => ({ ...x, kind: "other" })) }), ["Writer", "Themes"]);
 }
 console.log("reviewer ok");

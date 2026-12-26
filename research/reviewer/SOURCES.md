@@ -185,3 +185,15 @@ Listed in the review as claims with who was asked and who paid. None measures in
 `research/reviewer/scan_validate.mjs` prints the whole comparison. The steps do not get longer or shorter with time in AdSERP (median 0.068 in the first 3 s, 0.057 at 30 to 60 s), so one set of numbers serves every window. Free viewing has longer steps than a task (FiWI, UEyes); a hiring review is a task, so the task sets are the target. Steps along a line (32%) sit just above the task sets' 20% and 30%, the one measure where the model is outside the range of the two.
 
 What it is not: nobody has recorded a person hiring. The choice of where to go next is the heat map (a correlation of 0.92 between where the simulated fixations fall and the map they are drawn from), and a stay is longer where the map is hotter; the way the eyes stay and read comes from the data above. Where a photograph is present the fixations are kept off blank space: the model prefers spots with detail, as the heat's mask does.
+
+## 10. A reader with a task: where the colours lie on the page
+
+The heat grid is a model of free viewing (UEyes). A hiring manager reads a portfolio for information, and a reader with a task keeps more to what is printed. `research/reviewer/task_lift.py` measures it on the 32 x 20 cells of a screenshot, with how printed a cell is taken as the share of its pixels whose edge is above the page's 70th percentile (the picture scaled to 640 px wide, as the browser reads it): the share of looking in cells of that presence against the share of cells of that presence.
+
+| Share of the cell printed | 0 | 1-3% | 3-6% | 6-10% | 10-16% | 16-25% | over 25% |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Free viewing, UEyes (495 pages, 62 people) | 0.42 | 0.92 | 0.89 | 0.96 | 1.10 | 1.30 | 1.71 |
+| Browsing for information, Zheng et al. 2018 ("Inf", 200 pages, 10 people per map) | 0.32 | 1.12 | 1.00 | 1.30 | 1.19 | 1.53 | 2.27 |
+| The task's lift over the free one (pooled to rise with presence; `taskRatio`) | 0.76 | 1.17 | 1.17 | 1.20 | 1.20 | 1.20 | 1.33 |
+
+The other four tasks in Zheng et al. (community, form, shopping, sign-up) are in `task-lift.json` and lie between or beside these (blank cells 0.31 to 0.41, densely printed 1.8 to 2.4). The correction is mild because the position prior and the contrast features the grid already has take part of it. Inside a 60 px cell the data cannot say where the eye was: UEyes' 60 Hz tracker and the blur of the saliency maps are wider than a line of text, and within a cell, blank blocks drew 0.8 to 1.0 times the looking of printed ones in both UEyes and FiWI. So where in a cell the colours lie is not measured; it is drawn on the printed parts because a reader's eye follows lines of text and goes to pictures and words, not to the space between them (`fineHeat`, `portfolio-page.js`). A cell with print in it keeps its share; one with almost none is left dim. The scores do not read any of this: they use the free-viewing grid, as fitted and checked in sections 1 to 3.

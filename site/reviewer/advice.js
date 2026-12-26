@@ -59,3 +59,24 @@ export function topActions({ gaps = [], points = () => null, entries = [], habit
   for (const a of ranked) if (out.length < limit && !out.includes(a)) out.push(a);
   return out.map(({ weight, ...a }) => a);
 }
+
+const pct = (v) => `${Math.round(v * 100)}%`;
+const PART = { requirements: "requirements", visibility: "visibility", relevance: "relevance", clarity: "clarity" };
+/**
+ * A few plain sentences about a resume, from numbers already worked out, and what the first actions would add together. fit: { score, low, high }. parts: { requirements,
+ * visibility, relevance, clarity } as shares or null. quick, usual: the share of the skills that count that a recruiter notices in `seconds.quick` and `seconds.usual`.
+ * gaps: skills not fully there; listed: how many of them are only in a skills list. offTopic, entries: jobs or projects about something else than the role, and all of them.
+ * actions: topActions() of the first few. Returns { lines: [string], projected: { count, from, to, what } | null }.
+ */
+export function resumeBrief({ fit, parts, quick, usual, seconds, gaps = 0, listed = 0, offTopic = 0, entries = 0, actions = [] }) {
+  const named = Object.keys(PART).filter((k) => parts[k] != null).map((k) => ({ name: PART[k], v: parts[k] })).sort((x, y) => y.v - x.v);
+  const best = named.filter((x) => x.v >= 0.75).slice(0, 2), worst = named.filter((x) => x.v < 0.6).slice(-2).reverse();
+  const lines = [`Fit ${pct(fit.score)}, likely between ${pct(fit.low)} and ${pct(fit.high)}.${best.length ? ` What works: ${best.map((x) => `${x.name} (${pct(x.v)})`).join(" and ")}.` : ""}${worst.length ? ` What holds it back: ${worst.map((x) => `${x.name} (${pct(x.v)})`).join(" and ")}.` : ""}`];
+  if (quick != null && usual != null) lines.push(`A recruiter looking for ${seconds.quick} seconds would notice ${pct(quick)} of the skills that count; in ${seconds.usual} seconds, ${pct(usual)}.`);
+  const skillActions = actions.filter((x) => x.kind === "skill" && x.points), gain = skillActions.reduce((t, x) => t + x.points, 0);
+  if (gaps) lines.push(`${gaps === 1 ? "One skill" : `${gaps} skills`} this role asks for ${gaps === 1 ? "is" : "are"} missing or only in a skills list${listed ? ` (${listed} only in the list, which recruiters skip)` : ""}.${gain >= 1 ? ` Showing the top ${skillActions.length === 1 ? "one" : skillActions.length} in a bullet, if it is true, adds about ${Math.round(gain)} points to Requirements.` : ""}`);
+  if (offTopic && entries) lines.push(`${offTopic} of your ${entries} jobs or projects read as being about something other than this role.`);
+  const counted = actions.filter((x) => x.points), total = counted.reduce((t, x) => t + x.points, 0), req = parts.requirements;
+  // the points of a skill are points of Requirements (check.js worth), not of Fit, so that is the score the total is added to
+  return { lines, projected: req != null && total >= 1 && counted.length > 1 ? { lead: `Showing the top ${counted.length} skills in bullets (${counted.map((x) => `+${Math.round(x.points)}`).join(", ")} points)`, count: counted.length, from: pct(req), to: pct(Math.min(1, req + total / 100)), what: "Requirements" } : null };
+}

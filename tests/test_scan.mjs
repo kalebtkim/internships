@@ -3,7 +3,7 @@
 // (median step 19% of the width against 5.6% measured), fails here.
 import assert from "node:assert/strict";
 import { SCREEN, COLS, ROWS, positionDensity } from "../site/reviewer/attention.js";
-import { scanPath } from "../site/reviewer/scan.js";
+import { scanPath, stopsOf, STAY } from "../site/reviewer/scan.js";
 import { measure, followsHeat, simulate, screenAt, scrollingAt, SCROLLING, targets } from "../research/reviewer/scan_validate.mjs";
 
 const mulberry32 = (a) => () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -46,4 +46,16 @@ const a = scanPath({ seconds: 5, at: screenAt, aspect: screenAspect, rand: mulbe
 assert.deepEqual(a, b); assert.notDeepEqual(a, c);
 // fixations are in order, one after another
 for (let i = 1; i < a.length; i++) assert.ok(a[i].t >= a[i - 1].t + a[i - 1].dur, "each fixation starts after the last ended");
+// the places the eye stayed: short steps in one spot are one stop, a jump starts another, and no time is lost
+{
+  const f = (t, x, y) => ({ t, dur: 0.2, x, y });
+  const stops = stopsOf([f(0, 0.2, 0.1), f(0.24, 0.23, 0.1), f(0.48, 0.26, 0.1), f(0.72, 0.8, 0.5), f(0.96, 0.82, 0.5)], 1);
+  assert.deepEqual(stops.map((s) => s.n), [3, 2], "three fixations along a line, then two after a jump");
+  near(stops[0].dur, 0.68, 1e-9, "the stay lasts from the start of the first fixation to the end of the last");
+  near(stops[0].x, 0.23, 1e-9, "at the average of where the eye was"); assert.ok(stops[1].t === 0.72);
+  // a long path is a handful of stops, each far from the last
+  const path = simulate({ n: 1, seconds: 30, at: scrollingAt, aspect: SCROLLING.aspect, rand: mulberry32(5) })[0], tour = stopsOf(path, SCROLLING.aspect);
+  assert.ok(tour.length < path.length / 1.8 && tour.length > 8, `30 s is ${path.length} fixations and ${tour.length} stops`);
+  near(tour.reduce((a, s) => a + s.n, 0), path.length, 0, "every fixation is in a stop");
+}
 console.log("scan ok");

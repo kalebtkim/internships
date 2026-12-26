@@ -89,18 +89,24 @@ function summaryHTML(groups) {
     <td>${g.items.map((f) => `<a class="ref ${kindOf(f)}" href="#f${f.n}">${f.n}</a>`).join("") || "–"}</td></tr>`).join("")}</tbody></table>`;
 }
 
-/** The numbered list of what to do before anything else; each number goes to its card. */
-function firstHTML(list) {
+/** What putting one thing right is worth to the score: "+4 points", or nothing where there is no number or it is under half a point. */
+const worth = (f) => (f.points >= 0.5 ? `<span class="worth">+${Math.round(f.points)} ${Math.round(f.points) === 1 ? "point" : "points"}</span>` : "");
+
+/** The numbered list of what to do before anything else; each number goes to its card. projected: { count, from, to }, the score if all of them were done. */
+function firstHTML(list, projected = null) {
   return list.length
-    ? `<h2>Do these first</h2><ol class="first">${list.map((f) => `<li><a class="num" href="#f${f.n}">${f.n}</a><div><b>${esc(f.title)}</b><p>${esc(f.lead ?? f.why)}</p></div></li>`).join("")}</ol>`
+    ? `<h2>Do these first</h2><ol class="first">${list.map((f) => `<li><a class="num" href="#f${f.n}">${f.n}</a><div><b>${esc(f.title)}</b>${worth(f)}<p>${esc(f.lead ?? f.why)}</p></div></li>`).join("")}</ol>${projected ? `<p class="fine projected">${esc(projected.lead || `Doing ${projected.count === 2 ? "both" : `all ${projected.count}`}`)} would take the ${esc(projected.what || "overall score")} from ${esc(projected.from)} to about ${esc(projected.to)}.</p>` : ""}`
     : "<h2>Nothing stands out to fix</h2>";
 }
+
+/** A few plain sentences about the whole thing, under the score. */
+const briefHTML = (lines) => (lines?.length ? `<section class="brief"><h2>In short</h2>${lines.map((t) => `<p>${esc(t)}</p>`).join("")}</section>` : "");
 
 const legendHTML = (items) => `<ul class="legend">${items.map(([kind, text]) => `<li><i class="sw ${kind}"></i>${text}</li>`).join("")}</ul>`;
 
 /** The cards, a heading for each category with its count first. */
-function categoriesHTML(groups, card) {
-  return `<section class="cards"><h1>Each problem, by category</h1>${groups.filter((g) => g.items.length).map((g) => `<section class="catsec"><h2>${esc(g.name)}<span class="count${g.count ? "" : " ok"}">${esc(g.tag ?? (g.count ? `${g.count} to fix` : "Advice only"))}</span></h2>${g.blurb ? `<p class="fine">${esc(g.blurb)}</p>` : ""}${g.items.map(card).join("")}</section>`).join("")}</section>`;
+function categoriesHTML(groups, card, legend = "") {
+  return `<section class="cards"><h1>Each problem, by category</h1>${legend}${groups.filter((g) => g.items.length).map((g) => `<section class="catsec"><h2>${esc(g.name)}<span class="count${g.count ? "" : " ok"}">${esc(g.tag ?? (g.count ? `${g.count} to fix` : "Advice only"))}</span></h2>${g.blurb ? `<p class="fine">${esc(g.blurb)}</p>` : ""}${g.items.map(card).join("")}</section>`).join("")}</section>`;
 }
 
 const page = (title, body, note) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(title)}</title><style>${CSS}</style></head><body>${body}
@@ -146,7 +152,7 @@ export function reportHTML(data) {
     const skills = f.skills?.length ? `<ul class="chips">${f.skills.map((s) => `<li>${esc(s.say)}${s.note ? ` <small>${esc(s.note)}</small>` : ""}</li>`).join("")}</ul>` : "";
     const where = !f.boxes.length && f.adds.length ? `<p class="where">The dashed box is where a recruiter reads most closely, so a true skill belongs in a bullet like these.</p>` : "";
     const nothing = !f.boxes.length && !f.adds.length ? `<p class="where">${esc(f.nowhere || "This is about the resume as a whole, so there is no one place to point to.")}</p>` : "";
-    return `<article class="card ${kindOf(f)}" id="f${f.n}"><header><span class="num">${f.n}</span><div><small>${TAGS[kindOf(f)]}</small><h3>${esc(f.title)}</h3></div></header>
+    return `<article class="card ${kindOf(f)}" id="f${f.n}"><header><span class="num">${f.n}</span><div><small>${TAGS[kindOf(f)]}</small><h3>${esc(f.title)}</h3></div>${worth(f)}</header>
       <p>${esc(f.why)}</p>${(f.notes || []).map((t) => `<p>${esc(t)}</p>`).join("")}${skills}${quotes}${shots}${ac}${more}${where}${nothing}
       ${f.video ? `<p class="src">Source: <a href="${esc(f.video)}">${esc(f.video)}</a></p>` : ""}</article>`;
   };
@@ -157,16 +163,16 @@ export function reportHTML(data) {
   <small class="kicker">Resume feedback · ${esc(data.date)}</small>
   <h1>${esc(data.role)}</h1>
   <div class="hero"><div class="big"><b>${esc(s.fit.pct)}</b><span>Fit</span></div><p>${esc(s.fit.note)}</p></div>
+  ${briefHTML(data.summary)}
   <div class="stats">${s.parts.map(stat).join("")}</div>
   <div class="stats two">${(s.extra || []).map(stat).join("")}</div>
   <h2>By category</h2>${summaryHTML(groups)}
-  ${firstHTML(shortList)}
-  ${legendHTML([["priority", "Do first"], ["other", "Fix next"], ["add", "Where to add something"], ["good", "Already working"]])}
+  ${firstHTML(shortList, data.projected)}
   ${(data.closing || []).map((t) => `<p class="fine">${esc(t)}</p>`).join("")}
 </section>
 ${sheets}
 ${data.heat ? `<section class="sheet"><h2>Where recruiters look</h2>${pages.map((p, i) => `<div class="shot full" style="aspect-ratio:${p.w} / ${p.h}"><img src="${data.heat.url}" alt="Where recruiters look, page ${i + 1}" style="width:100%;top:${-layout.pages[i].top / p.h * 100}%"></div>`).join("")}<p class="fine">Red is where the most simulated recruiters look longest, blue where they glance, no colour where they skip. ${esc(data.heat.note || "")}</p></section>` : ""}
-${categoriesHTML(groups, card)}
+${categoriesHTML(groups, card, legendHTML([["priority", "Do first"], ["other", "Fix next"], ["add", "Where to add something"], ["good", "Already working"]]))}
 ${(data.strengths || []).length || (data.hisGaps || []).length ? `<section class="rest">
   ${(data.strengths || []).length ? `<h2>Already working</h2><p class="fine">Skills that are on your resume, with the share of simulated recruiters who notice each.</p><ul class="chips">${data.strengths.map((x) => `<li>${esc(x.say)} <small>${esc(x.seen)}</small></li>`).join("")}</ul>` : ""}
   ${(data.hisGaps || []).length ? `<h2>On his list and not fully shown</h2><ul class="chips">${data.hisGaps.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
@@ -220,7 +226,7 @@ export function portfolioHTML(data) {
     const rows = [["What we found", f.found], ["What to do", f.fix, "do"], ["How common", f.base]].filter((r) => r[1]);
     const chips = f.chips?.length ? `<ul class="chips">${f.chips.map((s) => `<li class="${esc(s.kind || "")}">${esc(s.say)}${s.note ? ` <small>${esc(s.note)}</small>` : ""}</li>`).join("")}</ul>` : "";
     const src = (f.source || []).length ? `<p class="src">Source: ${f.source.map((s) => `<a href="${esc(s.url)}">${esc(s.name)}</a>`).join(", ")}</p>` : "";
-    return `<article class="card ${kindOf(f)}" id="f${f.n}"><header><span class="num">${f.n}</span><div><small>${TAGS[kindOf(f)]}${f.where ? ` · ${esc(f.where)}` : ""}</small><h3>${esc(f.title)}</h3></div></header>
+    return `<article class="card ${kindOf(f)}" id="f${f.n}"><header><span class="num">${f.n}</span><div><small>${TAGS[kindOf(f)]}${f.where ? ` · ${esc(f.where)}` : ""}</small><h3>${esc(f.title)}</h3></div>${worth(f)}</header>
       <dl class="rows">${rows.map(([name, text, cls]) => `<dt>${name}</dt><dd${cls ? ` class="${cls}"` : ""}>${esc(text)}</dd>`).join("")}</dl>${chips}${shots}${more}${src}</article>`;
   };
 
@@ -232,16 +238,16 @@ export function portfolioHTML(data) {
   <small class="kicker">${esc(data.kicker)} · ${esc(data.date)}</small>
   <h1>${esc(data.heading)}</h1>${data.sub ? `<p class="fine">${esc(data.sub)}</p>` : ""}
   <div class="hero"><div class="big"><b>${esc(s.fit.pct)}</b><span>${esc(s.fit.label)}</span></div><p>${esc(s.fit.note)}</p></div>
+  ${briefHTML(data.summary)}
   <div class="stats" style="grid-template-columns:repeat(${Math.max(2, Math.min(6, s.parts.length + (s.extra || []).length))},1fr)">${[...s.parts, ...(s.extra || [])].map(stat).join("")}</div>
   <h2>By category</h2>${summaryHTML(groups)}
-  ${firstHTML(shortList)}
-  ${legendHTML([["priority", "Do first"], ["other", "Fix next"], ["add", "Advice"], ["good", "Already well placed"]])}
+  ${firstHTML(shortList, data.projected)}
   ${(data.closing || []).map((t) => `<p class="fine">${esc(t)}</p>`).join("")}
 </section>
 ${shown}
 ${(data.sections || []).map((x) => `<section class="rest"><h2>${esc(x.title)}</h2>${x.html}</section>`).join("")}
 ${whole}
-${categoriesHTML(groups, card)}
+${categoriesHTML(groups, card, legendHTML([["priority", "Do first"], ["other", "Fix next"], ["add", "Advice"], ["good", "Already well placed"]]))}
 ${working}${read}`;
   return page(data.title, body, data.note);
 }
@@ -276,6 +282,9 @@ a { color: #2457c4; word-break: break-all; }
 .sum thead th { font-size: 7.8pt; text-transform: uppercase; letter-spacing: 0.06em; color: #666b76; font-weight: 600; border-bottom: 1pt solid #cfd3db; }
 .sum tbody th { font-weight: 600; width: 46%; }
 .sum tbody th small { display: block; font-weight: 400; line-height: 1.3; }
+.cover .sum tbody th small { display: none; }
+h2, h1 { break-after: avoid; }
+.first li { break-inside: avoid; }
 .sum td.bad { color: #b53030; font-weight: 600; white-space: nowrap; }
 .sum td.ok { color: #1f7a4a; font-weight: 600; white-space: nowrap; }
 .ref { display: inline-flex; align-items: center; justify-content: center; min-width: 14pt; height: 14pt; margin: 0 3pt 2pt 0; padding: 0 3pt; border-radius: 7pt; background: ${COLORS.priority}; color: #fff; font-size: 8pt; font-weight: 700; text-decoration: none; word-break: normal; }
@@ -288,6 +297,12 @@ a { color: #2457c4; word-break: break-all; }
 .legend { display: flex; flex-wrap: wrap; gap: 4pt 14pt; list-style: none; padding: 0; margin: 12pt 0 4pt; font-size: 8.5pt; color: #444955; }
 .legend li { display: flex; align-items: center; gap: 5pt; }
 .sw { width: 15pt; height: 9pt; border: 1.6pt solid; border-radius: 2pt; display: inline-block; }
+.brief { margin: 10pt 0 6pt; padding: 7pt 10pt 3pt; border-left: 2.5pt solid #b9bfcc; background: #f6f7fa; break-inside: avoid; }
+.brief h2 { margin: 0 0 4pt; font-size: 10.5pt; }
+.brief p { margin: 0 0 4pt; font-size: 9.5pt; line-height: 1.4; }
+.worth { margin-left: auto; align-self: flex-start; flex: none; padding: 1pt 6pt; border-radius: 8pt; background: #1f9d5a1c; color: #17763f; font-size: 8.5pt; font-weight: 700; white-space: nowrap; }
+.first .worth { margin-left: 6pt; }
+.projected { margin: 4pt 0 0; }
 .sw.priority { border-color: ${COLORS.priority}; } .sw.other { border-color: ${COLORS.other}; } .sw.add { border-color: ${COLORS.add}; border-style: dashed; } .sw.good { border-color: ${COLORS.good}; background: ${COLORS.good}22; }
 .sheet { break-before: page; }
 .sheet > h2:first-child { margin-top: 0; }

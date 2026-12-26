@@ -19,7 +19,9 @@ export const HOLD = { base: 1.4, heat: 3.2 };
 /** A step within a stay: its length, how often it runs along a line, how often that line goes back (a re-reading), and the gap between lines, all in widths. */
 export const STEP = { median: 0.04, spread: 0.7, along: 0.45, back: 0.15, level: 0.004, line: 0.016 };
 /** A place already looked at keeps this share of its heat for each time (a revisit still happens: half of fixations on long pages are within 0.04 of an earlier one). */
-export const REVISIT = 0.6;
+export const REVISIT = 0.6, NEARBY = 0.03;
+/** How much a place with nothing printed on it is worth as the next place to look, against 1 for one that is printed all over. */
+export const EMPTY = 0.1;
 
 const gauss = (rand) => Math.sqrt(-2 * Math.log(1 - rand())) * Math.cos(2 * Math.PI * rand());
 const lognormal = (rand, median, spread) => median * Math.exp(spread * gauss(rand));
@@ -36,7 +38,7 @@ export function scanPath({ seconds, at, aspect = 1, look = null, rand = Math.ran
   let at0 = null, left = 0, start = null, line = 0;
   const cell = (w, x, y) => ({ r: Math.min(rows(w) - 1, Math.max(0, Math.floor(((y - w.y0) / (w.y1 - w.y0)) * rows(w)))), c: Math.min(cols(w) - 1, Math.max(0, Math.floor(x * cols(w)))) });
   const heat = (w, x, y) => { const { r, c } = cell(w, x, y); return w.grid[r][c]; };
-  const peak = (w) => (w.peak ??= Math.max(...w.grid.flat()));
+  const peak = (w) => (w.peak ??= (() => { const v = Float32Array.from(w.grid.flat()).sort(); return v[Math.floor((v.length - 1) * 0.98)]; })());   // the 98th percentile, so one bright block is not the scale
   const detail = (x, y) => (look ? look(x, y) : 1);
   const inside = (w, x, y) => x >= 0 && x <= 1 && y >= w.y0 && y <= w.y1;
   /** The next place to go: a cell chosen by heat, nearness to the last place, and not having been there; then a spot in it that has something on it. */
@@ -46,8 +48,9 @@ export function scanPath({ seconds, at, aspect = 1, look = null, rand = Math.ran
     for (let r = 0; r < rows(w); r++) for (let c = 0; c < cols(w); c++) {
       const x = (c + 0.5) * cw, y = w.y0 + (r + 0.5) * ch;
       let v = w.grid[r][c];
+      if (look && v > 0) v *= EMPTY + (1 - EMPTY) * detail(x, y);     // the eyes go to things, text and pictures, and not to the empty space between them
       if (at0) v *= Math.exp(-0.5 * (Math.log(Math.max(0.01, Math.hypot(x - at0.x, (y - at0.y) * aspect)) / JUMP.median) / JUMP.spread) ** 2);
-      for (const s of seen) if (Math.abs(s.x - x) < cw && Math.abs(s.y - y) < ch) v *= REVISIT;
+      for (let k = Math.max(0, seen.length - 80); k < seen.length; k++) { const s = seen[k]; if (Math.abs(s.x - x) < NEARBY && Math.abs((s.y - y) * aspect) < NEARBY) v *= REVISIT; }
       weights.push(v); total += v;
     }
     let pick = rand() * total, i = 0;
@@ -97,6 +100,26 @@ export function scanPath({ seconds, at, aspect = 1, look = null, rand = Math.ran
     out.push({ t, dur, x: p.x, y: p.y });
     seen.push(p); at0 = p;
     t += dur + GAP;
+  }
+  return out;
+}
+
+/** Fixations belong to one stay while each is within STAY of the one before (65% of steps are shorter than that) and the stay stays within SPAN of where it began, in widths of the page. */
+export const STAY = 0.08, SPAN = 0.2;
+/**
+ * The places the eye stayed, from a path: consecutive fixations that follow each other closely are one stop. [{ t, dur, x, y, n }]: when it began, how long the eye was there
+ * (the fixations and the small gaps between them), where (the average of its fixations, weighted by how long each lasted) and how many fixations it took. aspect: height over width.
+ */
+export function stopsOf(path, aspect = 1) {
+  const out = [], apart = (a, b) => Math.hypot(a.x - b.x, (a.y - b.y) * aspect);
+  let first = null, prev = null, looked = 0;   // looked: the time in fixations of the stop being built, the weight for its average
+  for (const f of path) {
+    const last = out.at(-1);
+    if (last && apart(f, prev) < STAY && apart(f, first) < SPAN) {
+      last.x = (last.x * looked + f.x * f.dur) / (looked + f.dur); last.y = (last.y * looked + f.y * f.dur) / (looked + f.dur);
+      looked += f.dur; last.dur = f.t + f.dur - last.t; last.n++;
+    } else { first = f; looked = f.dur; out.push({ t: f.t, dur: f.dur, x: f.x, y: f.y, n: 1 }); }
+    prev = f;
   }
   return out;
 }

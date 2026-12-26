@@ -227,33 +227,52 @@ export function meanLuma(rgba) {
   return n ? sum / n / 255 : 1;
 }
 
-/**
- * Where a picture has something in it, at a finer grain than the attention grid (which is 32 x 20 for a screenful): the mean edge size in each `cell` px
- * block, smoothed over its neighbours and scaled so the 90th percentile of the non-blank blocks is 1. { cw, ch, data } with data row by row. The heat is
- * laid over this so it sits on text, pictures and buttons instead of spilling into the margins; see maskAlpha for how little it is allowed to take away.
- */
-export function detailMap(rgba, w, h, cell = 8) {
-  const cw = Math.max(1, Math.ceil(w / cell)), ch = Math.max(1, Math.ceil(h / cell));
-  const lum = new Float32Array(w * h);
-  for (let i = 0, j = 0; j < lum.length; i += 4, j++) lum[j] = 0.2126 * rgba[i] + 0.7152 * rgba[i + 1] + 0.0722 * rgba[i + 2];
-  const sum = new Float32Array(cw * ch), n = new Uint16Array(cw * ch);
-  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
-    const i = y * w + x, ci = Math.floor(y / cell) * cw + Math.floor(x / cell);
-    sum[ci] += Math.hypot(lum[i + 1] - lum[i - 1], lum[i + w] - lum[i - w]); n[ci]++;
-  }
-  const mean = sum.map((s, i) => (n[i] ? s / n[i] : 0)), data = new Float32Array(cw * ch);
-  for (let r = 0; r < ch; r++) for (let c = 0; c < cw; c++) {
-    let s = 0, k = 0;
-    for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) { const rr = r + dr, cc = c + dc; if (rr >= 0 && rr < ch && cc >= 0 && cc < cw) { s += mean[rr * cw + cc]; k++; } }
-    data[r * cw + c] = s / k;
-  }
-  const live = [...data].filter((v) => v > 0).sort((a, b) => a - b), p = live.length ? live[Math.floor(live.length * 0.9)] : 0;
-  return { cw, ch, data: p > 0 ? data.map((v) => Math.min(1, v / p)) : data };
+// ---- a reader with a task, and what is printed where
+//
+// The heat grid above is a model of free viewing (UEyes). A hiring manager going through a portfolio is reading it for information, and a reader with a task keeps to what is
+// printed more than a free viewer does. How much more, from the cells of the 32 x 20 grid over the page (research/reviewer/task_lift.py, task-lift.json): the looking in a cell
+// against how much of the cell is printed (the share of its pixels with an edge above the page's 70th percentile), for UEyes (free) and for Zheng et al. (ECCV 2018) saliency maps of
+// people browsing 200 pages for information. A blank cell is looked at 0.32 times as much as an average cell in the task and 0.42 times in free viewing; a densely printed one
+// 2.27 and 1.72 times. TASK is the task's lift over the free one, per bin of presence (pooled to rise with presence): at 0, 1 to 3%, 3 to 6%, 6 to 10%, 10 to 16%, 16 to 25%, over 25% printed.
+const TASK = { at: [0.0001, 0.0191, 0.0477, 0.0787, 0.1259, 0.1972, 0.4072], ratio: [0.755, 1.169, 1.169, 1.203, 1.203, 1.203, 1.327] };
+/** The multiple a cell's free-viewing heat is taken to for a reader with a task, given the share of it that is printed (0 to 1). */
+export function taskRatio(presence) {
+  const { at, ratio } = TASK;
+  if (presence <= at[0]) return ratio[0];
+  for (let i = 1; i < at.length; i++) if (presence <= at[i]) return ratio[i - 1] + ((ratio[i] - ratio[i - 1]) * (presence - at[i - 1])) / (at[i] - at[i - 1]);
+  return ratio.at(-1);
 }
 
 /**
- * How much of the heat a block of the picture keeps, 0 to 1. A block with nothing in it keeps MASK_FLOOR of it: in the eye tracking, a viewer's chance of looking at a
- * blank region was 30% at 7 seconds against 41% for one with content (research/reviewer/content.py), so blank is dimmed, not removed.
+ * Where the picture has something printed, pixel by pixel, from the pixels of an image already scaled down (see scaleFor): a pixel counts where its edge (the difference of
+ * the pixels either side of it) is above the 70th percentile of the non-zero edges of the picture. { w, h, strong (1 where printed), sat (summed-area table, for any box's share) }.
  */
-export const MASK_FLOOR = 0.55;
-export const maskAlpha = (detail) => MASK_FLOOR + (1 - MASK_FLOOR) * Math.sqrt(Math.min(1, Math.max(0, detail)));
+export function strongMap(rgba, w, h) {
+  const lum = new Float32Array(w * h), edge = new Float32Array(w * h);
+  for (let i = 0, j = 0; j < lum.length; i += 4, j++) lum[j] = 0.2126 * rgba[i] + 0.7152 * rgba[i + 1] + 0.0722 * rgba[i + 2];
+  let n = 0;
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const i = y * w + x, e = Math.hypot(lum[i + 1] - lum[i - 1], lum[i + w] - lum[i - w]); edge[i] = e; if (e > 0) n++; }
+  const live = new Float32Array(n); let k = 0;
+  for (let i = 0; i < edge.length; i++) if (edge[i] > 0) live[k++] = edge[i];
+  live.sort();
+  const cut = n ? live[Math.floor(n * 0.7)] : Infinity, W = w + 1, sat = new Uint32Array(W * (h + 1)), strong = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) {
+    let row = 0;
+    for (let x = 0; x < w; x++) { const s = edge[y * w + x] >= cut && edge[y * w + x] > 0 ? 1 : 0; strong[y * w + x] = s; row += s; sat[(y + 1) * W + x + 1] = sat[y * W + x + 1] + row; }
+  }
+  return { w, h, strong, sat };
+}
+/** The share of a box of the picture (fractions of its width and height) that is printed, 0 to 1. */
+export function printedIn(map, x0, y0, x1, y1) {
+  const { w, h, sat } = map, W = w + 1;
+  const a = Math.max(0, Math.min(w, Math.floor(x0 * w))), b = Math.max(0, Math.min(h, Math.floor(y0 * h))), c = Math.max(a + 1, Math.min(w, Math.ceil(x1 * w))), d = Math.max(b + 1, Math.min(h, Math.ceil(y1 * h)));
+  return (sat[d * W + c] - sat[b * W + c] - sat[d * W + a] + sat[b * W + a]) / ((c - a) * (d - b));
+}
+/** How printed each cell of a rows x cols grid is, when the grid spans the picture from y0 to y1 (fractions of its height). */
+export const presenceGrid = (map, rows, cols, y0 = 0, y1 = 1) => Array.from({ length: rows }, (_, r) => Array.from({ length: cols }, (_, c) => printedIn(map, c / cols, y0 + ((y1 - y0) * r) / rows, (c + 1) / cols, y0 + ((y1 - y0) * (r + 1)) / rows)));
+
+/** A grid of looking for free viewing, taken to a reader with a task: each cell times taskRatio(how printed it is), summing to 1 again. */
+export function forReader(grid, map, y0 = 0, y1 = 1) {
+  const p = presenceGrid(map, grid.length, grid[0].length, y0, y1), g = grid.map((row, r) => row.map((v, c) => v * taskRatio(p[r][c])));
+  return unit(g);
+}

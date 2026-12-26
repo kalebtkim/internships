@@ -37,8 +37,9 @@ const server = createServer(async (req, res) => {
     if (path === "/api/snapshot") { globalThis.lastShot = nowMs; globalThis.shots = (globalThis.shots ?? 0) + 1; console.log("SHOT", u); }
     const fx = (f) => readFileSync(join(ROOT, "tests/fixtures", f));
     if (path === "/api/screenshot") return res.writeHead(200, {"content-type":"image/jpeg"}).end(fx("profile.jpg"));
-    // REAL=<dir> with page.html and page.jpg (a real home page and its photograph) is served for the home page of any address, to try the reviewer on a page that is not the fixture.
-    if (process.env.REAL && fixture(u).file === "folio.html" && /^(?:https?:\/\/)?[^/]+\/?$/.test(u)) return res.writeHead(200, {"content-type":"application/json"}).end(JSON.stringify({ url: "https://kalebkim.dev/", html: readFileSync(join(process.env.REAL, "page.html"), "utf8"), screenshot: readFileSync(join(process.env.REAL, "page.jpg")).toString("base64"), tooTall: false }));
+    // REAL=<dir> holds <host>/page.html and <host>/page.jpg (a real home page as a browser rendered it, and its photograph): the home page of that host is served instead of the fixture, to try the reviewer on a page that is not the fixture.
+    const realHost = (() => { try { return new URL(u.includes("://") ? u : `https://${u}`).hostname.replace(/^www\./, ""); } catch { return ""; } })(), real = process.env.REAL && realHost ? join(process.env.REAL, realHost) : null;
+    if (real && fixture(u).file === "folio.html" && /^(?:https?:\/\/)?[^/]+\/?$/.test(u)) { try { return res.writeHead(200, {"content-type":"application/json"}).end(JSON.stringify({ url: `https://${realHost}/`, html: readFileSync(join(real, "page.html"), "utf8"), screenshot: readFileSync(join(real, "page.jpg")).toString("base64"), tooTall: false })); } catch {} }
     const at = fixture(u);
     return res.writeHead(200, {"content-type":"application/json"}).end(JSON.stringify({ url: at.url, html: fx(at.file).toString(), screenshot: fx(at.file === "folio.html" ? "folio.jpg" : "profile.jpg").toString("base64"), tooTall: false }));
   }

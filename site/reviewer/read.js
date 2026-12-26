@@ -45,13 +45,17 @@ export function show(frame, cleaned) {
       const doc = frame.contentDocument, win = frame.contentWindow;
       await Promise.race([Promise.all([doc.fonts?.ready, ...[...doc.images].filter((i) => !i.complete).map((i) => new Promise((r) => { i.onload = i.onerror = r; }))]), new Promise((r) => setTimeout(r, 4000))]);
       const height = Math.max(SCREEN.height, doc.documentElement.scrollHeight, doc.body?.scrollHeight ?? 0);
-      frame.style.height = `${height}px`;
+      // The frame stays one screen tall while it is measured: a section sized "100vh" must come out one screen tall, as it does in a browser window, and not as tall as the
+      // whole page (which is what it grows to if the frame is first stretched to the page's height, and moves everything below it down).
       await new Promise((r) => requestAnimationFrame(r));
       const text = (el) => (el.textContent || el.getAttribute("aria-label") || el.getAttribute("title") || el.querySelector("img[alt]")?.getAttribute("alt") || "").replace(/\s+/g, " ").trim();
       resolve({
         ...cleaned.facts, height, text: (doc.body?.innerText ?? doc.body?.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 60000),
         headings: [...doc.querySelectorAll("h1, h2, h3, h4")].filter((el) => visible(el, win) && text(el)).map((el) => ({ level: +el.tagName[1], text: text(el), rect: rectOf(el, win) })),
         links: [...doc.querySelectorAll("a[href]")].filter((el) => visible(el, win)).map((el) => ({ text: text(el), href: el.href, rect: rectOf(el, win) })),
+        // the places the page's own menu jumps to (href="#projects"): where each section starts, so a section whose heading is hidden or styled away is still found
+        sections: [...new Map([...doc.querySelectorAll("a[href^='#']")].map((a) => [decodeURIComponent(a.getAttribute("href").slice(1)), a]).filter(([id]) => id)).entries()]
+          .flatMap(([id, a]) => { const el = doc.getElementById(id); return el ? [{ id, label: text(a), rect: rectOf(el, win) }] : []; }),
         images: [...doc.querySelectorAll("img")].filter((el) => visible(el, win)).map((el) => ({ alt: el.getAttribute("alt"), rect: rectOf(el, win) })),
       });
     };

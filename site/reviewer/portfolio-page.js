@@ -1,13 +1,13 @@
 // The Portfolio side of the reviewer page: an address (a portfolio site or a GitHub profile) or a screenshot in, a heat map and checks out.
 
-import { ROWS, SCREEN, density, detailMap, featuresFromPixels, maskAlpha, meanLuma, pageDensity, reachError, reachedDepth, scaleFor, scrolled, visitShare } from "./attention.js";
-import { scanPath } from "./scan.js";
+import { ROWS, SCREEN, density, featuresFromPixels, forReader, meanLuma, pageDensity, printedIn, reachError, reachedDepth, scaleFor, scrolled, strongMap, visitShare } from "./attention.js";
+import { scanPath, stopsOf } from "./scan.js";
 import { DATA } from "./attention-data.js";
 import { clean, show } from "./read.js";
 import { pacer } from "./pace.js";
 import { timeSlider } from "./timeslider.js";
 import { pickPages } from "./crawl.js";
-import { SOURCES as SITE_SOURCES, WEIGHTS as SITE_WEIGHTS, assess, overall as siteOverall, review as reviewSite, skim, topFixes } from "./portfolio.js";
+import { SOURCES as SITE_SOURCES, WEIGHTS as SITE_WEIGHTS, assess, overall as siteOverall, pointsOf, review as reviewSite, scoreIfFixed, skim, summary, topFixes } from "./portfolio.js";
 import { LimitError, WEIGHTS as GITHUB_WEIGHTS, load as loadGithub, parseTarget, review as reviewGithub } from "./github.js";
 import { onPosting, posting } from "./posting-panel.js";
 import { exportPortfolio } from "./report.js";
@@ -29,7 +29,7 @@ const scored = () => Math.min(seconds, 7);
 // What a real browser photographed of the whole page (a site, or a GitHub profile), when the server could: { url, img, width, height }. `look` is which
 // of the site's two pictures is on the desk: the photograph ("shot") or the cleaned page the checks measure ("page").
 let real = null, look = "page", photoNote = "";
-// What the picture on the desk is like, for drawing the heat on it: { dark, detail } from readShot (attention.js meanLuma and detailMap), or null where the desk shows the cleaned page.
+// What the picture on the desk is like, for drawing the heat on it: { dark, strong } from readShot (attention.js meanLuma and strongMap: where something is printed), or null where the desk shows the cleaned page.
 let shotMeta = null;
 // The site being read: { pages: [{ url, label, kind, page, cleaned, photo, features }], current, links, reading, skipped }. Pages after the first arrive while it is read.
 // catOpen: the open or closed state the visitor chose for each category of the review (the default is open when something in it fails).
@@ -60,29 +60,56 @@ function color(v, ramp) {
   return c;
 }
 /**
- * A grid of looking as a smooth picture, rows x columns of colour stretched over w x h px. meta: the picture it is drawn on (see shotMeta), whose
- * dark or light decides the colours and whose detail dims the heat over blank parts, so it sits on what is there. covered: the share of the picture's height this canvas spans.
- * The detail is only for how it looks: the scores and the percentages do not read it.
+ * The heat of a grid of looking for a reader, as a finer grid laid on what is printed: the grid is taken to a reader with a task (attention.js forReader: a blank cell is looked at
+ * less, a printed one more), and each cell's looking is then laid on the printed parts of the cell, lines of text and pictures, not evenly over its 60 px square (the eye
+ * tracking cannot say where inside a cell, and a reader's eye follows the lines). A cell with print in it keeps its whole share; one with almost none is left dim. Blocks of 4 px
+ * of the picture as it is read (640 px wide), each looked at in a window 5 blocks across and 3 down so a line is one stripe. covered: the share of the picture's height the grid spans.
+ */
+/** BLANK: what a block with nothing printed is worth, against 1 for a printed one. SPARSE: a cell with less printed than this is not brightened to its whole share, so a cell with nothing in it stays dim. */
+const BLANK = 0.06, SPARSE = 0.35;
+/**
+ * The heat of a grid of looking for a reader, as a finer grid laid on what is printed. The grid spans the picture from y0 to y1 (fractions of its height). It is taken to a
+ * reader with a task (attention.js forReader: a blank cell is looked at less, a printed one more), and each cell's looking is then laid on the printed parts of the cell, lines of
+ * text and pictures, not evenly over its 60 px square (the eye tracking cannot say where inside a cell, and a reader's eye follows the lines). A cell with print in it keeps its
+ * whole share; one with almost none is left dim. Blocks of 4 px of the picture as it is read (640 px wide), each looked at in a window 5 blocks across and 3 down so a line is
+ * one stripe. The colours are drawn from this, and so is the scan that is played (scan.js), so the two agree. Returns the rows of blocks, each a Float32Array.
+ */
+function fineHeat(grid, map, y0 = 0, y1 = 1) {
+  const rows = grid.length, cols = grid[0].length, span = y1 - y0, cells = forReader(grid, map, y0, y1).map((r) => r.map((v) => v * rows * cols));
+  const cw = Math.max(cols, Math.ceil(map.w / 4)), ch = Math.max(rows, Math.round((map.h * span) / 4)), share = new Float32Array(cw * ch), sum = Array.from({ length: rows }, () => new Float64Array(cols)), n = Array.from({ length: rows }, () => new Float64Array(cols));
+  const cell = (i, j) => [Math.min(rows - 1, Math.floor(((i + 0.5) / ch) * rows)), Math.min(cols - 1, Math.floor(((j + 0.5) / cw) * cols))];
+  for (let i = 0; i < ch; i++) for (let j = 0; j < cw; j++) {
+    const m = BLANK + Math.min(1, printedIn(map, (j - 2) / cw, y0 + ((i - 1) / ch) * span, (j + 3) / cw, y0 + ((i + 2) / ch) * span) / 0.25), [r, c] = cell(i, j);
+    share[i * cw + j] = m; sum[r][c] += m; n[r][c]++;
+  }
+  // the cell's value at this block, smoothly between the centres of the four cells around it, so the cells do not show as squares
+  const at = (i, j) => {
+    const y = Math.min(rows - 1, Math.max(0, ((i + 0.5) / ch) * rows - 0.5)), x = Math.min(cols - 1, Math.max(0, ((j + 0.5) / cw) * cols - 0.5)), r = Math.min(rows - 2, Math.floor(y)), c = Math.min(cols - 2, Math.floor(x)), fy = y - r, fx = x - c;
+    const row = (k) => (rows > 1 ? cells[k][c] * (1 - fx) + cells[k][Math.min(cols - 1, c + 1)] * fx : 0);
+    return rows > 1 ? row(r) * (1 - fy) + row(r + 1) * fy : cells[0][c];
+  };
+  const out = Array.from({ length: ch }, () => new Float32Array(cw));
+  for (let i = 0; i < ch; i++) for (let j = 0; j < cw; j++) { const [r, c] = cell(i, j); out[i][j] = at(i, j) * (share[i * cw + j] / Math.max(sum[r][c] / n[r][c], SPARSE)); }
+  return out;
+}
+/**
+ * A grid of looking as a smooth picture, rows x columns of colour stretched over w x h px. meta: the picture it is drawn on (see shotMeta), whose dark or light decides the colours
+ * and whose printed parts decide where in each cell the heat lies (fineHeat), so it sits on text and pictures and not on the empty space between. covered: the share of the picture's height this canvas spans.
+ * That is only for how it looks: the scores and the percentages do not read it.
  */
 function paint(canvas, grid, w, h, meta = null, covered = 1) {
   const ratio = devicePixelRatio || 1, dark = !!meta?.dark;
   canvas.width = Math.round(w * ratio); canvas.height = Math.round(h * ratio); canvas.style.width = `${w}px`; canvas.style.height = `${h}px`;
   canvas.style.mixBlendMode = dark ? "screen" : "normal";
-  const small = document.createElement("canvas"); small.width = grid[0].length; small.height = grid.length;
-  const sctx = small.getContext("2d"), img = sctx.createImageData(small.width, small.height), top = Math.max(...grid.flat()), ramp = RAMPS[dark ? "dark" : "light"];
-  grid.forEach((row, r) => row.forEach((v, c) => { const [R, G, B, A] = color(v / top, ramp), i = (r * small.width + c) * 4; img.data.set([R, G, B, Math.round(A * 255)], i); }));
+  const rows = meta?.strong ? fineHeat(grid, meta.strong, 0, covered) : grid, ramp = RAMPS[dark ? "dark" : "light"];
+  const small = document.createElement("canvas"); small.width = rows[0].length; small.height = rows.length;
+  const sctx = small.getContext("2d"), img = sctx.createImageData(small.width, small.height);
+  // the strongest is the 99.5th percentile, so one bright block does not turn the rest pale
+  const all = Float32Array.from(rows.flatMap((r) => [...r]).filter((v) => v > 0)).sort(), top = all.length ? all[Math.floor((all.length - 1) * 0.995)] : 1;
+  rows.forEach((row, r) => row.forEach((v, c) => { const [R, G, B, A] = color(Math.min(1, v / top), ramp), i = (r * small.width + c) * 4; img.data.set([R, G, B, Math.round(A * 255)], i); }));
   sctx.putImageData(img, 0, 0);
   const ctx = canvas.getContext("2d"); ctx.clearRect(0, 0, canvas.width, canvas.height); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
   ctx.drawImage(small, 0, 0, canvas.width, canvas.height);
-  if (meta?.detail) {
-    const { cw, ch, data } = meta.detail, mask = document.createElement("canvas"); mask.width = cw; mask.height = ch;
-    const mctx = mask.getContext("2d"), m = mctx.createImageData(cw, ch);
-    data.forEach((d, i) => m.data.set([0, 0, 0, Math.round(255 * maskAlpha(d))], i * 4));
-    mctx.putImageData(m, 0, 0);
-    ctx.globalCompositeOperation = "destination-in";
-    ctx.drawImage(mask, 0, 0, cw, Math.max(1, Math.round(ch * covered)), 0, 0, canvas.width, canvas.height);
-    ctx.globalCompositeOperation = "source-over";
-  }
 }
 /** A whole visit: NN/g's shares by depth and by left/right, as a grid over the whole page. */
 function visitGrid(pageHeight) {
@@ -145,36 +172,48 @@ let scanning = null;   // { path, seconds, speed, start, clock, raf, done }
 const scanSeconds = () => (view === "visit" ? 60 : seconds);
 
 /** Where the viewer's screen is at second t, as scan.js asks: the map of looking over the part of the page it shows. */
+const fineCache = new Map();   // the reader's heat for a screenful of the picture, by where the screen is and which glance, for the scan that is being played
 function scanAt(t) {
-  const { first } = lookArea(), f = picture ? features : siteFeatures;
-  if (scanning.seconds <= 7) return { grid: density(Math.min(t < 1 ? 1 : t < 3 ? 3 : 7, scanning.seconds), f), y0: 0, y1: first / height };
-  const h = (height * SCREEN.width) / width, px = width / SCREEN.width, top = Math.min(scrolled(t), Math.max(0, h - SCREEN.height)), shown = Math.min(SCREEN.height, h);
-  return { grid: density(7, slicer ? slicer(top * px) : null), y0: top / h, y1: (top + shown) / h };
+  const { first } = lookArea(), f = picture ? features : siteFeatures, strong = lookArea().photo ? shotMeta?.strong : null;
+  let glance, y0, y1, top = 0, offset = 0;
+  if (scanning.seconds <= 7) { glance = Math.min(t < 1 ? 1 : t < 3 ? 3 : 7, scanning.seconds); y0 = 0; y1 = first / height; }
+  else {
+    const h = (height * SCREEN.width) / width, px = width / SCREEN.width, shown = Math.min(SCREEN.height, h);
+    top = Math.round(Math.min(scrolled(t), Math.max(0, h - SCREEN.height)) / 30) * 30; glance = 7; y0 = top / h; y1 = (top + shown) / h;
+    offset = top * px;
+  }
+  const key = `${glance}|${top}`;
+  if (!fineCache.has(key)) {
+    if (fineCache.size > 40) fineCache.clear();
+    const grid = density(glance, scanning.seconds <= 7 ? f : slicer ? slicer(offset) : null);
+    fineCache.set(key, { grid: strong ? fineHeat(grid, strong, y0, y1) : grid, y0, y1 });
+  }
+  return fineCache.get(key);
 }
 function sizeScan() {
   const scale = sheet.clientWidth / width, ratio = devicePixelRatio || 1;
   scanCanvas.width = Math.round(width * scale * ratio); scanCanvas.height = Math.round(height * scale * ratio);
   scanCanvas.style.width = `${width * scale}px`; scanCanvas.style.height = `${height * scale}px`;
 }
-/** The scan up to `clock` seconds: lines in order, a dot at each fixation (numbered while there are few), and a ring on the one happening now. */
+/** The scan up to `clock` seconds: a dot at each place the eye stayed, as big as the stay is long (numbered while there are few), a line from each to the next, and a ring on the one happening now. */
 function drawScan(clock) {
   const ctx = scanCanvas.getContext("2d"), W = scanCanvas.width, H = scanCanvas.height, k = (devicePixelRatio || 1) * Math.max(0.6, Math.min(1.4, sheet.clientWidth / 700));
   ctx.clearRect(0, 0, W, H);
-  const seen = scanning.path.filter((f) => f.t <= clock), now = seen.at(-1), numbered = scanning.path.length <= 60;
+  const stops = stopsOf(scanning.path.filter((f) => f.t <= clock).map((f) => ({ ...f, dur: Math.min(f.dur, Math.max(0.02, clock - f.t)) })), height / width), now = stops.at(-1), numbered = stops.length <= 45;
   ctx.lineJoin = ctx.lineCap = "round";
   for (const [halo, colour, w] of [["rgba(0,0,0,0.55)", null, 5], [null, "rgba(255,255,255,0.9)", 2]]) {
     ctx.beginPath(); ctx.strokeStyle = halo ?? colour; ctx.lineWidth = w * k;
-    seen.forEach((f, i) => (i ? ctx.lineTo(f.x * W, f.y * H) : ctx.moveTo(f.x * W, f.y * H)));
+    stops.forEach((f, i) => (i ? ctx.lineTo(f.x * W, f.y * H) : ctx.moveTo(f.x * W, f.y * H)));
     ctx.stroke();
   }
-  seen.forEach((f, i) => {
-    const r = (5 + 26 * f.dur) * k, current = f === now && clock < f.t + f.dur;
+  stops.forEach((f, i) => {
+    const r = (6 + 15 * Math.sqrt(f.dur)) * k, current = f === now && clock < f.t + f.dur + 0.1;
     ctx.beginPath(); ctx.arc(f.x * W, f.y * H, r, 0, 2 * Math.PI);
-    ctx.fillStyle = current ? "rgba(255,60,70,0.75)" : "rgba(255,60,70,0.4)"; ctx.fill();
+    ctx.fillStyle = current ? "rgba(255,60,70,0.75)" : "rgba(255,60,70,0.42)"; ctx.fill();
     ctx.lineWidth = (current ? 3 : 1.5) * k; ctx.strokeStyle = "#fff"; ctx.stroke();
-    if (numbered && r > 8 * k) { ctx.fillStyle = "#fff"; ctx.font = `${Math.round(10 * k)}px sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(i + 1, f.x * W, f.y * H); }
+    if (numbered && r > 9 * k) { ctx.fillStyle = "#fff"; ctx.font = `${Math.round(11 * k)}px sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(i + 1, f.x * W, f.y * H); }
   });
-  return now;
+  return now ? { x: now.x, y: now.y } : null;
 }
 function tick(at) {
   if (!scanning) return;
@@ -199,8 +238,9 @@ function startScan() {
   if (!page && !picture) return;
   const total = scanSeconds();
   scanning = { seconds: total, speed: Math.max(1, total / 30), start: null, clock: 0, raf: 0, done: false, path: [] };
-  const detail = lookArea().photo ? shotMeta?.detail : null;   // what is on the photograph, so the eyes stay on text and pictures
-  const look = detail ? (x, y) => detail.data[Math.min(detail.ch - 1, Math.floor(y * detail.ch)) * detail.cw + Math.min(detail.cw - 1, Math.floor(x * detail.cw))] : null;
+  fineCache.clear();
+  const map = lookArea().photo ? shotMeta?.strong : null;   // what is printed on the photograph, so the eyes stay on text and pictures
+  const look = map ? (x, y) => Math.min(1, printedIn(map, x - 6 / map.w, y - 3 / map.h, x + 6 / map.w, y + 3 / map.h) / 0.25) : null;
   scanning.path = scanPath({ seconds: total, at: scanAt, aspect: height / width, look });
   root.classList.add("scanning"); sizeScan(); desk.scrollTo({ top: 0 });
   scanning.raf = requestAnimationFrame(tick);
@@ -232,7 +272,9 @@ const roleCell = (r) => (r.role ? cell("Role fit", r.parts.role, "of what the po
 
 const markOf = (c) => (c.advisory ? "Advice" : c.ok ? "Good" : c.partial > 0 ? "Partly" : "Fix");
 /** One check, compact: what was found, and if it fails what to do, how common it is among real portfolios and where that comes from. */
-const row = (c) => `<li class="row ${c.advisory ? "advice" : c.ok ? "ok" : c.partial > 0 ? "part" : "bad"}"><h3><span class="mark">${markOf(c)}</span> ${esc(c.label)}${c.where ? ` <small>${esc(c.where)}</small>` : ""}</h3>${c.ok ? "" : `<p>${esc(c.fix)}</p>`}${c.base ? `<p class="base">${esc(c.base)}</p>` : ""}<p class="src">${sourceLink(c.source)}${c.also ? `, ${sourceLink(c.also)}` : ""}</p></li>`;
+/** "+4 points": what putting this right would add to the overall score (portfolio.js pointsOf), left out where it is under half a point. */
+const worthChip = (p) => (p >= 0.5 ? `<small class="pts">+${Math.round(p)} ${Math.round(p) === 1 ? "point" : "points"}</small>` : "");
+const row = (c) => `<li class="row ${c.advisory ? "advice" : c.ok ? "ok" : c.partial > 0 ? "part" : "bad"}"><h3><span class="mark">${markOf(c)}</span> ${esc(c.label)}${c.where ? ` <small>${esc(c.where)}</small>` : ""}${worthChip(c.points)}</h3>${c.ok ? "" : `<p>${esc(c.fix)}</p>`}${c.base ? `<p class="base">${esc(c.base)}</p>` : ""}<p class="src">${sourceLink(c.source)}${c.also ? `, ${sourceLink(c.also)}` : ""}</p></li>`;
 const fails = (cs) => cs.filter((c) => !c.ok && !c.advisory).length;
 
 /** The first seconds: where the eye lands on the three things a viewer should get, on the home page. */
@@ -309,7 +351,7 @@ function siteReport(a, o, sk) {
   const s = scored(), err = reachError(s, true), c = a.categories, home = site.pages[0], posted = posting();
   const ranked = topFixes(a, 99), top = new Set(ranked.slice(0, 4).map((x) => x.id));
   const list = ranked.map((x) => {
-    const f = { cat: SITE_NAMES[x.cat], kind: top.has(x.id) ? "priority" : "other", title: x.label, fix: x.fix, base: x.base, where: x.where, source: [x.source, x.also] };
+    const f = { cat: SITE_NAMES[x.cat], kind: top.has(x.id) ? "priority" : "other", title: x.label, fix: x.fix, base: x.base, where: x.where, points: x.points, source: [x.source, x.also] };
     if (x.cat === "first") {
       const g = a.home.groups[x.id.slice(6)];
       Object.assign(f, { found: g.found ? `${g.found} on the page. About ${pct(Math.max(0, g.reach - err))} to ${pct(Math.min(1, g.reach + err))} of viewers look at one of them in the first ${secs(s)}.` : "It is not on the home page.", boxes: g.elements.map(rectBox), source: [x.source, SITE_SOURCES.ueyes] });
@@ -320,8 +362,11 @@ function siteReport(a, o, sk) {
   if (a.role) list.push(...roleFindings(a.role, posted, "your site"));
   const groups = Object.values(a.home.groups);
   const host = new URL(home.page.url).hostname, name = home.page.title || host;
+  const four = ranked.slice(0, 4), after = four.length > 1 ? scoreIfFixed(a, four) : null;
   return {
     kicker: "Portfolio feedback", title: `Portfolio feedback - ${name}`, heading: name, sub: home.page.url,
+    summary: summary(a, sk, four, o),
+    projected: after != null && after - o.score >= 0.005 ? { count: four.length, from: pct(o.score), to: pct(after) } : null,
     date: new Date().toLocaleDateString("en-US", { dateStyle: "long" }),
     scores: {
       fit: { pct: pct(o.score), label: "Overall", note: `Likely range ${pct(o.low)} to ${pct(o.high)}. How well the site does what a portfolio is for: the first seconds, the projects and being reachable${a.role ? ", and the posting" : ""}, held back when it is unreliable.` },
@@ -423,6 +468,8 @@ function siteResults() {
   const pages = site.pages.map((p) => p.page);
   const a = assess(pages, { seconds: scored(), grids: site.pages.map((p) => density(scored(), scored() > 1 ? p.features : null)), posting: posting(), links: site.links }), o = siteOverall(a.parts, { first: a.margin });
   const fixes = topFixes(a, 4), c = a.categories, sk = skim(a);
+  for (const cat of ["projects", "reach", "reliability"]) for (const x of c[cat]) if (!x.ok && !x.advisory) x.points = pointsOf(a, { ...x, cat });
+  const brief = summary(a, sk, fixes, o), projected = fixes.length > 1 ? scoreIfFixed(a, fixes) : null;
   report = siteReport(a, o, sk);
   const tabs = [
     { id: "first", name: "First seconds, and how far a viewer gets", n: Object.values(a.home.groups).filter((g) => g.placement < 0.5).length, html: firstHTML(a) },
@@ -440,7 +487,8 @@ function siteResults() {
     <div class="quality"><b>${pct(sk.score)}</b><div><h3>Skim score</h3><span>of the seven things a visitor should get from your home page (name, a way to reach you, resume, code or live link, three projects), the share on screen within ${sk.seconds} seconds for a scroller at the median pace</span><p class="qrange">Between ${pct(sk.low)} (a slow scroller) and ${pct(sk.high)} (a fast one). Separate from the overall score: it asks how much a hurried reader gets to, not how good the work is.</p></div></div>
     <p class="quiet sub">${photoNote ? `${esc(photoNote)} ` : ""}${site.pages.length > 1 ? `${site.pages.length} pages read.` : "One page read."} ${real ? "The colours are drawn on a photograph of the page taken by a real browser, and its contrast and edges feed the model." : siteFeatures && seconds > 1 ? "The colours also read your screenshot's contrast and edges." : `Without a photograph the first seconds are estimated from where things sit, so a page that does not fill the screen is under-estimated. <label class="link">Add a screenshot<input class="sr" type="file" accept="image/*" data-for="site"></label> of the top of this page for the page's contrast and edges.`}${site.reading ? ` <b>${esc(site.reading)}</b>` : ""}</p>
     ${a.nojs ? `<p class="quiet sub">This page has almost no text until its scripts run. A browser read it after they ran, but link previews and crawlers will not.</p>` : ""}
-    <section class="fixfirst"><h2>${fixes.length ? "Fix these first" : "Nothing urgent"}<span>${fixes.length}</span></h2>${fixes.length ? `<ol>${fixes.map((x) => `<li><b>${esc(x.label)}</b><p>${esc(x.fix)}</p></li>`).join("")}</ol>` : `<p class="quiet">Every check that counts passes and the home page puts your name, work and contact where viewers look. Read the categories for the detail.</p>`}</section>
+    <section class="brief"><h2>In short</h2>${brief.map((t) => `<p>${esc(t)}</p>`).join("")}</section>
+    <section class="fixfirst"><h2>${fixes.length ? "Fix these first" : "Nothing urgent"}<span>${fixes.length}</span></h2>${fixes.length ? `<ol>${fixes.map((x) => `<li><b>${esc(x.label)}</b>${worthChip(x.points)}<p>${esc(x.fix)}</p></li>`).join("")}</ol>${projected != null && projected - o.score >= 0.005 ? `<p class="quiet projected">Doing ${fixes.length === 2 ? "both" : `all ${fixes.length}`} would take the overall score from ${pct(o.score)} to about ${pct(projected)}.</p>` : ""}` : `<p class="quiet">Every check that counts passes and the home page puts your name, work and contact where viewers look. Read the categories for the detail.</p>`}</section>
     <div class="cats-bar"><h2>Everything, by category</h2><button type="button" class="btn" id="cats-toggle">${tabs.every(isOpen) ? "Collapse all" : "Expand all"}</button></div>
     ${tabs.map((t) => `<details class="cat" id="cat-${t.id}"${isOpen(t) ? " open" : ""}><summary><span class="cat-t">${esc(t.name)}</span><span class="n${t.n ? "" : " ok"}">${t.tag ?? (t.n ? `${t.n} to fix` : "all good")}</span></summary><div class="cat-body">${t.html}</div></details>`).join("")}
     ${howSite()}`;
@@ -686,14 +734,14 @@ async function readShot(file) {
   const ctx = canvas.getContext("2d", { willReadFrequently: true }); ctx.imageSmoothingQuality = "high"; ctx.drawImage(img, 0, 0, w, h);
   // A screenshot of a whole long page is not one screenful. The model learned on screenfuls (height at most 1.11 times the width), so it reads the top of the picture,
   // and for a longer look each screenful down the page in turn (featuresAt, in steps of 30 scaled px so the same one is not read twice).
-  const everything = ctx.getImageData(0, 0, w, h).data, dark = meanLuma(everything) < 0.45, detail = detailMap(everything, w, h);
+  const everything = ctx.getImageData(0, 0, w, h).data, dark = meanLuma(everything) < 0.45, strong = strongMap(everything, w, h);
   const top = Math.min(h, Math.round(w * 0.625)), cache = new Map();
   const featuresAt = (offset) => {
     const y0 = Math.max(0, Math.min(h - top, Math.round(((offset * h) / img.naturalHeight) / 30) * 30));
     if (!cache.has(y0)) cache.set(y0, featuresFromPixels(ctx.getImageData(0, y0, w, top).data, w, top));
     return cache.get(y0);
   };
-  return { url, img, top: top / h, features: featuresAt(0), featuresAt, dark, detail };
+  return { url, img, top: top / h, features: featuresAt(0), featuresAt, dark, strong };
 }
 /** A screenshot of the page already open: it sharpens the visibility estimate and changes nothing else. */
 async function addSiteShot(file) {

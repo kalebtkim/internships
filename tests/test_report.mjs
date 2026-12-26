@@ -154,4 +154,20 @@ const html = reportHTML(data); if (process.env.DUMP) { (await import("node:fs"))
   assert.ok(none.includes("No photograph of the page was taken") && none.includes("Each problem, by category") && !none.includes('class="box') && none.includes("already escaped <b>html</b>"));
   assert.ok(html.includes("Already working") && html.includes("3 projects shown") && html.includes("<td>/</td>") && html.includes("Judged against: Intern, Acme."));
 }
+// ---- the short summary, what each fix is worth, and the score if they were done
+{
+  const base = { kicker: "Portfolio feedback", title: "t", heading: "H", date: "d", scores: { fit: { pct: "50%", label: "Overall", note: "n" }, parts: [], extra: [] },
+    findings: [{ n: 1, cat: "A", kind: "priority", title: "Fix <one>", fix: "do it", points: 7.4 }, { n: 2, cat: "A", kind: "priority", title: "Fix two", fix: "do that", points: 0.2 }, { n: 3, cat: "A", kind: "other", title: "Fix three", fix: "x", points: 12 }],
+    summary: ["Overall 50%, <likely> between 30% and 60%.", "The most valuable change: fix one."], projected: { count: 2, from: "50%", to: "58%" } };
+  const html = portfolioHTML(base), cover = html.split('<section class="cover">')[1].split("Each problem, by category")[0];
+  assert.ok(html.includes('<section class="brief"><h2>In short</h2><p>Overall 50%, &lt;likely&gt; between 30% and 60%.</p>'), "the summary under the score, escaped");
+  assert.ok(cover.includes("+7 points") && !cover.includes("+0 point") && !cover.includes("+12"), "points in the first list; under half a point shows none; a fix that is not on the list stays off it");
+  assert.ok(cover.includes("Doing both would take the overall score from 50% to about 58%."), "the score if the first fixes were done");
+  assert.ok(html.includes('id="f3"') && html.split('id="f3"')[1].split("</article>")[0].includes("+12 points"), "every card has its points");
+  const none = portfolioHTML({ ...base, summary: undefined, projected: null, findings: base.findings.map((f) => ({ ...f, points: undefined })) });
+  assert.ok(!none.includes("In short") && !none.includes("Doing both") && !none.includes('class="worth"'), "without them, nothing is printed");
+  // the resume's report carries the same
+  const layoutless = reportHTML({ ...data, findings: [{ n: 1, cat: "Skills", priority: true, title: "Show these", why: "w", lines: [], points: 18 }], summary: ["Fit 40%."], projected: { lead: "Showing the top 2 skills in bullets (+18, +9 points)", count: 2, from: "20%", to: "47%", what: "Requirements" }, heat: null, strengths: [], hisGaps: [] });
+  assert.ok(layoutless.includes("In short") && layoutless.includes("+18 points") && layoutless.includes("Showing the top 2 skills in bullets (+18, +9 points) would take the Requirements from 20% to about 47%"));
+}
 console.log("report ok");
