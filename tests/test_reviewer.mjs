@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { MASK_FLOOR, COLS, ROWS, bestShare, density, detailMap, maskAlpha, meanLuma, featuresFromPixels, mass, positionDensity, reach, reachError, SPEEDS, pageDensity, reachedDepth, scaleFor, scrolled, secondsToReach, visitShare } from "../site/reviewer/attention.js";
 import { DATA } from "../site/reviewer/attention-data.js";
-import { sample, scanPath } from "../site/reviewer/scan.js";
+import { scanPath } from "../site/reviewer/scan.js";
 import { blend } from "../site/reviewer/blend.js";
 import { assess, kindOf, onScreen, overall, review, skim, topFixes } from "../site/reviewer/portfolio.js";
 import { LimitError, load, parseTarget, review as reviewGithub } from "../site/reviewer/github.js";
@@ -342,24 +342,17 @@ const full = () => [
 }
 // watching a scan: fixations are drawn from the map, in time, on the part of the page the viewer is on
 {
-  const seq = (...v) => { let i = 0; return () => v[i++ % v.length]; };
   const corner = [[0, 0], [0, 5]];
   const p = scanPath({ seconds: 7, at: () => ({ grid: corner, y0: 0, y1: 0.5 }) });
   assert.ok(p.length >= 15 && p.length <= 40, `a seven second look is about 3 fixations a second: ${p.length}`);
   assert.ok(p.every((f) => f.x >= 0.5 && f.x < 1 && f.y >= 0.25 && f.y < 0.5), "only the cell with any looking in it");
-  assert.ok(p.every((f) => f.dur >= 0.1 && f.dur <= 0.8) && p.every((f, i) => i === 0 || f.t > p[i - 1].t + p[i - 1].dur), "in order, never overlapping");
+  assert.ok(p.every((f) => f.dur >= 0.1 && f.dur <= 1) && p.every((f, i) => i === 0 || f.t > p[i - 1].t + p[i - 1].dur), "in order, never overlapping");
   assert.ok(p.at(-1).t < 7, "no fixation starts after the look ends");
   // the screen moves: a later fixation is placed in the part of the page the viewer has scrolled to
   const moving = scanPath({ seconds: 30, at: (t) => ({ grid: [[1]], y0: t < 15 ? 0 : 0.5, y1: t < 15 ? 0.5 : 1 }) });
   assert.ok(moving.filter((f) => f.t < 15).every((f) => f.y < 0.5) && moving.filter((f) => f.t >= 15).every((f) => f.y >= 0.5));
-  // cells are chosen in proportion to their share of the looking, and a map with none still answers
-  const counts = [0, 0]; for (let i = 0; i < 20000; i++) counts[sample([[1, 3]]).col]++;
-  near(counts[1] / 20000, 0.75, 0.02, "three times the share, three times as often");
-  assert.deepEqual(sample([[0, 0]]), { row: 0, col: 0 });
-  // given the last fixation, a nearer cell is chosen more often than an equally bright far one
-  const flat = [Array(32).fill(1)]; const close = [0, 0]; for (let i = 0; i < 20000; i++) close[sample(flat, Math.random, { row: 0, col: 2 }).col < 10 ? 0 : 1]++;
-  assert.ok(close[0] / 20000 > 0.7, `near cells win: ${close[0] / 20000}`);
-  assert.deepEqual(sample([[1, 1], [1, 1]], seq(0.99)), { row: 1, col: 1 });
+  // a map with no looking in it still answers
+  assert.ok(scanPath({ seconds: 2, at: () => ({ grid: [[0, 0]], y0: 0, y1: 1 }) }).length > 0);
 }
 
 // ---- the skim score

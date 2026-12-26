@@ -168,3 +168,20 @@ Listed in the review as claims with who was asked and who paid. None measures in
 | [Labsoft UFMG, IJSEKE 2024](https://labsoft-ufmg.github.io/publications/2024/ijseke-johnatan-2024.pdf) | 15 recruiters, mostly at large companies, interviews | 15 of 15 said GitHub shows ability more reliably than resumes; 13 valued languages shown, 12 commit frequency |
 | [Marlow & Dabbish 2013](https://www.cs.cmu.edu/~xia/resources/Documents/Marlow-cscw13.pdf) | 13 interviews (section 2) | All 13 believed a GitHub account shows ability more reliably than a resume |
 | [Kuttal et al. 2021](https://par.nsf.gov/servlets/purl/10357418) | 10 participants comparing 5 candidates | All 10 started at the profile page; 1 opened the code |
+
+## 9. How eyes move between fixations (the "Watch a scan" path)
+
+`site/reviewer/scan.js` draws one simulated viewer. The first version chose each fixation from the heat map with a weak pull toward the last one, and the steps came out far too long: a median of 19% of the page's width, against 5.6% measured. Now each step is measured against real eyes. `research/reviewer/scan_targets.py` computes, from the fixation tables of `research/datasets/gaze`, for every pair of consecutive fixations of one viewer on one page (widths of the picture, the picture being the page in page coordinates, the screen in ETTAC):
+
+| | AdSERP (47 people, 2,434 long result pages, a shopping task) | ETTAC 2026 (121 people, 672 web recordings, a task of up to 3 min) | FiWI (11 people, 149 pages, free viewing 5 s) | UEyes web (62 people, free viewing 7 s) | scan.js, 7 s / 30 s |
+| --- | --- | --- | --- | --- | --- |
+| step, median | 0.059 | 0.056 | 0.090 | 0.100 | 0.057 / 0.058 |
+| step, 75th percentile | 0.122 | 0.121 | 0.184 | 0.172 | 0.127 / 0.130 |
+| step, 90th percentile | 0.249 | 0.234 | 0.300 | 0.274 | 0.261 / 0.256 |
+| steps along a line of text (level, rightward, 0.1 or less) | 0.20 | 0.30 | 0.19 | 0.13 | 0.32 / 0.33 |
+| fixations a second | 3.8 | 3.4 | 3.9 | 2.3 (60 Hz tracker) | 3.8 / 3.8 |
+| median fixation, ms | 187 | 208 | 191 | 295 | 190 / 190 |
+
+`research/reviewer/scan_validate.mjs` prints the whole comparison. The steps do not get longer or shorter with time in AdSERP (median 0.068 in the first 3 s, 0.057 at 30 to 60 s), so one set of numbers serves every window. Free viewing has longer steps than a task (FiWI, UEyes); a hiring review is a task, so the task sets are the target. Steps along a line (32%) sit just above the task sets' 20% and 30%, the one measure where the model is outside the range of the two.
+
+What it is not: nobody has recorded a person hiring. The choice of where to go next is the heat map (a correlation of 0.92 between where the simulated fixations fall and the map they are drawn from), and a stay is longer where the map is hotter; the way the eyes stay and read comes from the data above. Where a photograph is present the fixations are kept off blank space: the model prefers spots with detail, as the heat's mask does.

@@ -136,7 +136,7 @@ new ResizeObserver(() => { if (!$("#p-work").hidden) fit(); }).observe(desk);
 
 // ---------------------------------------------------------------- watch a scan
 //
-// One simulated viewer's fixations, drawn at random from the heat map on the desk (scan.js) and played back at the pace of real looking: dots where the eye rests, as
+// One simulated viewer's fixations, moving the way measured eyes do over the heat map on the desk (scan.js: short steps in a stay, a jump now and then) and played back at the pace of real looking: dots where the eye rests, as
 // big as the stay is long, joined in order. For a look over 7 seconds the viewer's screen moves down the page at the speed people scrolled (attention.js scrolled),
 // and the desk follows it. Looks over 30 seconds are played faster, so a two minute look takes 30 seconds to watch.
 
@@ -199,7 +199,9 @@ function startScan() {
   if (!page && !picture) return;
   const total = scanSeconds();
   scanning = { seconds: total, speed: Math.max(1, total / 30), start: null, clock: 0, raf: 0, done: false, path: [] };
-  scanning.path = scanPath({ seconds: total, at: scanAt });
+  const detail = lookArea().photo ? shotMeta?.detail : null;   // what is on the photograph, so the eyes stay on text and pictures
+  const look = detail ? (x, y) => detail.data[Math.min(detail.ch - 1, Math.floor(y * detail.ch)) * detail.cw + Math.min(detail.cw - 1, Math.floor(x * detail.cw))] : null;
+  scanning.path = scanPath({ seconds: total, at: scanAt, aspect: height / width, look });
   root.classList.add("scanning"); sizeScan(); desk.scrollTo({ top: 0 });
   scanning.raf = requestAnimationFrame(tick);
 }
