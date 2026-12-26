@@ -1,12 +1,12 @@
 // The Portfolio side of the reviewer page: an address (a portfolio site or a GitHub profile) or a screenshot in, a heat map and checks out.
 
-import { ROWS, SCREEN, density, detailMap, featuresFromPixels, maskAlpha, meanLuma, pageDensity, reachError, reachedDepth, scaleFor, scrolled, secondsToReach, visitShare } from "./attention.js";
+import { ROWS, SCREEN, density, detailMap, featuresFromPixels, maskAlpha, meanLuma, pageDensity, reachError, reachedDepth, scaleFor, scrolled, visitShare } from "./attention.js";
 import { scanPath } from "./scan.js";
 import { DATA } from "./attention-data.js";
 import { clean, show } from "./read.js";
 import { pacer } from "./pace.js";
 import { pickPages } from "./crawl.js";
-import { SOURCES as SITE_SOURCES, WEIGHTS as SITE_WEIGHTS, assess, overall as siteOverall, review as reviewSite, topFixes } from "./portfolio.js";
+import { SOURCES as SITE_SOURCES, WEIGHTS as SITE_WEIGHTS, assess, overall as siteOverall, review as reviewSite, skim, topFixes } from "./portfolio.js";
 import { LimitError, WEIGHTS as GITHUB_WEIGHTS, load as loadGithub, parseTarget, review as reviewGithub } from "./github.js";
 import { onPosting, posting } from "./posting-panel.js";
 
@@ -102,7 +102,7 @@ function draw() {
     paint(heat, pageDensity(seconds, h, (offset) => density(7, slicer ? slicer(offset * px) : null)), width * scale, height * scale, meta);
     heat.style.height = `${height * scale}px`;
     const depth = reachedDepth(seconds, h);
-    if (depth < h - 1) { line.hidden = false; line.style.top = `${depth * px * scale}px`; line.dataset.label = `About as far as a viewer gets in ${seconds >= 60 ? `${seconds / 60} min` : `${seconds} s`}`; }
+    if (depth < h - 1) { line.hidden = false; line.style.top = `${depth * px * scale}px`; line.dataset.label = `A fast scroller gets about this far in ${seconds >= 60 ? `${seconds / 60} min` : `${seconds} s`}`; }
   } else {
     paint(heat, density(seconds, seconds > 1 ? (picture ? features : siteFeatures) : null), width * scale, first * scale, meta, first / height);
     heat.style.height = `${first * scale}px`;
@@ -227,14 +227,21 @@ function firstHTML(a) {
     ${reachHTML(a)}
     <ul class="cardlist">${Object.entries(a.home.groups).map(([k, x]) => `<li${x.found && x.placement >= 0.5 ? "" : ' class="half"'}><h3>${esc(x.label)}</h3><p>${x.found ? `${x.found} on the page. About ${pct(Math.max(0, x.reach - err))} to ${pct(Math.min(1, x.reach + err))} of viewers look at one of them in ${secs(s)}. ${x.high - x.low > 0.6 ? `Something this small gets at most ${pct(x.best)} of viewers wherever it sits, and the model is not exact enough to say where in that range it falls.` : `It sits at ${pct(x.low)} to ${pct(x.high)} of the best spot for something its size, which would be ${pct(x.best)}.`}` : "Not found on the page."}</p>${x.found ? `<div class="bits"><button type="button" class="bit yes" data-mark="${k}">Show me where</button></div>` : ""}<p class="src">${sourceLink(SITE_SOURCES[x.sourceId])}, ${sourceLink(SITE_SOURCES.ueyes)}</p></li>`).join("")}</ul>`;
 }
-/** How far down a viewer gets as time goes by, and when each project comes into view, for the page on the desk. An estimate: see attention.js for what it rests on. */
+/** A time like "12 s", or "–" for a thing that is not on the page or not reached in 4 minutes. */
+const secText = (t) => (t == null ? "–" : t < 1 ? "at once" : t >= 60 ? `${(t / 60).toFixed(1)} min` : `${Math.round(t)} s`);
+const range = (a, b) => (a == null && b == null ? "–" : a === b ? secText(a) : `${secText(b)} to ${secText(a)}`);
+/** The skim score and how far down a viewer gets, for the home page. Both rest on a model of scrolling from two studies: see attention.js. */
 function reachHTML(a) {
-  const p = site.pages[site.current], h = p.page.height, items = a.reviews[site.current].facts.projects.items;
-  const rows = [7, 15, 30, 60, 120].map((t) => { const d = reachedDepth(t, h), n = items.filter((i) => i.rect[3] <= d).length; return `<tr><th scope="row">${t >= 60 ? `${t / 60} min` : `${t} s`}</th><td>${Math.round(d).toLocaleString("en-US")} px${d >= h - 1 ? " (the whole page)" : ""}</td><td>${items.length ? `${n} of ${items.length}` : "–"}</td></tr>`; });
-  const when = items.map((i, n) => { const t = secondsToReach(i.rect[3]); return `${esc(i.text.slice(0, 28))} ${t == null ? "after 4 minutes" : t < 1 ? "at once" : `after about ${Math.round(t)} s`}`; });
-  return `<table class="reach"><caption>How far down a viewer gets, on the page shown (${Math.round(h).toLocaleString("en-US")} px tall)</caption><thead><tr><th>Time</th><th>Seen down to</th><th>Projects above that</th></tr></thead><tbody>${rows.join("")}</tbody></table>
-    ${when.length ? `<p class="quiet">Each project comes into view: ${when.join("; ")}.</p>` : ""}
-    <p class="quiet">Estimated from how fast 139 people scrolled long web pages in a free-viewing study (about 100 px a second after the first few seconds), so a reviewer who scrolls faster or slower will see more or less. How long reviewers look is reported as about a minute: 55 seconds on average (Presentum), under 50 seconds a decision (Vasilev), one to two minutes (UXfolio).</p>`;
+  const s = skim(a), p = site.pages[site.current], h = p.page.height, projects = a.reviews[site.current].facts.projects.items;
+  const things = s.items.map((i) => `<tr><th scope="row">${esc(i.label)}</th><td>${i.y == null ? "not on the home page" : `${Math.round(i.y).toLocaleString("en-US")} px down`}</td><td>${i.y == null ? "–" : range(i.slow, i.fast)}</td></tr>`).join("");
+  const depth = [7, 15, 30, 60, 120].map((t) => {
+    const slow = reachedDepth(t, h, "task"), fast = reachedDepth(t, h, "free"), n = (d) => projects.filter((i) => i.rect[3] <= d).length;
+    return `<tr><th scope="row">${secText(t)}</th><td>${slow >= h - 1 ? `${Math.round(h).toLocaleString("en-US")} px (the whole page)` : `${Math.round(slow).toLocaleString("en-US")} to ${Math.round(fast).toLocaleString("en-US")} px${fast >= h - 1 ? " (the whole page at the fast end)" : ""}`}</td><td>${projects.length ? `${n(slow) === n(fast) ? n(slow) : `${n(slow)} to ${n(fast)}`} of ${projects.length}` : "–"}</td></tr>`;
+  }).join("");
+  return `<p><b>Skim score ${pct(s.score)}</b>, up to ${pct(s.upTo)}. Of seven things a visitor should get from a home page, how many are on screen within ${s.seconds} seconds: the slower scroller reaches ${Math.round(s.score * 7)}, the faster ${Math.round(s.upTo * 7)}. On screen is not read, and a thing that needs a click to find counts as missed.</p>
+    <table class="reach"><caption>When each thing comes into view, from the faster to the slower scroller</caption><thead><tr><th>Thing</th><th>Where on the page</th><th>In view after</th></tr></thead><tbody>${things}</tbody></table>
+    <table class="reach"><caption>How far down a viewer gets, on the page shown (${Math.round(h).toLocaleString("en-US")} px tall)</caption><thead><tr><th>Time</th><th>Seen down to, slower to faster</th><th>Projects above that</th></tr></thead><tbody>${depth}</tbody></table>
+    <p class="quiet">Two studies set the scrolling. Slower: 47 people shopping on Google results pages scrolled about 13 px a second after the first few seconds (AdSERP, the median; they stopped once they had their answer). Faster: 139 people freely viewing long pages scrolled about 110 px a second (Milisavljevic et al.). Neither is a recruiter reading a portfolio, so the truth for a hiring manager may lie anywhere near or outside that range. The ${s.seconds} seconds is what hiring managers report: 55 on average (Presentum, 16 of them, 243 portfolio applications), under 50 a decision (Vasilev), one to two minutes (UXfolio).</p>`;
 }
 /** One row per page read, with a button to put its picture and heat on the desk, and what it shows in its own first seconds. */
 function pagesHTML(a) {
@@ -249,7 +256,7 @@ function pagesHTML(a) {
 function siteResults() {
   const pages = site.pages.map((p) => p.page);
   const a = assess(pages, { seconds: scored(), grids: site.pages.map((p) => density(scored(), scored() > 1 ? p.features : null)), posting: posting(), links: site.links }), o = siteOverall(a.parts, { first: a.margin });
-  const fixes = topFixes(a, 4), c = a.categories;
+  const fixes = topFixes(a, 4), c = a.categories, sk = skim(a);
   const tabs = [
     { id: "first", name: "First seconds, and how far a viewer gets", n: Object.values(a.home.groups).filter((g) => g.placement < 0.5).length, html: firstHTML(a) },
     { id: "projects", name: "Projects", n: fails(c.projects), html: `<ul class="cardlist rows">${c.projects.map(row).join("")}</ul>` },
@@ -263,6 +270,7 @@ function siteResults() {
     <h2 class="what">${esc(site.pages[0].page.title || new URL(site.pages[0].page.url).hostname)}</h2>
     ${hero(o, "Overall for this portfolio")}
     <div class="nums${a.role ? " five" : " four"}">${cell("First seconds", a.parts.first, `how well your name, your work and a way to reach you are placed on the home page for the first ${secs(scored())}, as a share of the best spot for things their size, give or take ${points(a.margin)}`)}${cell("Projects", a.parts.projects, "of what reviewers look for in the work: three projects, code, a live demo, tools named, a result, what you did")}${cell("Reach", a.parts.reach, "of what tells them what you do and lets them reach you: headline, email, resume, profiles, a live site")}${cell("Reliability", a.parts.reliability, "of the checks that it works pass: links, text without scripts, phones, page standards. It only holds the score back")}${a.role ? roleCell({ role: a.role, parts: a.parts }) : ""}</div>
+    <div class="quality"><b>${pct(sk.score)}</b><div><h3>Skim score</h3><span>of the seven things a visitor should get from your home page (name, a way to reach you, resume, code or live link, three projects), the share on screen within ${sk.seconds} seconds of scrolling at a slow pace</span><p class="qrange">Up to ${pct(sk.upTo)} at a fast pace. Separate from the overall score: it asks how much a hurried reader gets to, not how good the work is.</p></div></div>
     <p class="quiet sub">${photoNote ? `${esc(photoNote)} ` : ""}${site.pages.length > 1 ? `${site.pages.length} pages read.` : "One page read."} ${real ? "The colours are drawn on a photograph of the page taken by a real browser, and its contrast and edges feed the model." : siteFeatures && seconds > 1 ? "The colours also read your screenshot's contrast and edges." : `Without a photograph the first seconds are estimated from where things sit, so a page that does not fill the screen is under-estimated. <label class="link">Add a screenshot<input class="sr" type="file" accept="image/*" data-for="site"></label> of the top of this page for the page's contrast and edges.`}${site.reading ? ` <b>${esc(site.reading)}</b>` : ""}</p>
     ${a.nojs ? `<p class="quiet sub">This page has almost no text until its scripts run. A browser read it after they ran, but link previews and crawlers will not.</p>` : ""}
     <section class="fixfirst"><h2>${fixes.length ? "Fix these first" : "Nothing urgent"}<span>${fixes.length}</span></h2>${fixes.length ? `<ol>${fixes.map((x) => `<li><b>${esc(x.label)}</b><p>${esc(x.fix)}</p></li>`).join("")}</ol>` : `<p class="quiet">Every check that counts passes and the home page puts your name, work and contact where viewers look. Read the categories for the detail.</p>`}</section>

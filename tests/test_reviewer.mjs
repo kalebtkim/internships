@@ -5,7 +5,7 @@ import { MASK_FLOOR, COLS, ROWS, bestShare, density, detailMap, maskAlpha, meanL
 import { DATA } from "../site/reviewer/attention-data.js";
 import { sample, scanPath } from "../site/reviewer/scan.js";
 import { blend } from "../site/reviewer/blend.js";
-import { assess, kindOf, onScreen, overall, review, topFixes } from "../site/reviewer/portfolio.js";
+import { assess, kindOf, onScreen, overall, review, skim, topFixes } from "../site/reviewer/portfolio.js";
 import { LimitError, load, parseTarget, review as reviewGithub } from "../site/reviewer/github.js";
 import { allowed, fetchPage } from "../pagefetch.js";
 import { fetchVitals, summarize } from "../vitals.js";
@@ -352,5 +352,36 @@ const full = () => [
   const flat = [Array(32).fill(1)]; const close = [0, 0]; for (let i = 0; i < 20000; i++) close[sample(flat, Math.random, { row: 0, col: 2 }).col < 10 ? 0 : 1]++;
   assert.ok(close[0] / 20000 > 0.7, `near cells win: ${close[0] / 20000}`);
   assert.deepEqual(sample([[1, 1], [1, 1]], seq(0.99)), { row: 1, col: 1 });
+}
+
+// ---- two speeds of scrolling, and the skim score built on them
+{
+  near(scrolled(5, "task"), 0, 1e-9, "the median shopper had not scrolled at 5 s"); near(scrolled(10, "task"), 150, 1e-9); near(scrolled(15, "task"), 300, 1e-9); near(scrolled(30, "task"), 500, 1e-9);
+  near(scrolled(7.5, "task"), 75, 1e-9, "between the measured points it is a straight line"); near(scrolled(60, "task"), 500 + 30 * (200 / 15), 1e-9, "past 30 s the last rate is carried on");
+  assert.ok(scrolled(0.0001, "task") === 0 && scrolled(-1, "task") === 0);
+  for (const t of [5, 10, 20, 30, 60, 120]) assert.ok(scrolled(t, "task") < scrolled(t, "free"), `the task profile is the slower at ${t} s`);
+  near(scrolled(12, "free"), scrolled(12), 1e-12, "free is the default");
+  near(secondsToReach(1080 + 500, "task"), 30, 1e-6); assert.ok(secondsToReach(4000, "task") > secondsToReach(4000, "free") && secondsToReach(1e6, "task") === null);
+  assert.equal(reachedDepth(30, 9000, "task"), 1580);
+
+  // the skim: the page() fixture has a heading at the top, a repository link near it and an email far down, and no projects or resume
+  const lone = assess([page()]), s = skim(lone);
+  assert.equal(s.items.length, 7); assert.equal(s.seconds, 55);
+  const by = Object.fromEntries(s.items.map((i) => [i.id, i]));
+  assert.equal(by.who.slow, 0); assert.equal(by.code.slow, 0);
+  assert.equal(by.resume.y, null); assert.equal(by.project1.slow, null); assert.equal(by.project1.fast, null);
+  assert.ok(by.contact.fast > 8 && by.contact.fast < 11 && by.contact.slow > 45 && by.contact.slow < 52, "an email 1,830 px down: about 9 s for the faster scroller, about 49 s for the slower");
+  near(s.score, 3 / 7, 1e-12, "name, email and the repository link are in view within 55 s; the resume and three projects are not on the page"); near(s.upTo, 3 / 7, 1e-12);
+  const quick = skim(lone, { seconds: 10 });
+  near(quick.score, 2 / 7, 1e-12, "in 10 s only the slower scroller has not reached the email"); near(quick.upTo, 3 / 7, 1e-12);
+  assert.ok(quick.score <= quick.upTo, "the slower never sees more than the faster");
+  // everything near the top: all seven are in view at once
+  const top = skim(assess(full())); assert.equal(top.items.length, 7);
+  for (const it of top.items) assert.ok(it.y != null && it.y < 1080 ? it.slow === 0 : true);
+  assert.ok(top.score >= 5 / 7, "the full fixture puts most of what a visitor needs on the first screen");
+  // the same site with its projects pushed down the page: they come into view later, and the skim score drops
+  const pushed = full(); pushed[0].headings = pushed[0].headings.map((h) => (h.level === 3 ? { ...h, rect: [h.rect[0], h.rect[1] + 6000, h.rect[2], h.rect[3] + 6000] } : h));
+  const low = skim(assess(pushed)); assert.ok(low.score < top.score && low.upTo <= top.upTo, "projects far down the page are not seen in a skim");
+  assert.ok(low.items.filter((i) => i.id.startsWith("project") && i.y > 6000).every((i) => i.slow === null || i.slow > 55), "6,000 px down is beyond the slower scroller's 55 s");
 }
 console.log("reviewer ok");

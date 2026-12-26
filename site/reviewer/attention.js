@@ -90,24 +90,38 @@ const DEG_PX = 35.2;
 /** Page movement in px in each of the first four 5-second bins of free viewing, then the last rate for ever after. */
 const SCROLL_BINS = [1.5 * 5.88, 2.22 * 6.48, 2.26 * 6.46, 2.33 * 6.78].map((deg) => deg * DEG_PX);
 
+// A second measurement, with a task: AdSERP (Latifzadeh, Gwizdka, Leiva, SIGIR 2025, zenodo 15236546; CC BY 4.0): 47 people shopping on 2,775 Google results pages (median
+// 2,732 px tall, 20 s on a page), the scroll logged. Median depth of the bottom of the window by time, from research/datasets/gaze/adserp_scroll.json (window 1,023.5 px):
+// 1,023.5 / 1,173.5 / 1,323.5 / 1,523.5 px at 5 / 10 / 15 / 30 s, so the page had moved 0 / 150 / 300 / 500 px. Past 30 s the sample is thin (90% leave before 40 s); the
+// last rate (13 px a second) is carried on, which is a guess. People who found their answer stopped scrolling, so this is slower than someone studying a page.
+const TASK_SCROLL = [[0, 0], [5, 0], [10, 150], [15, 300], [30, 500]];
+/** The two ways of scrolling a page the sources give: "free" (Milisavljevic: free viewing of long pages, the faster) and "task" (AdSERP: a shopping task, the slower). */
+export const SCROLL_PROFILES = ["task", "free"];
+
 /** How far the page has moved after `t` seconds of looking at a long page, in px (a viewer who reaches the bottom stops there: see reachedDepth). */
-export function scrolled(t) {
+export function scrolled(t, profile = "free") {
+  if (profile === "task") {
+    if (t <= 0) return 0;
+    for (let i = 1; i < TASK_SCROLL.length; i++) if (t <= TASK_SCROLL[i][0]) { const [t0, p0] = TASK_SCROLL[i - 1], [t1, p1] = TASK_SCROLL[i]; return p0 + ((p1 - p0) * (t - t0)) / (t1 - t0); }
+    const [t1, p1] = TASK_SCROLL.at(-1), [t0, p0] = TASK_SCROLL.at(-2);
+    return p1 + ((p1 - p0) / (t1 - t0)) * (t - t1);
+  }
   let px = 0;
   for (let i = 0; i < SCROLL_BINS.length && t > 0; i++, t -= 5) px += SCROLL_BINS[i] * Math.min(1, t / 5);
   return t > 0 ? px + (SCROLL_BINS.at(-1) / 5) * t : px;
 }
 
 /** The seconds until the page has moved far enough for something whose bottom edge is `y` px down to be on screen, or null if that takes over 4 minutes. */
-export function secondsToReach(y) {
+export function secondsToReach(y, profile = "free") {
   if (y <= SCREEN.height) return 0;
   let lo = 0, hi = 240;
-  if (scrolled(hi) + SCREEN.height < y) return null;
-  for (let i = 0; i < 40; i++) { const mid = (lo + hi) / 2; if (scrolled(mid) + SCREEN.height < y) lo = mid; else hi = mid; }
+  if (scrolled(hi, profile) + SCREEN.height < y) return null;
+  for (let i = 0; i < 40; i++) { const mid = (lo + hi) / 2; if (scrolled(mid, profile) + SCREEN.height < y) lo = mid; else hi = mid; }
   return hi;
 }
 
 /** The depth in px below which a viewer has not yet seen anything after `seconds`, on a page `height` px tall at 1920 wide. */
-export const reachedDepth = (seconds, height) => Math.min(height, scrolled(seconds) + SCREEN.height);
+export const reachedDepth = (seconds, height, profile = "free") => Math.min(height, scrolled(seconds, profile) + SCREEN.height);
 
 /**
  * Share of looking per cell over a whole page of `height` px (1920 wide; rows as tall as the glance maps', 54 px) in the first `seconds`, for seconds over 7.

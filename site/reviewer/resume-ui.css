@@ -135,3 +135,4 @@
 #roles .opt b { font-weight: 600; }
 #roles .opt[aria-selected="true"] { background: #3a3a45; }
 #roles .opt-n { padding-top: 2px; }
+.quality .skimrange { margin: 4px 0 0; font-size: 13px; line-height: 1.45; color: var(--ink-faint); }

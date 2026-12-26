@@ -1,6 +1,6 @@
 // The resume check: a heatmap of where recruiters look, next to one recruiter's list for the role.
 
-import { Viewer } from "./heatmap.js";
+import { Viewer, simulate } from "./heatmap.js";
 import { check, clarity, degreeFit, degreeScore, habits, mostRead, overall, totals, WEIGHTS, worth } from "./check.js";
 import { LISTED_ROLES as LISTED, askedFound as foundOf, askedOf, beats, scoreRole } from "./score.js";
 import { quality, WEIGHTS as QUALITY_WEIGHTS } from "./quality.js";
@@ -64,13 +64,19 @@ function onetHTML(key) {
 // ---------------------------------------------------------------- choosing a role
 
 const scores = new Map();   // role -> its four parts and the overall, for this resume at this scan length
+// The score is read from simulated recruiters who look for SCORED seconds whatever the buttons say (the buttons only change the picture), because that is the time the
+// percentiles were worked out at (research/resumes/bench.mjs) and the median in the one open study of recruiters reading resumes: 19.8 s over 2,043 views by 196 recruiters
+// (Pina et al. 2023). SKIM is a quick first look: 7.4 s, Ladders' figure for the first screen (press reports of a company study, not checked against the original).
+const SCORED = 20, SKIM = 7.4, LONG = 60;
+const fixed = new Map();    // seconds -> the scans of simulated recruiters for this resume at that length, kept while the resume is open
+const scansAt = (s) => { if (!fixed.has(s)) fixed.set(s, simulate(viewer.layout, { seconds: s, prominence: viewer.prominence })); return fixed.get(s); };
 let neat = null;            // clarity does not depend on the role
 let built = null;           // nor does how well the resume is built
 const strength = () => (built ??= quality(viewer.layout));
 /** The parts of the overall score for one role. Requirements and visibility are the postings' list where there is one. */
 function partsOf(key, found) {
   neat ??= clarity(habits(viewer.layout));
-  return scoreRole(viewer.layout, viewer.scans, ROLES, key, { posting: posting(), clarity: neat, found });
+  return scoreRole(viewer.layout, scansAt(SCORED), ROLES, key, { posting: posting(), clarity: neat, found });
 }
 const scoreOf = (key) => {
   if (!scores.has(key)) { const parts = partsOf(key); scores.set(key, { parts, ...overall(parts, { relevanceGate: parts.relMargin }) }); }
@@ -243,7 +249,7 @@ function results() {
   const r = ROLES[role], a = asked(role), post = a ? askedFound(role) : null, his = r.needs ? check(viewer.layout, r) : null;
   his?.forEach((x, i) => { const h = HIS[role]?.[1][i]; x.named = h?.[0]; x.partShares = h?.[1]; });   // how many postings name this item of his, and each skill in it
   // The postings' list is the headline where there is one: it is long, weighted by how many postings name each skill, and counted the same for every role. His list is short, so it gets its own block.
-  const found = post ?? his, hisTotals = post && his ? totals(his, viewer.scans) : null;
+  const found = post ?? his, hisTotals = post && his ? totals(his, scansAt(SCORED)) : null;
   const scored = found.filter((x) => x.scored), have = scored.filter((x) => x.present === 1 && x.covered === 1);
   // A skill that is not fully there: the most asked for first, since a rare one matters less. His list: the least covered first.
   const gaps = scored.filter((x) => x.covered < 1).sort((x, y) => post ? (y.share ?? 0) - (x.share ?? 0) : x.covered - y.covered);
@@ -259,6 +265,7 @@ function results() {
   // The numbers are built once, so the bars slide between roles.
   if (!$(".overall")) $("#totals").innerHTML = `<div class="overall"><div><b></b><span></span></div><p class="range"></p></div>
     <div class="nums four">${["requirements", "visibility", "relevance", "clarity"].map((k) => `<div><b></b><h3></h3><span></span><i></i></div>`).join("")}</div><p class="quiet sub"></p>
+    <div class="quality skim"><b></b><div><h3>Skim score</h3><span>of the skills that count, the share a recruiter notices in a quick 7-second look</span><p class="skimrange"></p></div></div>
     <div class="quality"><b></b><div><h3>Resume quality</h3><span>how well it is built, whatever the job: bullets, tools named, contact and sections, length and layout</span><p class="qrange"></p></div></div>`;
   scores.delete(role);
   const parts = partsOf(role, found), whole = overall(parts, { relevanceGate: parts.relMargin });
@@ -269,18 +276,23 @@ function results() {
   const field = role === "posting" ? r.posting.group : roleField(r), real = CALIBRATION.fit[field], short = CALIBRATION.onePage?.fit[field];
   const lower = (b) => b[0].toUpperCase() + b.slice(1);
   $(".range").textContent = `Likely range ${pct(whole.low)} to ${pct(whole.high)}. ${real ? `${lower(beats(real.q, whole.score))} of ${real.resumes} real resumes in this field scored lower. ` : ""}A judgement, not a measurement.`;
-  const cells = [["requirements", "Requirements", post ? "of what postings ask for is on your resume" : "of his list is on your resume"], ["visibility", "Visibility", `of the skills you show get noticed in ${Math.round(seconds)} seconds`], ["relevance", "Relevance", parts.relevance == null ? "no jobs or projects found to judge" : "of your work is about this role"], ["clarity", "Clarity", "of the layout and wording checks pass"]];
+  const cells = [["requirements", "Requirements", post ? "of what postings ask for is on your resume" : "of his list is on your resume"], ["visibility", "Visibility", `of the skills you show get noticed in ${SCORED} seconds`], ["relevance", "Relevance", parts.relevance == null ? "no jobs or projects found to judge" : "of your work is about this role"], ["clarity", "Clarity", "of the layout and wording checks pass"]];
   document.querySelectorAll(".nums > div").forEach((el, i) => {
     const [k, name, what] = cells[i];
     el.querySelector("b").textContent = parts[k] == null ? "–" : pct(parts[k]); el.querySelector("h3").textContent = name; el.querySelector("span").textContent = what; el.querySelector("i").style.width = parts[k] == null ? "0" : pct(parts[k]);
   });
   const strong = strength();
-  $(".quality b").textContent = pct(strong.score);
-  $(".qrange").textContent = `Likely range ${pct(strong.low)} to ${pct(strong.high)}. ${lower(beats(CALIBRATION.quality.q, strong.score))} of ${CALIBRATION.quality.resumes} real resumes scored lower.`;
+  // The skim: the same visibility at three fixed times. totals() leaves what each skill's "seen" is on the skills, so the picture's own time is put back last.
+  const seenBy = (s) => totals(found, scansAt(s)).visible, quick = seenBy(SKIM), usual = seenBy(SCORED), long = seenBy(LONG);
+  totals(found, viewer.scans);
+  $(".skim b").textContent = pct(quick);
+  $(".skimrange").textContent = `In ${SCORED} seconds, the time a typical recruiter spends: ${pct(usual)}. In ${LONG}: ${pct(long)}. Separate from Fit: it asks how much a hurried reader gets, not how good the resume is. A model of recruiters' eyes, fitted to one study of 196 of them; it is not a measurement of yours.`;
+  $(".quality:not(.skim) b").textContent = pct(strong.score);
+  $(".quality:not(.skim) .qrange").textContent = `Likely range ${pct(strong.low)} to ${pct(strong.high)}. ${lower(beats(CALIBRATION.quality.q, strong.score))} of ${CALIBRATION.quality.resumes} real resumes scored lower.`;
   const calib = `<p class="quiet">The real resumes are mostly experienced people, not interns.${real && short ? ` Among one-page resumes, ${beats(short.q, whole.score)} of ${short.resumes} in this field scored lower than your fit.` : ""}${CALIBRATION.onePage ? ` ${lower(beats(CALIBRATION.onePage.quality.q, strong.score))} of ${CALIBRATION.onePage.quality.resumes} one-page resumes scored lower than your resume quality.` : ""}</p>`;
   $(".sub").textContent = post ? `Requirements gives a skill full credit in a bullet under a job about this role, less under a job about something else, and a quarter when it is only in a skills list${a?.posting ? "" : ", weighted by how many postings name it"}. An applicant tracking system looking anywhere on the page would find ${pct(parts.listed)} of the list; ${pct(parts.bullets)} of it is in a bullet at all.` : "";
 
-  const reads = post && gaps.length ? mostRead(viewer.layout, viewer.scans, 2) : [];
+  const reads = post && gaps.length ? mostRead(viewer.layout, scansAt(SCORED), 2) : [];
   const fitDegree = a ? degreeFit(viewer.layout, a) : null, entries = parts.rel?.entries ?? [];
   const qfails = strong.checks.filter((c) => !c.ok), merged = mergeFixes(fixes, qfails);
   const goods = [...good.map((h) => h.good), ...distinct(layout, strong.checks.filter((c) => c.ok)).map((c) => c.good)];
@@ -306,7 +318,7 @@ function results() {
     + `<details class="how"><summary>How this is worked out</summary>${onetHTML(role)}${calib}
       <p class="quiet">The counts of what postings ask for were made on ${builtOn()} and are redone every few months (research/requirements/rebuild.sh).</p>
       <p class="quiet"><b>Requirements</b> ${a?.posting ? `is the share of the posting's skills that are on your resume. A required skill counts in full and a preferred one half, and it is out of everything the posting lists, so a resume that shows every required skill but no preferred one scores below 100%. The list was read by an AI model and checked against the posting's text.` : post ? `is how much of what postings ask for is on your resume, out of what a typical posting names: about ${parts.typical} of the ${found.length} skills listed, the most-named first. Showing that much scores 100%, because nobody needs every skill and a posting that names Python rarely names all the other languages. Each skill counts as many points as the share of postings that name it. Read it as how much of the usual wording you cover, not as a chance of an interview.` : "is the share of his list for this role that you show in a bullet."}${post ? ` Where a skill sits matters: in a bullet under a job or project that is about the role it counts in full; under one about something else it counts 20% plus the rest in proportion to how much that job is about the role; only in a skills list it counts half, scaled down again when the work behind the list is not about the role. And only the best few count: a typical posting names about ${parts.typical} of the skills, so that many of the skills worth most to your resume are measured against the same number of the most-named ones. So listing every skill under an unrelated job, or in a long skills list, does not score like doing the work.` : ""}</p>
-      <p class="quiet"><b>Visibility</b> is, of the skills that count, the share the simulated recruiters would see on the lines they read in the time you chose, so a missing skill is held against Requirements and not twice. <b>Clarity</b> is the share of the layout and wording checks that pass, nearly all from his videos.</p>
+      <p class="quiet"><b>Visibility</b> is, of the skills that count, the share the simulated recruiters would see on the lines they read in ${SCORED} seconds (the buttons above the picture change what is drawn, not the score), so a missing skill is held against Requirements and not twice. <b>Clarity</b> is the share of the layout and wording checks that pass, nearly all from his videos.</p>
       <p class="quiet"><b>Fit</b>, the big number, is how well the resume fits the role, Requirements (55%) and Visibility (45%), held back by up to a quarter for layout and wording problems, in proportion to how little of your work is about the role (Relevance, on a scale where a resume plainly about the role counts as 70% and one below 15% as none, so a resume whose work is not about the role at all cannot score), and by up to 15% for ${parts.degree == null ? "a degree the postings do not name (not used here: these postings name no degrees)" : "a degree the postings do not name"}. A clean layout cannot make up for missing what the role asks for. The parts are measured. How much each counts is my judgement: no study has linked any of these to interviews or offers. The range is the lowest and highest overall under ${Object.keys(WEIGHTS).length} ways of weighing them: ${Object.keys(WEIGHTS).join("; ")}. Subjectivity is large, so read the range, not the middle.</p>
       <p class="quiet"><b>Relevance</b> asks whether the jobs and projects the skills sit in are about the role. Each one is scored on whether its title names the role's field and on how many of its lines name a skill of the role's field; the newest count most. A job whose title is in the field counts for at least half on its bullets even if they name no tool. So a resume that names Python and Git inside a cashier's bullets scores well on Requirements and poorly here. How many lines earn full marks (a third) is my judgement, so Relevance is also worked out with a stricter and a looser cutoff and the range on Fit covers both.</p>
       <p class="quiet"><b>Resume quality</b> does not depend on the role. It blends five parts: layout and wording (from his videos), impact (bullets with numbers and bullets that open with what you did), specificity (bullets that name a tool), the basics (contact line, education, work, skills) and length. Only the layout and wording part comes from his videos. The rest is common resume advice, not measured against interviews or offers, so the page shows a range under ${Object.keys(QUALITY_WEIGHTS).length} ways of weighing them: ${Object.keys(QUALITY_WEIGHTS).join("; ")}.</p>
@@ -318,7 +330,6 @@ function results() {
 function show() {
   document.querySelectorAll("#times button").forEach((b) => b.setAttribute("aria-pressed", +b.dataset.s === seconds));
   viewer.show(seconds);
-  scores.clear();
   $("#play").textContent = "Watch a scan";
   results();
 }
@@ -337,7 +348,7 @@ async function open(read) {
   try {
     if (!await viewer.open(await read())) return;
     say("");
-    scores.clear(); neat = null; built = null; catOpen.clear();
+    scores.clear(); fixed.clear(); neat = null; built = null; catOpen.clear();
     const [first] = viewer.layout.pages;
     $("#work").style.setProperty("--shape", first.width / first.height);
     $("#start").hidden = true;

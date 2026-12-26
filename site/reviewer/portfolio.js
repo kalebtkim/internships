@@ -12,7 +12,7 @@
 // With a job posting there is also Role fit. Every check names its source, and where a count of real developer portfolios exists it is shown with the
 // check (`base`). research/reviewer/SOURCES.md has the sources, and says which are surveys and which are one company's count.
 
-import { SCREEN, bestShare, mass, reach, reachError, density, positionDensity, visitShare } from "./attention.js";
+import { SCREEN, bestShare, mass, reach, reachError, density, positionDensity, secondsToReach, visitShare } from "./attention.js";
 import { blend } from "./blend.js";
 import { SKILLS } from "./skills.js";
 import { roleScore, textFit } from "./target.js";
@@ -276,6 +276,27 @@ export const overall = (parts, error = {}) => blend(parts, WEIGHTS, error);
 /** Whole-visit shares for a few named things on the page, from NN/g's depth and left/right figures. */
 export function visit(page, pick) {
   return pick.map(({ label, rect }) => ({ label, share: visitShare(rect, Math.max(page.height, SCREEN.height)) }));
+}
+
+/**
+ * The skim score: of the things a visitor should get from a portfolio, how many are on screen within the time a hiring manager typically spends, taking the
+ * home page only (anything a visitor must click to find is counted as not seen). The things: the name, a way to reach you, a resume link, a link to code or
+ * something live, and the first three projects. "On screen" is not read, and the viewer is a model: see attention.js for the two scroll speeds, the slower
+ * (a task: AdSERP) and the faster (free viewing of long pages: Milisavljevic). score counts what the slower reaches, upTo what the faster does.
+ * seconds: 55, the average of 16 hiring managers over 243 portfolio applications (Presentum); under 50 s a decision in the same kind of study (Vasilev).
+ */
+export const SKIM_SECONDS = 55;
+export function skim(a, { seconds = SKIM_SECONDS } = {}) {
+  const f = a.reviews[0].facts, g = a.home.groups, top = (rects) => (rects.length ? Math.min(...rects.map((r) => r[3])) : null);
+  const items = [
+    { id: "who", label: "Your name", y: top(g.who.elements) },
+    { id: "contact", label: "A way to reach you", y: top(g.contact.elements) },
+    { id: "resume", label: "A resume link", y: top(f.links.filter((l) => RESUME.test(l.text) || (/\.pdf(?:$|[?#])/i.test(l.href) && RESUME.test(l.href))).map((l) => l.rect)) },
+    { id: "code", label: "A link to code or something live", y: top([...f.links.filter((l) => l.kind === "repo").map((l) => l.rect), ...f.live.map((l) => l.rect)]) },
+    ...[0, 1, 2].map((i) => ({ id: `project${i + 1}`, label: `Project ${i + 1}${f.projects.items[i] ? `: ${f.projects.items[i].text.slice(0, 40)}` : ""}`, y: f.projects.items[i]?.rect[3] ?? null })),
+  ].map((it) => ({ ...it, fast: it.y == null ? null : secondsToReach(it.y, "free"), slow: it.y == null ? null : secondsToReach(it.y, "task") }));
+  const within = (key) => items.filter((it) => it[key] != null && it[key] <= seconds).length / items.length;
+  return { seconds, items, score: within("slow"), upTo: within("fast") };
 }
 
 export { density, reachError };
